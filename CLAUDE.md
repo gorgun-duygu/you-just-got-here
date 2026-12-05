@@ -1,0 +1,34 @@
+# You Just Got Here! — instructions for Claude Code
+
+## Project
+A real-time, top-down 2D browser party game: 1 Host ("Auntie") vs 3–5 Guests trying to grab their coat and shoes and get out the door.
+
+- **`PRD.md` (v0.3) is the source of truth.** Read it before working.
+- The current day's plan (`DAY1.md`, later `DAY2.md`, …) sets the scope. Build only the FRs of the current sprint day. Never build ahead into a later day.
+
+## Architecture rules (non-negotiable, PRD §12.2)
+1. **npm workspaces monorepo:** `client/` (Phaser 4 + React + TS, from `phaserjs/template-react-ts`), `server/` (Node + Socket.io, run with `tsx`), `shared/` (pure TS rules + types + constants, tested with Vitest).
+2. **Server-authoritative:** clients send inputs only. The server runs the simulation at 20 Hz and broadcasts snapshots. **No game rules inside Phaser scenes.** Scenes only render server state and read input.
+3. **All game positions are in metres.** Only the Phaser scene converts to pixels (`PX_PER_M` = 48, so 1 m = 48 px).
+4. **No Phaser physics.** Movement and AABB collision live in `shared/` and are unit-tested.
+5. **Event names come only from `shared/src/events.ts`.** Every tunable number comes only from `shared/src/constants.ts`. No magic numbers anywhere else.
+6. **No analytics, no cookies, no tracking.** The template's `log.js` stays deleted (and so do its `node log.js` script parts).
+
+Also from PRD §12.2:
+- The server sends state (position, facing angle, anim state such as `walking`/`eating`/`frozen`), never sprite frames.
+- Discrete game events (plate offered, door locked, …) are separate messages, not inferred from snapshots.
+- Ranges and eye contact are geometry computed on the server, never screen-based.
+
+## Phaser 4, not Phaser 3
+The client uses **Phaser 4**. Most examples online are for Phaser 3, and some APIs changed. Before using any Phaser API, check it against the Phaser 4 docs or the installed type definitions (`client/node_modules/phaser/types`). If you're unsure whether an API exists or behaves the same in Phaser 4, say so.
+
+## Working style
+- Work in small steps, one block at a time from the day plan. Stop when a block's "done when" check passes, so the user can run it before continuing.
+- **At the end of each block, give a short summary (5–6 lines):** what was created, why, and anything the user should understand before the next block.
+- Commit only when the user asks.
+
+## Commands
+- `npm install`: install all workspaces (run from the repo root)
+- `npm test`: Vitest in `shared/`
+- `npm run typecheck`: `tsc` in every workspace
+- `npm run check -w @yjgh/server` / `-w @yjgh/client`: import smoke check (Block 1 only; replaced as the real apps land)

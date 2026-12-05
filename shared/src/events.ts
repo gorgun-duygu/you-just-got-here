@@ -1,0 +1,33 @@
+// Socket.io event names (PRD §12.5). Client and server use only these constants.
+
+/** Client → server. */
+export const C2S = {
+  RoomCreate: 'room:create',
+  RoomJoin: 'room:join',
+  RoomReady: 'room:ready',
+  RoomStart: 'room:start',
+  RoomAgain: 'room:again',
+  RoomToLobby: 'room:toLobby',
+  RoomKick: 'room:kick',
+  Input: 'input',
+  VoicePeerId: 'voice:peerId',
+} as const;
+
+/** Server → client. */
+export const S2C = {
+  RoomState: 'room:state',
+  RoundStart: 'round:start',
+  Snapshot: 'snapshot',
+  PlateOffered: 'ev:plateOffered',
+  PlateRefused: 'ev:plateRefused',
+  PlateAccepted: 'ev:plateAccepted',
+  TeaBrewed: 'ev:teaBrewed',
+  Stare: 'ev:stare',
+  ItemPicked: 'ev:itemPicked',
+  GuestEscaped: 'ev:guestEscaped',
+  RoundEnd: 'round:end',
+  Error: 'error',
+} as const;
+
+export type C2SEvent = (typeof C2S)[keyof typeof C2S];
+export type S2CEvent = (typeof S2C)[keyof typeof S2C];

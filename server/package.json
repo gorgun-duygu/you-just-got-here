@@ -1,0 +1,13 @@
+{
+  "name": "@yjgh/server",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "check": "tsx src/index.ts",
+    "typecheck": "tsc -p ."
+  },
+  "dependencies": {
+    "@yjgh/shared": "*"
+  }
+}

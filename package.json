@@ -10,6 +10,9 @@
     "test": "npm test -w @yjgh/shared",
     "typecheck": "npm run typecheck --workspaces --if-present"
   },
+  "overrides": {
+    "ws": "^8.23.1"
+  },
   "devDependencies": {
     "@types/node": "^22.10.0",
     "tsx": "^4.19.2",

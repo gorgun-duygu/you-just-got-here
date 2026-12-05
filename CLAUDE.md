@@ -31,4 +31,6 @@ The client uses **Phaser 4**. Most examples online are for Phaser 3, and some AP
 - `npm install`: install all workspaces (run from the repo root)
 - `npm test`: Vitest in `shared/`
 - `npm run typecheck`: `tsc` in every workspace
-- `npm run check -w @yjgh/server` / `-w @yjgh/client`: import smoke check (Block 1 only; replaced as the real apps land)
+- `npm run dev -w @yjgh/client`: Vite dev server on http://localhost:8080 (no `log.js`, no telemetry)
+- `npm run build -w @yjgh/client`: production build to `client/dist/`
+- `npm run check -w @yjgh/server`: server import smoke check (replaced in Block 3)

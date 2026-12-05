@@ -1,0 +1,13 @@
+{
+  "name": "@yjgh/client",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "check": "tsx src/shared-check.ts",
+    "typecheck": "tsc -p ."
+  },
+  "dependencies": {
+    "@yjgh/shared": "*"
+  }
+}

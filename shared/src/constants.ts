@@ -20,3 +20,10 @@ export const MAX_PLAYERS = 6;
 
 /** Room code letters: A–Z without I and O (24 letters). */
 export const ROOM_CODE_ALPHABET = 'ABCDEFGHJKLMNPQRSTUVWXYZ';
+
+// Networking defaults for local dev. Production overrides them with env vars
+// (server: PORT, CLIENT_ORIGIN; client: VITE_SERVER_URL).
+/** Game server port. */
+export const DEFAULT_SERVER_PORT = 3001;
+/** Origin of the Vite dev client, allowed by the server's CORS. */
+export const DEFAULT_CLIENT_ORIGIN = 'http://localhost:8080';

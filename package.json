@@ -7,6 +7,8 @@
     "client"
   ],
   "scripts": {
+    "dev:server": "npm run dev -w @yjgh/server",
+    "dev:client": "npm run dev -w @yjgh/client",
     "test": "npm test -w @yjgh/shared",
     "typecheck": "npm run typecheck --workspaces --if-present"
   },

@@ -1,5 +1,13 @@
 // Socket.io event names (PRD §12.5). Client and server use only these constants.
-import type { CreateRoomReq, ErrorMsg, JoinResult, JoinRoomReq, ReadyReq, RoomState } from './types';
+import type {
+  CreateRoomReq,
+  ErrorMsg,
+  JoinResult,
+  JoinRoomReq,
+  ReadyReq,
+  RoomState,
+  RoundStartMsg,
+} from './types';
 
 /** Client → server. */
 export const C2S = {
@@ -45,5 +53,6 @@ export interface ClientToServerEvents {
 
 export interface ServerToClientEvents {
   [S2C.RoomState]: (state: RoomState) => void;
+  [S2C.RoundStart]: (msg: RoundStartMsg) => void;
   [S2C.Error]: (err: ErrorMsg) => void;
 }

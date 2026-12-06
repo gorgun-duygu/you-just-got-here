@@ -26,6 +26,14 @@ export interface Room {
   players: Player[];
   /** Set when the last player leaves; the sweep deletes the room after ROOM_EMPTY_TTL_MS. */
   emptySince?: number;
+  /** Rounds started so far. */
+  roundNo: number;
+  /** Host of the current/last round. */
+  hostId?: string;
+  /** Player ids in join order, captured at the first Start; later rounds rotate through it (FR-04). */
+  hostOrder: string[];
+  /** Pending countdown → playing switch. */
+  countdownTimer?: NodeJS.Timeout;
 }
 
 /** In-memory rooms, keyed by code. One process, no persistence (PRD §11: nothing stored). */
@@ -42,7 +50,7 @@ export class RoomStore {
 
   create(): Room {
     const code = generateRoomCode((c) => this.rooms.has(c));
-    const room: Room = { code, creatorId: '', phase: 'lobby', players: [] };
+    const room: Room = { code, creatorId: '', phase: 'lobby', players: [], roundNo: 0, hostOrder: [] };
     this.rooms.set(code, room);
     return room;
   }
@@ -71,6 +79,8 @@ export class RoomStore {
     if (room.players.length === 0) {
       room.emptySince = now;
       room.phase = 'lobby';
+      clearTimeout(room.countdownTimer);
+      delete room.countdownTimer;
     }
   }
 
@@ -94,6 +104,7 @@ export function toRoomState(room: Room, minPlayers: number): RoomState {
     creatorId: room.creatorId,
     phase: room.phase,
     minPlayers,
+    ...(room.hostId ? { hostId: room.hostId } : {}),
     players: room.players.map((p) => ({
       id: p.id,
       nickname: p.nickname,

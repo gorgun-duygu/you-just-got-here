@@ -30,6 +30,7 @@ The client uses **Phaser 4**. Most examples online are for Phaser 3, and some AP
 ## Commands
 - `npm install`: install all workspaces (run from the repo root)
 - `npm test`: Vitest in `shared/`
+- `npm run e2e`: socket-level end-to-end checks in `server/scripts/` (start `npm run dev:server` first, without `DEV_MIN_PLAYERS`)
 - `npm run typecheck`: `tsc` in every workspace
 - `npm run dev:server`: game server with `tsx watch` on http://localhost:3001 (`GET /health` → `ok`)
 - `npm run dev:client`: Vite dev server on http://localhost:8080 (no `log.js`, no telemetry)

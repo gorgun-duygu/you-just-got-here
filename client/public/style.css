@@ -134,5 +134,15 @@ input:focus { outline: 2px solid var(--accent); outline-offset: 1px; }
 .status.ready { color: var(--ok); font-weight: 700; }
 
 .actions { display: flex; flex-direction: column; gap: 8px; }
+
+/* Role card (FR-04) */
+.role-card { text-align: center; align-items: center; padding: 36px 28px; }
+.role-card .you-are { margin: 0; color: var(--muted); text-transform: uppercase; letter-spacing: 0.15em; }
+.role-card h1 { font-size: 2.6rem; }
+.role-card.host h1 { color: var(--accent); }
+.role-card.guest h1 { color: #56b4e9; }
+.role-card .goal { margin: 0; font-size: 1.2rem; font-weight: 700; }
+.role-card .host-is { margin: 0; display: flex; align-items: center; gap: 8px; color: var(--muted); }
+.role-card .controls { margin: 0; padding: 8px 12px; border-radius: 8px; background: var(--bg); font-size: 0.9rem; }
 .hint { margin: 0; font-size: 0.9rem; color: var(--muted); text-align: center; }
 .error { margin: 0; color: var(--error); text-align: center; }

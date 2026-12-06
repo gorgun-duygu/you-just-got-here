@@ -6,7 +6,8 @@
   "scripts": {
     "dev": "tsx watch src/index.ts",
     "start": "tsx src/index.ts",
-    "typecheck": "tsc -p ."
+    "typecheck": "tsc -p .",
+    "e2e": "node scripts/e2e-lobby.mjs && node scripts/e2e-roles.mjs"
   },
   "dependencies": {
     "@yjgh/shared": "*",
@@ -16,6 +17,7 @@
   },
   "devDependencies": {
     "@types/cors": "^2.8.17",
-    "@types/express": "^5.0.0"
+    "@types/express": "^5.0.0",
+    "socket.io-client": "^4.8.1"
   }
 }

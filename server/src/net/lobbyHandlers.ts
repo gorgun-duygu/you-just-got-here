@@ -1,9 +1,11 @@
 import type { Server, Socket } from 'socket.io';
 import {
   C2S,
+  COUNTDOWN_MS,
   MAX_PLAYERS,
   S2C,
   canStart,
+  pickFirstHost,
   normalizeRoomCode,
   sanitizeNickname,
   type ClientToServerEvents,
@@ -54,6 +56,33 @@ export function registerLobbyHandlers(io: GameServer, store: RoomStore, minPlaye
     if (room.players.length > 0) broadcast(room);
   };
 
+  /** FR-04: pick the Host, send round:start (role card), switch to playing after the countdown. */
+  const startRound = (room: Room) => {
+    const ids = room.players.map((p) => p.id);
+    if (room.roundNo === 0) room.hostOrder = ids; // join order, for rotation in later rounds (Day 2)
+    room.hostId = pickFirstHost(ids);
+    room.roundNo += 1;
+    room.phase = 'countdown';
+    const host = room.players.find((p) => p.id === room.hostId);
+    console.log(`[room ${room.code}] round ${room.roundNo}: ${room.players.length} players, Host = ${host?.nickname}`);
+
+    io.to(room.code).emit(S2C.RoundStart, {
+      roundNo: room.roundNo,
+      hostId: room.hostId,
+      countdownMs: COUNTDOWN_MS,
+    });
+    broadcast(room);
+
+    clearTimeout(room.countdownTimer);
+    room.countdownTimer = setTimeout(() => {
+      delete room.countdownTimer;
+      if (room.phase !== 'countdown' || room.players.length === 0) return;
+      room.phase = 'playing'; // Block 8 starts the 20 Hz tick here.
+      console.log(`[room ${room.code}] playing`);
+      broadcast(room);
+    }, COUNTDOWN_MS);
+  };
+
   const enter = (socket: GameSocket, room: Room, nickname: string): JoinResult => {
     const player = store.addPlayer(room, socket.id, nickname);
     socket.data = { playerId: player.id, roomCode: room.code };
@@ -102,10 +131,7 @@ export function registerLobbyHandlers(io: GameServer, store: RoomStore, minPlaye
       if (room.creatorId !== socket.data.playerId) return socket.emit(S2C.Error, err('NOT_CREATOR'));
       const check = canStart(room.players, room.creatorId, minPlayers);
       if (!check.ok) return socket.emit(S2C.Error, err('CANNOT_START'));
-      // Block 5 adds Host assignment + round:start here.
-      room.phase = 'countdown';
-      console.log(`[room ${room.code}] started with ${room.players.length} players`);
-      broadcast(room);
+      startRound(room);
     });
 
     socket.on('disconnect', () => leaveCurrentRoom(socket));

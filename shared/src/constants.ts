@@ -25,6 +25,9 @@ export const ROOM_CODE_LENGTH = 4;
 export const NICKNAME_MIN_LEN = 2;
 export const NICKNAME_MAX_LEN = 16;
 
+/** Role card + countdown before a round starts (ms) — FR-03 / FR-04. */
+export const COUNTDOWN_MS = 3000;
+
 /** A room with no players is deleted after this long (ms). */
 export const ROOM_EMPTY_TTL_MS = 5 * 60_000;
 /** How often the server looks for empty rooms to delete (ms). */

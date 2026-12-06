@@ -1,0 +1,52 @@
+import { useCallback, useEffect, useState } from 'react';
+import { S2C, type ErrorMsg, type JoinResult, type RoomState } from '@yjgh/shared';
+import { socket } from '../net/socket';
+
+export interface RoomView {
+    /** My player id in the room, or null before create/join. */
+    me: string | null;
+    room: RoomState | null;
+    /** Last error from the server (create/join ack or an `error` event). */
+    error: ErrorMsg | null;
+    connected: boolean;
+}
+
+/** Holds the lobby state the server broadcasts. The server is the only source of truth. */
+export function useRoom() {
+    const [view, setView] = useState<RoomView>({
+        me: null,
+        room: null,
+        error: null,
+        connected: socket.connected,
+    });
+
+    useEffect(() => {
+        const onState = (room: RoomState) => setView((v) => ({ ...v, room, error: null }));
+        const onError = (error: ErrorMsg) => setView((v) => ({ ...v, error }));
+        const onConnect = () => setView((v) => ({ ...v, connected: true }));
+        // Day 1 has no reconnect (FR-17 is Day 3): a dropped socket means we left the room.
+        const onDisconnect = () => setView((v) => ({ ...v, connected: false, me: null, room: null }));
+
+        socket.on(S2C.RoomState, onState);
+        socket.on(S2C.Error, onError);
+        socket.on('connect', onConnect);
+        socket.on('disconnect', onDisconnect);
+        return () => {
+            socket.off(S2C.RoomState, onState);
+            socket.off(S2C.Error, onError);
+            socket.off('connect', onConnect);
+            socket.off('disconnect', onDisconnect);
+        };
+    }, []);
+
+    /** Applies a create/join answer. */
+    const applyJoin = useCallback((res: JoinResult) => {
+        setView((v) =>
+            res.ok
+                ? { ...v, me: res.playerId, room: res.state, error: null }
+                : { ...v, error: res.error },
+        );
+    }, []);
+
+    return { ...view, applyJoin };
+}

@@ -20,6 +20,28 @@ export const MAX_PLAYERS = 6;
 
 /** Room code letters: A–Z without I and O (24 letters). */
 export const ROOM_CODE_ALPHABET = 'ABCDEFGHJKLMNPQRSTUVWXYZ';
+export const ROOM_CODE_LENGTH = 4;
+
+export const NICKNAME_MIN_LEN = 2;
+export const NICKNAME_MAX_LEN = 16;
+
+/** A room with no players is deleted after this long (ms). */
+export const ROOM_EMPTY_TTL_MS = 5 * 60_000;
+/** How often the server looks for empty rooms to delete (ms). */
+export const ROOM_SWEEP_INTERVAL_MS = 30_000;
+
+/**
+ * Player colours, indexed by PlayerInfo.colorIndex. Okabe–Ito palette (colour-blind safe);
+ * avatars also show initials so colour is never the only cue (PRD §10).
+ */
+export const PLAYER_COLORS = [
+  '#E69F00', // orange
+  '#56B4E9', // sky blue
+  '#009E73', // green
+  '#F0E442', // yellow
+  '#CC79A7', // pink
+  '#D55E00', // vermillion
+] as const;
 
 // Networking defaults for local dev. Production overrides them with env vars
 // (server: PORT, CLIENT_ORIGIN; client: VITE_SERVER_URL).

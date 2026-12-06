@@ -1,0 +1,105 @@
+import { randomUUID } from 'node:crypto';
+import {
+  ROOM_EMPTY_TTL_MS,
+  generateRoomCode,
+  nextCreatorId,
+  pickColorIndex,
+  uniqueNickname,
+  type Phase,
+  type RoomState,
+} from '@yjgh/shared';
+
+/** Server-only player record. Never sent as-is: use toRoomState(). */
+export interface Player {
+  id: string;
+  socketId: string;
+  nickname: string;
+  colorIndex: number;
+  isReady: boolean;
+}
+
+export interface Room {
+  code: string;
+  creatorId: string;
+  phase: Phase;
+  /** Join order. */
+  players: Player[];
+  /** Set when the last player leaves; the sweep deletes the room after ROOM_EMPTY_TTL_MS. */
+  emptySince?: number;
+}
+
+/** In-memory rooms, keyed by code. One process, no persistence (PRD §11: nothing stored). */
+export class RoomStore {
+  private rooms = new Map<string, Room>();
+
+  get(code: string): Room | undefined {
+    return this.rooms.get(code);
+  }
+
+  get size(): number {
+    return this.rooms.size;
+  }
+
+  create(): Room {
+    const code = generateRoomCode((c) => this.rooms.has(c));
+    const room: Room = { code, creatorId: '', phase: 'lobby', players: [] };
+    this.rooms.set(code, room);
+    return room;
+  }
+
+  /** Adds a player (nickname made unique). The first player becomes the creator. */
+  addPlayer(room: Room, socketId: string, nickname: string): Player {
+    const player: Player = {
+      id: randomUUID(),
+      socketId,
+      nickname: uniqueNickname(nickname, room.players.map((p) => p.nickname)),
+      colorIndex: pickColorIndex(room.players.map((p) => p.colorIndex)),
+      isReady: false,
+    };
+    room.players.push(player);
+    if (!room.creatorId) room.creatorId = player.id;
+    delete room.emptySince;
+    return player;
+  }
+
+  /** Removes a player; hands the creator role on; marks the room empty if nobody is left. */
+  removePlayer(room: Room, playerId: string, now = Date.now()): void {
+    if (room.creatorId === playerId) {
+      room.creatorId = nextCreatorId(room.players.map((p) => p.id), playerId) ?? '';
+    }
+    room.players = room.players.filter((p) => p.id !== playerId);
+    if (room.players.length === 0) {
+      room.emptySince = now;
+      room.phase = 'lobby';
+    }
+  }
+
+  /** Deletes rooms that have been empty for ROOM_EMPTY_TTL_MS. Returns the deleted codes. */
+  sweep(now = Date.now()): string[] {
+    const deleted: string[] = [];
+    for (const [code, room] of this.rooms) {
+      if (room.emptySince !== undefined && now - room.emptySince >= ROOM_EMPTY_TTL_MS) {
+        this.rooms.delete(code);
+        deleted.push(code);
+      }
+    }
+    return deleted;
+  }
+}
+
+/** The lobby view clients see (no socket ids). */
+export function toRoomState(room: Room, minPlayers: number): RoomState {
+  return {
+    code: room.code,
+    creatorId: room.creatorId,
+    phase: room.phase,
+    minPlayers,
+    players: room.players.map((p) => ({
+      id: p.id,
+      nickname: p.nickname,
+      colorIndex: p.colorIndex,
+      isReady: p.isReady,
+      connected: true,
+    })),
+  };
+}

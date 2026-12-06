@@ -18,13 +18,47 @@ export interface PlayerInfo {
   connected: boolean;
 }
 
-/** Lobby view broadcast with `room:state`. */
+/** Lobby view broadcast with `room:state`. Players are in join order. */
 export interface RoomState {
   code: string;
   creatorId: string;
   phase: Phase;
   players: PlayerInfo[];
+  /** Players needed to start (MIN_PLAYERS, or lower with DEV_MIN_PLAYERS). */
+  minPlayers: number;
 }
+
+export type ErrorCode =
+  | 'ROOM_NOT_FOUND'
+  | 'ROOM_FULL'
+  | 'ROUND_IN_PROGRESS'
+  | 'INVALID_NICKNAME'
+  | 'INVALID_CODE'
+  | 'NOT_CREATOR'
+  | 'CANNOT_START';
+
+export interface ErrorMsg {
+  code: ErrorCode;
+  message: string;
+}
+
+export interface CreateRoomReq {
+  nickname: string;
+}
+
+export interface JoinRoomReq {
+  code: string;
+  nickname: string;
+}
+
+export interface ReadyReq {
+  ready: boolean;
+}
+
+/** Ack for room:create and room:join. */
+export type JoinResult =
+  | { ok: true; playerId: string; state: RoomState }
+  | { ok: false; error: ErrorMsg };
 
 /** Client → server input. moveX/moveY are clamped to length 1 by the server. */
 export interface InputMsg {

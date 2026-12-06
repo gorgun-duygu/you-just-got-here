@@ -1,0 +1,78 @@
+import { useState, type FormEvent } from 'react';
+import {
+    NICKNAME_MAX_LEN,
+    ROOM_CODE_LENGTH,
+    sanitizeNickname,
+    type ErrorMsg,
+    type JoinResult,
+} from '@yjgh/shared';
+import { createRoom, joinRoom } from '../net/socket';
+import { t } from '../i18n/t';
+
+interface Props {
+    error: ErrorMsg | null;
+    connected: boolean;
+    onResult: (res: JoinResult) => void;
+}
+
+export function Home({ error, connected, onResult }: Props) {
+    const [nickname, setNickname] = useState('');
+    const [code, setCode] = useState('');
+    const [busy, setBusy] = useState(false);
+
+    // Same rule as the server, so the buttons only enable for a name it will accept.
+    const validNick = sanitizeNickname(nickname) !== null;
+    const canAct = connected && validNick && !busy;
+
+    const run = async (action: () => Promise<JoinResult>) => {
+        setBusy(true);
+        onResult(await action());
+        setBusy(false);
+    };
+
+    const onJoin = (e: FormEvent) => {
+        e.preventDefault();
+        if (canAct && code.length === ROOM_CODE_LENGTH) void run(() => joinRoom(code, nickname));
+    };
+
+    return (
+        <div className="panel home">
+            <h1>{t('app.title')}</h1>
+            <p className="tagline">{t('home.tagline')}</p>
+
+            <label className="field">
+                <span>{t('home.nickname')}</span>
+                <input
+                    value={nickname}
+                    maxLength={NICKNAME_MAX_LEN}
+                    placeholder={t('home.nicknamePlaceholder')}
+                    autoFocus
+                    onChange={(e) => setNickname(e.target.value)}
+                />
+            </label>
+
+            <button className="button primary" disabled={!canAct} onClick={() => void run(() => createRoom(nickname))}>
+                {t('home.create')}
+            </button>
+
+            <p className="or">{t('home.or')}</p>
+
+            <form className="join-row" onSubmit={onJoin}>
+                <input
+                    className="code-input"
+                    value={code}
+                    maxLength={ROOM_CODE_LENGTH}
+                    placeholder="ABCD"
+                    aria-label={t('home.code')}
+                    onChange={(e) => setCode(e.target.value.toUpperCase().replace(/[^A-Z]/g, ''))}
+                />
+                <button className="button" type="submit" disabled={!canAct || code.length !== ROOM_CODE_LENGTH}>
+                    {t('home.join')}
+                </button>
+            </form>
+
+            {!connected && <p className="hint">{t('conn.offline')}</p>}
+            {error && <p className="error" role="alert">{t(`error.${error.code}`)}</p>}
+        </div>
+    );
+}

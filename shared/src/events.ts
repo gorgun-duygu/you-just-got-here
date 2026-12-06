@@ -1,4 +1,5 @@
 // Socket.io event names (PRD §12.5). Client and server use only these constants.
+import type { CreateRoomReq, ErrorMsg, JoinResult, JoinRoomReq, ReadyReq, RoomState } from './types';
 
 /** Client → server. */
 export const C2S = {
@@ -31,3 +32,18 @@ export const S2C = {
 
 export type C2SEvent = (typeof C2S)[keyof typeof C2S];
 export type S2CEvent = (typeof S2C)[keyof typeof S2C];
+
+// Typed Socket.io maps — used as generics on the server's `Server` and the client's `Socket`,
+// so a wrong event name or payload is a compile error. Grows as blocks add events.
+
+export interface ClientToServerEvents {
+  [C2S.RoomCreate]: (req: CreateRoomReq, ack: (res: JoinResult) => void) => void;
+  [C2S.RoomJoin]: (req: JoinRoomReq, ack: (res: JoinResult) => void) => void;
+  [C2S.RoomReady]: (req: ReadyReq) => void;
+  [C2S.RoomStart]: () => void;
+}
+
+export interface ServerToClientEvents {
+  [S2C.RoomState]: (state: RoomState) => void;
+  [S2C.Error]: (err: ErrorMsg) => void;
+}

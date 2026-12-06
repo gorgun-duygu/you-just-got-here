@@ -19,6 +19,11 @@ Also from PRD §12.2:
 - Discrete game events (plate offered, door locked, …) are separate messages, not inferred from snapshots.
 - Ranges and eye contact are geometry computed on the server, never screen-based.
 
+## Map
+- `shared/maps/house.json` is a Tiled JSON map (open/edit it in Tiled). 48 px tiles, **1 tile = 1 m**; no tilesets, object layers only.
+- Object layers (names are read by code): `rooms`, `walls` (object type `wall` or `furniture`), `door` (1 rect), `host_spawn` (1 point), `guest_spawns`, `coat_spawns`, `shoe_spawns` (points; never in the hall).
+- `loadMap()` in `shared/src/map.ts` converts it to metres (`HOUSE_MAP`); `shared/test/map.test.ts` checks spawns, the hall rule and that every spawn and the door are reachable. Run `npm test` after editing the map.
+
 ## Phaser 4, not Phaser 3
 The client uses **Phaser 4**. Most examples online are for Phaser 3, and some APIs changed. Before using any Phaser API, check it against the Phaser 4 docs or the installed type definitions (`client/node_modules/phaser/types`). If you're unsure whether an API exists or behaves the same in Phaser 4, say so.
 

@@ -26,6 +26,16 @@ export interface RoomState {
   players: PlayerInfo[];
   /** Players needed to start (MIN_PLAYERS, or lower with DEV_MIN_PLAYERS). */
   minPlayers: number;
+  /** Host of the current round; absent in the lobby before the first round. */
+  hostId?: string;
+}
+
+/** `round:start` — sent when the creator starts; clients show the role card. */
+export interface RoundStartMsg {
+  roundNo: number;
+  hostId: string;
+  /** How long the role card / countdown lasts (ms). A duration, not a timestamp, so clock skew doesn't matter. */
+  countdownMs: number;
 }
 
 export type ErrorCode =

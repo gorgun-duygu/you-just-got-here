@@ -8,4 +8,5 @@ export * from './map';
 export * from './movement';
 export * from './input';
 export * from './round';
+export * from './items';
 export * from './interp';

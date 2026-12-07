@@ -75,7 +75,7 @@ export interface InputMsg {
   seq: number;
   moveX: number;
   moveY: number;
-  /** Bitmask of actions (plate, refuse, use, tea, stare) — defined on Day 2. */
+  /** Bitmask of ACTION bits (plate, refuse, use, tea, stare). */
   actions: number;
 }
 
@@ -100,6 +100,27 @@ export interface Snapshot {
   /** Server time (ms) when the round ends. Time left = endsAt - t (both server clock, so skew doesn't matter). */
   endsAt: number;
   avatars: AvatarState[];
+  /** Every Guest's coat and shoes, carried ones included (so the HUD can tick them off). */
+  items: ItemState[];
+}
+
+export type ItemKind = 'coat' | 'shoes';
+
+/** A coat or pair of shoes (FR-06). Position in metres; it stays where it spawned until carried. */
+export interface ItemState {
+  id: string;
+  ownerId: string;
+  kind: ItemKind;
+  x: number;
+  y: number;
+  carried: boolean;
+}
+
+/** `ev:itemPicked` — a Guest picked up one of their items. */
+export interface ItemPickedMsg {
+  guestId: string;
+  itemId: string;
+  kind: ItemKind;
 }
 
 /** Which side won a round (FR-08). */

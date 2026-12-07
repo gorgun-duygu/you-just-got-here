@@ -44,6 +44,7 @@ export function RoleCard({ room, me, hostId, countdownMs }: Props) {
 
             {/* Ability keys are added here as they are built (Day 2–3). */}
             <p className="controls">{t('role.controlsMove')}</p>
+            {!isHost && <p className="controls">{t('role.controlsUse')}</p>}
             <p className="hint">{t('role.startsIn', { s: left })}</p>
         </div>
     );

@@ -1,6 +1,9 @@
 import { describe, expect, it } from 'vitest';
 import {
+  ACTION,
+  ACTION_MASK,
   HOUSE_MAP,
+  hasAction,
   INPUT_MAX_HZ,
   INPUT_MIN_INTERVAL_MS,
   INPUT_RATE_WINDOW_MS,
@@ -12,13 +15,26 @@ import {
 
 describe('sanitizeInput', () => {
   it('accepts a normal input and clamps the vector to length 1', () => {
-    expect(sanitizeInput({ seq: 1, moveX: 1, moveY: 0, actions: 0 })).toEqual({ seq: 1, moveX: 1, moveY: 0 });
+    expect(sanitizeInput({ seq: 1, moveX: 1, moveY: 0, actions: 0 })).toEqual({ seq: 1, moveX: 1, moveY: 0, actions: 0 });
     const d = sanitizeInput({ seq: 2, moveX: 5, moveY: 5 })!;
     expect(Math.hypot(d.moveX, d.moveY)).toBeCloseTo(1);
   });
 
+  it('keeps known action bits and drops the rest', () => {
+    expect(sanitizeInput({ seq: 1, moveX: 0, moveY: 0, actions: ACTION.use })!.actions).toBe(ACTION.use);
+    expect(sanitizeInput({ seq: 1, moveX: 0, moveY: 0, actions: ACTION_MASK | 1024 })!.actions).toBe(ACTION_MASK);
+    expect(sanitizeInput({ seq: 1, moveX: 0, moveY: 0 })!.actions).toBe(0);
+    expect(sanitizeInput({ seq: 1, moveX: 0, moveY: 0, actions: 'x' })!.actions).toBe(0);
+    expect(sanitizeInput({ seq: 1, moveX: 0, moveY: 0, actions: 4.5 })!.actions).toBe(0);
+  });
+
+  it('hasAction reads one bit', () => {
+    expect(hasAction({ actions: ACTION.use | ACTION.plate }, ACTION.use)).toBe(true);
+    expect(hasAction({ actions: ACTION.plate }, ACTION.use)).toBe(false);
+  });
+
   it('turns bad numbers into 0 and rejects garbage', () => {
-    expect(sanitizeInput({ seq: 3, moveX: 'x', moveY: NaN })).toEqual({ seq: 3, moveX: 0, moveY: 0 });
+    expect(sanitizeInput({ seq: 3, moveX: 'x', moveY: NaN })).toEqual({ seq: 3, moveX: 0, moveY: 0, actions: 0 });
     expect(sanitizeInput(null)).toBeNull();
     expect(sanitizeInput('hi')).toBeNull();
     expect(sanitizeInput({ moveX: 1, moveY: 0 })).toBeNull(); // no seq

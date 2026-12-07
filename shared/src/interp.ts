@@ -82,6 +82,11 @@ export class SnapshotBuffer {
     this.offset = Math.max(this.offset, snap.t - localNow);
   }
 
+  /** The newest snapshot received, for state that isn't interpolated (items, timers). */
+  latest(): Snapshot | undefined {
+    return this.snaps.at(-1);
+  }
+
   clear(): void {
     this.snaps.length = 0;
     this.offset = -Infinity;

@@ -23,8 +23,7 @@ export function setMe(id: string | null): void {
 
 socket.on(S2C.RoomState, (room) => { session.room = room; });
 socket.on(S2C.RoundStart, () => session.snapshots.clear()); // new round: forget old positions
-socket.on(S2C.Snapshot, (snap) => session.snapshots.push(snap, performance.now()));
-socket.on('disconnect', () => {
+socket.on(S2C.Snapshot, (snap) => session.snapshots.push(snap, performance.now()));socket.on('disconnect', () => {
     session.me = null;
     session.room = null;
     session.snapshots.clear();

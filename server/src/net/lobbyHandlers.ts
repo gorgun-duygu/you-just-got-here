@@ -20,7 +20,7 @@ import {
   type RoundResult,
   type ServerToClientEvents,
 } from '@yjgh/shared';
-import { createSim, roundResult, startClock, stepSim, stopSim } from '../game/RoundSim';
+import { createSim, drainEvents, roundResult, startClock, stepSim, stopSim } from '../game/RoundSim';
 import { RoomStore, toRoomState, type Room } from '../rooms/RoomStore';
 
 interface SocketData {
@@ -43,6 +43,7 @@ const MESSAGES: Record<ErrorCode, string> = {
 };
 
 const err = (code: ErrorCode): ErrorMsg => ({ code, message: MESSAGES[code] });
+const nameOf = (room: Room, id: string): string => room.players.find((p) => p.id === id)?.nickname ?? id;
 const fail = (code: ErrorCode): JoinResult => ({ ok: false, error: err(code) });
 
 export function registerLobbyHandlers(
@@ -88,6 +89,11 @@ export function registerLobbyHandlers(
       const now = Date.now();
       const snap = stepSim(sim, now);
       io.to(room.code).emit(S2C.Snapshot, snap);
+      const events = drainEvents(sim);
+      for (const ev of events.itemPicked) {
+        io.to(room.code).emit(S2C.ItemPicked, ev);
+        console.log(`[room ${room.code}] ${nameOf(room, ev.guestId)} picked up ${ev.kind}`);
+      }
       const result = roundResult(sim, now);
       if (result) return endRound(room, result);
       const moving = [...sim.avatars.values()].some((a) => isMoving(a.input));

@@ -2,7 +2,7 @@
 // One tile = 1 m, so the map's tilewidth is its pixels-per-metre. Both the server
 // (collision, spawns) and the client (rendering) read the same file (PRD §9.3).
 import houseJson from '../maps/house.json';
-import type { Rect } from './geometry';
+import { rectContains, type Rect } from './geometry';
 import type { Vec2 } from './types';
 
 /** Minimal shape of Tiled's JSON format that we read. Anything else in the file is ignored. */
@@ -95,6 +95,11 @@ export function loadMap(json: TiledMap): MapData {
     shoeSpawns: points('shoe_spawns'),
     door: rect(doors[0]!),
   };
+}
+
+/** Name of the room that contains `p` (first match on a shared edge), or null if it is in none. */
+export function roomAt(rooms: readonly Room[], p: Vec2): string | null {
+  return rooms.find((r) => rectContains(r, p))?.name ?? null;
 }
 
 /** The v0.1 house (PRD §9.3), loaded once. */

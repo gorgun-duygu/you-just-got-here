@@ -4,6 +4,14 @@
 export const TICK_HZ = 20;
 /** Max client inputs per second; more are dropped by the server. */
 export const INPUT_MAX_HZ = 30;
+/** Window (ms) over which INPUT_MAX_HZ is counted. */
+export const INPUT_RATE_WINDOW_MS = 1000;
+/** Smallest gap (ms) between two client inputs, so the client never exceeds INPUT_MAX_HZ. */
+export const INPUT_MIN_INTERVAL_MS = Math.ceil(INPUT_RATE_WINDOW_MS / INPUT_MAX_HZ);
+/** Snapshot positions are rounded to this many decimals (1 mm; facing to 0.001 rad) to keep packets small. */
+export const SNAPSHOT_DECIMALS = 3;
+/** How often (ms) the server logs avatar positions while someone is moving. Dev aid. */
+export const POSITION_LOG_INTERVAL_MS = 1000;
 
 /** Guest base speed (m/s). */
 export const GUEST_SPEED = 3.2;

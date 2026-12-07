@@ -1,0 +1,73 @@
+import { describe, expect, it } from 'vitest';
+import {
+  HOUSE_MAP,
+  INPUT_MAX_HZ,
+  INPUT_MIN_INTERVAL_MS,
+  INPUT_RATE_WINDOW_MS,
+  allowInput,
+  assignSpawns,
+  roundForSnapshot,
+  sanitizeInput,
+} from '../src';
+
+describe('sanitizeInput', () => {
+  it('accepts a normal input and clamps the vector to length 1', () => {
+    expect(sanitizeInput({ seq: 1, moveX: 1, moveY: 0, actions: 0 })).toEqual({ seq: 1, moveX: 1, moveY: 0 });
+    const d = sanitizeInput({ seq: 2, moveX: 5, moveY: 5 })!;
+    expect(Math.hypot(d.moveX, d.moveY)).toBeCloseTo(1);
+  });
+
+  it('turns bad numbers into 0 and rejects garbage', () => {
+    expect(sanitizeInput({ seq: 3, moveX: 'x', moveY: NaN })).toEqual({ seq: 3, moveX: 0, moveY: 0 });
+    expect(sanitizeInput(null)).toBeNull();
+    expect(sanitizeInput('hi')).toBeNull();
+    expect(sanitizeInput({ moveX: 1, moveY: 0 })).toBeNull(); // no seq
+    expect(sanitizeInput({ seq: -1, moveX: 1, moveY: 0 })).toBeNull();
+    expect(sanitizeInput({ seq: 1.5, moveX: 1, moveY: 0 })).toBeNull();
+  });
+});
+
+describe('allowInput (≤ 30 per second)', () => {
+  it('drops inputs above INPUT_MAX_HZ within one window', () => {
+    const stamps: number[] = [];
+    let accepted = 0;
+    for (let i = 0; i < 100; i++) if (allowInput(stamps, i * 5)) accepted++; // 200/s for 0.5 s
+    expect(accepted).toBe(INPUT_MAX_HZ);
+  });
+
+  it('accepts again once the window has passed', () => {
+    const stamps: number[] = [];
+    for (let i = 0; i < INPUT_MAX_HZ; i++) allowInput(stamps, 0);
+    expect(allowInput(stamps, INPUT_RATE_WINDOW_MS - 1)).toBe(false);
+    expect(allowInput(stamps, INPUT_RATE_WINDOW_MS)).toBe(true);
+  });
+
+  it('never drops a client that respects INPUT_MIN_INTERVAL_MS', () => {
+    const stamps: number[] = [];
+    for (let i = 0; i < 300; i++) expect(allowInput(stamps, i * INPUT_MIN_INTERVAL_MS)).toBe(true);
+  });
+});
+
+describe('assignSpawns', () => {
+  it('puts the Host at the host spawn and Guests at distinct guest spawns', () => {
+    const ids = ['a', 'b', 'c', 'd', 'e', 'f'];
+    const spawns = assignSpawns(ids, 'c', HOUSE_MAP);
+    expect(spawns.get('c')).toEqual(HOUSE_MAP.hostSpawn);
+    const guests = ids.filter((id) => id !== 'c').map((id) => JSON.stringify(spawns.get(id)));
+    expect(new Set(guests).size).toBe(5);
+    for (const g of guests) expect(HOUSE_MAP.guestSpawns.map((p) => JSON.stringify(p))).toContain(g);
+  });
+
+  it('returns copies, not the map’s own points', () => {
+    const spawns = assignSpawns(['h'], 'h', HOUSE_MAP);
+    spawns.get('h')!.x = 999;
+    expect(HOUSE_MAP.hostSpawn.x).not.toBe(999);
+  });
+});
+
+describe('roundForSnapshot', () => {
+  it('rounds to millimetres', () => {
+    expect(roundForSnapshot(1.23456)).toBe(1.235);
+    expect(roundForSnapshot(-0.0004)).toBe(-0);
+  });
+});

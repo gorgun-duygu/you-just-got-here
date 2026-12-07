@@ -8,6 +8,7 @@ import {
   type Phase,
   type RoomState,
 } from '@yjgh/shared';
+import { stopSim, type RoundSim } from '../game/RoundSim';
 
 /** Server-only player record. Never sent as-is: use toRoomState(). */
 export interface Player {
@@ -34,6 +35,8 @@ export interface Room {
   hostOrder: string[];
   /** Pending countdown → playing switch. */
   countdownTimer?: NodeJS.Timeout;
+  /** Avatars + tick loop of the current round (from round start until the room empties). */
+  sim?: RoundSim;
 }
 
 /** In-memory rooms, keyed by code. One process, no persistence (PRD §11: nothing stored). */
@@ -76,11 +79,14 @@ export class RoomStore {
       room.creatorId = nextCreatorId(room.players.map((p) => p.id), playerId) ?? '';
     }
     room.players = room.players.filter((p) => p.id !== playerId);
+    room.sim?.avatars.delete(playerId);
     if (room.players.length === 0) {
       room.emptySince = now;
       room.phase = 'lobby';
       clearTimeout(room.countdownTimer);
       delete room.countdownTimer;
+      stopSim(room.sim);
+      delete room.sim;
     }
   }
 

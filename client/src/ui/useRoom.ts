@@ -7,6 +7,7 @@ import {
     type RoundStartMsg,
 } from '@yjgh/shared';
 import { socket } from '../net/socket';
+import { setMe } from '../net/session';
 
 export interface RoomView {
     /** My player id in the room, or null before create/join. */
@@ -54,6 +55,7 @@ export function useRoom() {
 
     /** Applies a create/join answer. */
     const applyJoin = useCallback((res: JoinResult) => {
+        if (res.ok) setMe(res.playerId);
         setView((v) =>
             res.ok
                 ? { ...v, me: res.playerId, room: res.state, round: null, error: null }

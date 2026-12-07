@@ -26,6 +26,28 @@ export const COLLISION_EPSILON_M = 1e-6;
 
 /** Render scale: pixels per metre. Used only by the Phaser scene. */
 export const PX_PER_M = 48;
+/** The client renders other players this far in the past, interpolating between snapshots. */
+export const INTERP_DELAY_MS = 100;
+/** Snapshots the client keeps for interpolation (2 s at 20 Hz). */
+export const SNAPSHOT_BUFFER_SIZE = 40;
+/** The Host is drawn this much larger than Guests (its collision box is the same). */
+export const HOST_RENDER_SCALE = 1.15;
+/** Radius (m) of the "nose" dot that shows which way an avatar faces. */
+export const AVATAR_NOSE_RADIUS_M = 0.1;
+/** Corner radius (m) of drawn walls and furniture. */
+export const WALL_CORNER_RADIUS_M = 0.06;
+/** Muted Day 1 palette (start of the FR-28 look). Client rendering only. */
+export const RENDER_COLORS = {
+  floor: { bedroom: '#3a3646', bathroom: '#34404a', kitchen: '#403a34', living: '#383d36', hall: '#45403a' },
+  wall: '#6b6577',
+  furniture: '#5a5463',
+  door: '#a0785a',
+  avatarOutline: '#1c1b22',
+  meOutline: '#f4f1ea',
+  initial: '#1c1b22',
+} as const;
+/** Outline widths (px) for avatars; your own avatar gets a thicker light ring. */
+export const RENDER_LINE_PX = { avatar: 2, me: 3 } as const;
 
 export const MIN_PLAYERS = 4;
 export const MAX_PLAYERS = 6;

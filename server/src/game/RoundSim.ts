@@ -1,23 +1,31 @@
 // The server-side round simulation (Day 1 Block 8, Day 2): avatars, latest inputs, items, the
-// round clock and the 20 Hz tick. The rules themselves (stepMovement, stepPickup, checkWin)
-// live in shared/; this file only drives them.
+// door, the round clock and the 20 Hz tick. The rules themselves (stepMovement, stepPickup,
+// stepGoodbye, checkWin) live in shared/; this file only drives them.
 import {
   ACTION,
   HOUSE_MAP,
   TICK_HZ,
   assignSpawns,
+  atDoor,
   checkWin,
   hasAction,
+  isDoorLocked,
   isMoving,
+  missingItems,
   pickupTarget,
   roundForSnapshot,
   spawnItems,
+  stepGoodbye,
   stepMovement,
   stepPickup,
   type CleanInput,
+  type DoorState,
+  type GoodbyeHold,
+  type GuestEscapedMsg,
   type ItemPickedMsg,
   type ItemState,
   type MapData,
+  type MissingItemMsg,
   type Mover,
   type PickupHold,
   type RoundResult,
@@ -28,9 +36,14 @@ import {
 export interface GuestState {
   /** FR-06: pickup in progress. */
   pickup: PickupHold;
+  /** FR-07: goodbye at the door in progress. */
+  goodbye: GoodbyeHold;
+  /** E was held last tick (to send the missing-item bubble once per press). */
+  usePrev: boolean;
   /** FR-19 (Day 3): when the compliment (F) is ready again (server ms); 0 = ready. Unused on Day 2. */
   complimentReadyAt: number;
-  // Block 3: goodbye progress + escapedAt; Block 4: frozenUntil, immuneUntil, offer; Block 6: fullness.
+  // Block 4: frozenUntil (Day 3 stare sets it), immuneUntil, offer; Block 6: fullness.
+  // Escape time lives in RoundSim.escaped (the avatar leaves the sim).
 }
 
 export interface SimAvatar {
@@ -47,7 +60,11 @@ export interface SimAvatar {
 /** Discrete events produced by a tick; the tick loop emits them and clears the lists. */
 export interface SimEvents {
   itemPicked: ItemPickedMsg[];
+  guestEscaped: GuestEscapedMsg[];
+  missingItem: MissingItemMsg[];
 }
+
+const noEvents = (): SimEvents => ({ itemPicked: [], guestEscaped: [], missingItem: [] });
 
 export interface RoundSim {
   map: MapData;
@@ -63,6 +80,8 @@ export interface RoundSim {
   escaped: Map<string, number>;
   /** Every Guest's coat and shoes (FR-06). The single source of what a Guest carries. */
   items: ItemState[];
+  /** Front door (FR-07). lockedUntil stays 0 on Day 2; Day 3's tea (FR-12) sets it. */
+  door: DoorState;
   events: SimEvents;
   avatars: Map<string, SimAvatar>;
   timer?: NodeJS.Timeout;
@@ -85,7 +104,7 @@ export function createSim(
       mover: { x: p.x, y: p.y, facing: Math.PI / 2, role: isHost ? 'host' : 'guest' },
       input: { seq: -1, moveX: 0, moveY: 0, actions: 0 },
       inputStamps: [],
-      ...(isHost ? {} : { guest: { pickup: null, complimentReadyAt: 0 } }),
+      ...(isHost ? {} : { guest: { pickup: null, goodbye: null, usePrev: false, complimentReadyAt: 0 } }),
     });
   }
   const guests = playerIds.filter((id) => id !== hostId).map((id) => ({ id, start: starts.get(id)! }));
@@ -98,7 +117,8 @@ export function createSim(
     guestsAtStart: guests.length,
     escaped: new Map(),
     items: spawnItems(guests, map, rng),
-    events: { itemPicked: [] },
+    door: { rect: map.door, lockedUntil: 0 },
+    events: noEvents(),
     avatars,
   };
 }
@@ -125,13 +145,44 @@ function stepGuestPickup(sim: RoundSim, a: SimAvatar, g: GuestState, now: number
   sim.events.itemPicked.push({ guestId: a.id, itemId: item.id, kind: item.kind });
 }
 
+/**
+ * FR-07: advance this Guest's goodbye. On escape the Guest leaves the simulation (no avatar,
+ * inputs ignored) and the escape time is recorded. Returns true if they escaped.
+ */
+function stepGuestGoodbye(sim: RoundSim, a: SimAvatar, g: GuestState, now: number): boolean {
+  const using = hasAction(a.input, ACTION.use);
+  const missing = missingItems(a.id, sim.items);
+  const r = stepGoodbye(g.goodbye, {
+    now,
+    using,
+    pressed: using && !g.usePrev,
+    moving: isMoving(a.input),
+    atDoor: atDoor(a.mover, sim.door),
+    missing,
+    locked: isDoorLocked(sim.door, now),
+  });
+  g.goodbye = r.hold;
+  g.usePrev = using;
+  if (r.missingBubble) sim.events.missingItem.push({ guestId: a.id, missing: r.missingBubble });
+  if (!r.escaped) return false;
+  sim.escaped.set(a.id, now);
+  sim.avatars.delete(a.id);
+  sim.events.guestEscaped.push({ guestId: a.id, elapsedMs: now - sim.startedAt });
+  return true;
+}
+
 /** One fixed-step tick: move everyone, run Guest actions, then build the snapshot. */
 export function stepSim(sim: RoundSim, now: number): Snapshot {
   const dt = 1 / TICK_HZ;
   sim.tick += 1;
-  for (const a of sim.avatars.values()) {
+  // Copy: an escaping Guest is deleted from the map during the loop.
+  for (const a of [...sim.avatars.values()]) {
     a.mover = stepMovement(a.mover, a.input, dt, sim.map.walls);
-    if (a.guest) stepGuestPickup(sim, a, a.guest, now);
+    if (!a.guest) continue;
+    // Pickup and goodbye never both progress: items aren't in the hall, and a Guest
+    // carrying both has nothing left to pick up.
+    stepGuestPickup(sim, a, a.guest, now);
+    stepGuestGoodbye(sim, a, a.guest, now);
   }
   return {
     tick: sim.tick,
@@ -145,13 +196,14 @@ export function stepSim(sim: RoundSim, now: number): Snapshot {
       anim: isMoving(a.input) ? 'walking' : 'idle',
     })),
     items: sim.items.map((i) => ({ ...i, x: roundForSnapshot(i.x), y: roundForSnapshot(i.y) })),
+    door: { lockedUntil: sim.door.lockedUntil },
   };
 }
 
 /** Hands over this tick's events and clears the queue. */
 export function drainEvents(sim: RoundSim): SimEvents {
   const out = sim.events;
-  sim.events = { itemPicked: [] };
+  sim.events = noEvents();
   return out;
 }
 

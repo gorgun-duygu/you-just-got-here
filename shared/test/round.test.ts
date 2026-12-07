@@ -45,6 +45,15 @@ describe('checkWin', () => {
     expect(checkWin(3, 4, endsAt, endsAt)).toEqual({ winner: 'guests', reason: 'escapes' });
   });
 
+  it('escapes one by one: the round goes on until the majority is out', () => {
+    // 3 Guests: escapes are permanent, so the count only grows.
+    expect(checkWin(1, 3, 1000, endsAt)).toBeNull();
+    expect(checkWin(2, 3, 2000, endsAt)).toEqual({ winner: 'guests', reason: 'escapes' });
+    // 5 Guests: 2 is not enough, 3 is.
+    expect(checkWin(2, 5, 1000, endsAt)).toBeNull();
+    expect(checkWin(3, 5, 1000, endsAt)?.winner).toBe('guests');
+  });
+
   it('with no Guests only the timer ends the round', () => {
     expect(checkWin(0, 0, 1000, endsAt)).toBeNull();
     expect(checkWin(0, 0, endsAt, endsAt)).toEqual({ winner: 'host', reason: 'timeout' });

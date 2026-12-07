@@ -102,6 +102,21 @@ export interface Snapshot {
   avatars: AvatarState[];
   /** Every Guest's coat and shoes, carried ones included (so the HUD can tick them off). */
   items: ItemState[];
+  /** Front door. lockedUntil is server ms (0 = unlocked; Day 3's tea sets it). */
+  door: { lockedUntil: number };
+}
+
+/** `ev:guestEscaped` — a Guest got out (FR-07). */
+export interface GuestEscapedMsg {
+  guestId: string;
+  /** Time into the round (ms since play began), for the results screen. */
+  elapsedMs: number;
+}
+
+/** `ev:missingItem` — a Guest pressed E at the door without both items ("Where are my shoes?!"). */
+export interface MissingItemMsg {
+  guestId: string;
+  missing: ItemKind[];
 }
 
 export type ItemKind = 'coat' | 'shoes';

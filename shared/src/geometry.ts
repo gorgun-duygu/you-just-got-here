@@ -22,6 +22,13 @@ export function rectCenter(r: Rect): Vec2 {
   return { x: r.x + r.w / 2, y: r.y + r.h / 2 };
 }
 
+/** Distance (m) from a point to the nearest point of a box; 0 if the point is inside. */
+export function distToRect(p: Vec2, r: Rect): number {
+  const dx = Math.max(r.x - p.x, 0, p.x - (r.x + r.w));
+  const dy = Math.max(r.y - p.y, 0, p.y - (r.y + r.h));
+  return Math.hypot(dx, dy);
+}
+
 /** Square box of `size` centred on `p` (an avatar's collision box). */
 export function boxAround(p: Vec2, size: number): Rect {
   return { x: p.x - size / 2, y: p.y - size / 2, w: size, h: size };

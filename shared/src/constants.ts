@@ -39,6 +39,11 @@ export const PICKUP_HOLD_MS = 500;
 /** An item never spawns within this distance (m) of its owner's starting point (≤ is "within"). */
 export const ITEM_MIN_OWNER_DIST_M = 5;
 
+/** A Guest must be this close (m, avatar centre to the door's box) to say goodbye — FR-07. */
+export const DOOR_RANGE_M = 1.0;
+/** How long (ms) E must be held at the door, standing still, to escape — FR-07. */
+export const GOODBYE_HOLD_MS = 2000;
+
 /** Render scale: pixels per metre. Used only by the Phaser scene. */
 export const PX_PER_M = 48;
 /** The client renders other players this far in the past, interpolating between snapshots. */

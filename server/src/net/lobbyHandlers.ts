@@ -94,6 +94,15 @@ export function registerLobbyHandlers(
         io.to(room.code).emit(S2C.ItemPicked, ev);
         console.log(`[room ${room.code}] ${nameOf(room, ev.guestId)} picked up ${ev.kind}`);
       }
+      for (const ev of events.missingItem) {
+        io.to(room.code).emit(S2C.MissingItem, ev);
+        console.log(`[room ${room.code}] ${nameOf(room, ev.guestId)}: missing ${ev.missing.join(', ')}`);
+      }
+      // Escapes go out before the win check, so clients get them before round:end.
+      for (const ev of events.guestEscaped) {
+        io.to(room.code).emit(S2C.GuestEscaped, ev);
+        console.log(`[room ${room.code}] ${nameOf(room, ev.guestId)} escaped (${(ev.elapsedMs / 1000).toFixed(1)} s)`);
+      }
       const result = roundResult(sim, now);
       if (result) return endRound(room, result);
       const moving = [...sim.avatars.values()].some((a) => isMoving(a.input));

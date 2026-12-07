@@ -9,4 +9,5 @@ export * from './movement';
 export * from './input';
 export * from './round';
 export * from './items';
+export * from './door';
 export * from './interp';

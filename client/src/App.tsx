@@ -12,7 +12,7 @@ import { t } from './i18n/t';
 // no room → Home, lobby → Lobby, countdown → role card, playing → Phaser game.
 function App()
 {
-    const { me, room, round, error, connected, applyJoin } = useRoom();
+    const { me, room, round, error, connected, escapedMe, applyJoin } = useRoom();
 
     // Exposes the Phaser game and the active scene to React (used from Block 8 on).
     const phaserRef = useRef<IRefPhaserGame | null>(null);
@@ -35,7 +35,13 @@ function App()
             ? <RoleCard room={room} me={me} hostId={hostId} countdownMs={round?.countdownMs ?? COUNTDOWN_MS} />
             : <div className="panel"><h1>{t('starting.title')}</h1></div>;
     } else {
-        screen = <PhaserGame ref={phaserRef} />;
+        // Escaped Guests keep watching the round: same game view plus a banner.
+        screen = (
+            <>
+                <PhaserGame ref={phaserRef} />
+                {escapedMe && room.phase === 'playing' && <div className="banner">{t('game.youEscaped')}</div>}
+            </>
+        );
     }
 
     return <div id="app">{screen}</div>;

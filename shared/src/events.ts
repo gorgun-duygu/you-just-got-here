@@ -2,8 +2,10 @@
 import type {
   CreateRoomReq,
   ErrorMsg,
+  GuestEscapedMsg,
   InputMsg,
   ItemPickedMsg,
+  MissingItemMsg,
   JoinResult,
   JoinRoomReq,
   ReadyReq,
@@ -38,6 +40,8 @@ export const S2C = {
   Stare: 'ev:stare',
   ItemPicked: 'ev:itemPicked',
   GuestEscaped: 'ev:guestEscaped',
+  /** Not in PRD §12.5: FR-07's "Where are my shoes?!" bubble, sent as a discrete event. */
+  MissingItem: 'ev:missingItem',
   RoundEnd: 'round:end',
   Error: 'error',
 } as const;
@@ -61,6 +65,8 @@ export interface ServerToClientEvents {
   [S2C.RoundStart]: (msg: RoundStartMsg) => void;
   [S2C.Snapshot]: (snap: Snapshot) => void;
   [S2C.ItemPicked]: (msg: ItemPickedMsg) => void;
+  [S2C.GuestEscaped]: (msg: GuestEscapedMsg) => void;
+  [S2C.MissingItem]: (msg: MissingItemMsg) => void;
   [S2C.RoundEnd]: (msg: RoundEndMsg) => void;
   [S2C.Error]: (err: ErrorMsg) => void;
 }

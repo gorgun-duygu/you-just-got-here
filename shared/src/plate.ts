@@ -1,0 +1,93 @@
+// Offer Plate (FR-09) and the latency allowance for the refusal window (FR-10).
+// Pure rules: the server tick drives them, tests cover them. All geometry is in metres
+// on the server, never screen-based (PRD §12.2).
+import {
+  LATENCY_ALLOWANCE_MAX_MS,
+  PLATE_CONE_EPSILON_RAD,
+  PLATE_CONE_HALF_ANGLE_RAD,
+  PLATE_RANGE_M,
+  REFUSAL_WINDOW_MS,
+  RTT_SMOOTHING,
+} from './constants';
+import type { Vec2 } from './types';
+
+/** The Host as the plate rule sees them: position (m) and facing (rad, 0 = east, y down). */
+export interface PlateHost extends Vec2 {
+  facing: number;
+}
+
+export const inPlateRange = (host: Vec2, guest: Vec2): boolean =>
+  Math.hypot(guest.x - host.x, guest.y - host.y) <= PLATE_RANGE_M;
+
+/** Smallest absolute difference between two angles (rad), in [0, π]. */
+export function angleDiff(a: number, b: number): number {
+  const d = Math.abs(a - b) % (2 * Math.PI);
+  return d > Math.PI ? 2 * Math.PI - d : d;
+}
+
+/**
+ * True if the Guest is inside the Host's 120° facing cone (±60°, edges included). A Guest
+ * standing exactly on the Host's spot has no direction and counts as inside.
+ */
+export function inPlateCone(host: PlateHost, guest: Vec2): boolean {
+  const dx = guest.x - host.x;
+  const dy = guest.y - host.y;
+  if (dx === 0 && dy === 0) return true;
+  return angleDiff(Math.atan2(dy, dx), host.facing) <= PLATE_CONE_HALF_ANGLE_RAD + PLATE_CONE_EPSILON_RAD;
+}
+
+/** What the plate rule needs to know about a Guest's state. */
+export interface PlateGuestState {
+  /** In an offer right now. */
+  inOffer: boolean;
+  /** Server ms until which the Guest is frozen (Day 3 stare); 0 = never. */
+  frozenUntil: number;
+  /** Server ms until which the Guest is immune after refusing (Block 5); 0 = never. */
+  immuneUntil: number;
+}
+
+/** FR-09: frozen, already-offered and recently-refused Guests can't be plated. (Escaped ones are gone.) */
+export const isTargetable = (g: PlateGuestState, now: number): boolean =>
+  !g.inOffer && now >= g.frozenUntil && now >= g.immuneUntil;
+
+/** The Host's plate is ready (cooldown over). */
+export const canPlate = (plateReadyAt: number, now: number): boolean => now >= plateReadyAt;
+
+export interface PlateCandidate extends Vec2 {
+  id: string;
+  /** Join order, for ties. */
+  index: number;
+  targetable: boolean;
+}
+
+/**
+ * FR-09 / §9.5: the Guest a plate goes to — targetable, within PLATE_RANGE_M and inside the
+ * cone; the nearest wins, a tie goes to the lower player index. Null if nobody qualifies.
+ */
+export function findPlateTarget(host: PlateHost, candidates: readonly PlateCandidate[]): PlateCandidate | null {
+  let best: PlateCandidate | null = null;
+  let bestD = Infinity;
+  for (const c of candidates) {
+    if (!c.targetable || !inPlateRange(host, c) || !inPlateCone(host, c)) continue;
+    const d = Math.hypot(c.x - host.x, c.y - host.y);
+    if (d < bestD || (d === bestD && best !== null && c.index < best.index)) {
+      best = c;
+      bestD = d;
+    }
+  }
+  return best;
+}
+
+/**
+ * FR-10 latency fairness: the refusal window is REFUSAL_WINDOW_MS plus the Guest's one-way
+ * latency (half the round trip), capped at LATENCY_ALLOWANCE_MAX_MS. Unknown latency counts as 0.
+ */
+export function refusalWindowMs(rttMs: number | undefined): number {
+  const oneWay = rttMs !== undefined && Number.isFinite(rttMs) && rttMs > 0 ? rttMs / 2 : 0;
+  return REFUSAL_WINDOW_MS + Math.min(oneWay, LATENCY_ALLOWANCE_MAX_MS);
+}
+
+/** Smoothed round-trip time: exponential moving average; the first sample is taken as it is. */
+export function smoothRtt(prev: number | undefined, sample: number): number {
+  return prev === undefined ? sample : prev + RTT_SMOOTHING * (sample - prev);
+}

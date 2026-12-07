@@ -15,7 +15,7 @@ import {
 
 describe('sanitizeInput', () => {
   it('accepts a normal input and clamps the vector to length 1', () => {
-    expect(sanitizeInput({ seq: 1, moveX: 1, moveY: 0, actions: 0 })).toEqual({ seq: 1, moveX: 1, moveY: 0, actions: 0 });
+    expect(sanitizeInput({ seq: 1, moveX: 1, moveY: 0, actions: 0 })).toEqual({ seq: 1, moveX: 1, moveY: 0, actions: 0, spaceDowns: null });
     const d = sanitizeInput({ seq: 2, moveX: 5, moveY: 5 })!;
     expect(Math.hypot(d.moveX, d.moveY)).toBeCloseTo(1);
   });
@@ -34,7 +34,7 @@ describe('sanitizeInput', () => {
   });
 
   it('turns bad numbers into 0 and rejects garbage', () => {
-    expect(sanitizeInput({ seq: 3, moveX: 'x', moveY: NaN })).toEqual({ seq: 3, moveX: 0, moveY: 0, actions: 0 });
+    expect(sanitizeInput({ seq: 3, moveX: 'x', moveY: NaN })).toEqual({ seq: 3, moveX: 0, moveY: 0, actions: 0, spaceDowns: null });
     expect(sanitizeInput(null)).toBeNull();
     expect(sanitizeInput('hi')).toBeNull();
     expect(sanitizeInput({ moveX: 1, moveY: 0 })).toBeNull(); // no seq

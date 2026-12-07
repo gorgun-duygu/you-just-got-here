@@ -31,6 +31,7 @@
   "role.hostIs": "{name} is the Host",
   "role.controlsMove": "Move: WASD or arrow keys",
   "role.controlsUse": "Hold E: pick up your coat and shoes, then say goodbye at the door",
+  "role.controlsPlate": "Space: offer a plate (face a Guest, up close)",
   "game.youEscaped": "You escaped! Watch the others…",
   "bubble.missingCoat": "Where is my coat?!",
   "bubble.missingShoes": "Where are my shoes?!",

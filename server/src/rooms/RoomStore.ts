@@ -17,6 +17,8 @@ export interface Player {
   nickname: string;
   colorIndex: number;
   isReady: boolean;
+  /** Smoothed round-trip time (ms) from the latency ping; unset until the first answer. */
+  rttMs?: number;
 }
 
 export interface Room {

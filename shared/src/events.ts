@@ -6,6 +6,7 @@ import type {
   InputMsg,
   ItemPickedMsg,
   MissingItemMsg,
+  PlateOfferedMsg,
   JoinResult,
   JoinRoomReq,
   ReadyReq,
@@ -42,6 +43,8 @@ export const S2C = {
   GuestEscaped: 'ev:guestEscaped',
   /** Not in PRD §12.5: FR-07's "Where are my shoes?!" bubble, sent as a discrete event. */
   MissingItem: 'ev:missingItem',
+  /** Not in PRD §12.5: round-trip measurement (FR-10 latency fairness). The client acks at once. */
+  LatencyPing: 'net:ping',
   RoundEnd: 'round:end',
   Error: 'error',
 } as const;
@@ -67,6 +70,8 @@ export interface ServerToClientEvents {
   [S2C.ItemPicked]: (msg: ItemPickedMsg) => void;
   [S2C.GuestEscaped]: (msg: GuestEscapedMsg) => void;
   [S2C.MissingItem]: (msg: MissingItemMsg) => void;
+  [S2C.PlateOffered]: (msg: PlateOfferedMsg) => void;
+  [S2C.LatencyPing]: (ack: () => void) => void;
   [S2C.RoundEnd]: (msg: RoundEndMsg) => void;
   [S2C.Error]: (err: ErrorMsg) => void;
 }

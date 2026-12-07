@@ -1,20 +1,33 @@
 // Input validation and rate limiting for the `input` event (PRD §9.8, Day 1 Block 8).
 // Pure functions so the server's rules are unit-tested.
-import { ACTION_MASK, INPUT_MAX_HZ, INPUT_RATE_WINDOW_MS } from './constants';
+import { ACTION_MASK, INPUT_MAX_HZ, INPUT_RATE_WINDOW_MS, MAX_PRESSES_PER_INPUT } from './constants';
 import { clampMove } from './movement';
 import type { InputMsg } from './types';
 
-/** A validated input. moveX/moveY are finite with length ≤ 1; actions holds only known ACTION bits. */
-export type CleanInput = Pick<InputMsg, 'seq' | 'moveX' | 'moveY' | 'actions'>;
+/**
+ * A validated input. moveX/moveY are finite with length ≤ 1; actions holds only known ACTION
+ * bits; spaceDowns is a safe integer ≥ 0, or null when absent/invalid (= "no new presses").
+ */
+export type CleanInput = Pick<InputMsg, 'seq' | 'moveX' | 'moveY' | 'actions'> & { spaceDowns: number | null };
 
 /** Validates an untrusted `input` payload. Returns null if it is not usable at all. */
 export function sanitizeInput(raw: unknown): CleanInput | null {
   if (typeof raw !== 'object' || raw === null) return null;
-  const { seq, moveX, moveY, actions } = raw as Record<string, unknown>;
+  const { seq, moveX, moveY, actions, spaceDowns } = raw as Record<string, unknown>;
   if (typeof seq !== 'number' || !Number.isSafeInteger(seq) || seq < 0) return null;
   const v = clampMove(typeof moveX === 'number' ? moveX : 0, typeof moveY === 'number' ? moveY : 0);
   const bits = typeof actions === 'number' && Number.isSafeInteger(actions) ? actions & ACTION_MASK : 0;
-  return { seq, moveX: v.x, moveY: v.y, actions: bits };
+  const downs = typeof spaceDowns === 'number' && Number.isSafeInteger(spaceDowns) && spaceDowns >= 0 ? spaceDowns : null;
+  return { seq, moveX: v.x, moveY: v.y, actions: bits, spaceDowns: downs };
+}
+
+/**
+ * New Space presses in an input: how much the counter grew since `seen`, at most
+ * MAX_PRESSES_PER_INPUT. A missing or smaller counter means none.
+ */
+export function newPresses(seen: number, spaceDowns: number | null): number {
+  if (spaceDowns === null || spaceDowns <= seen) return 0;
+  return Math.min(spaceDowns - seen, MAX_PRESSES_PER_INPUT);
 }
 
 /** True if the input has the given ACTION bit set. */

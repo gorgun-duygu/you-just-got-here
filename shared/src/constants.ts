@@ -11,6 +11,10 @@ export const GUEST_SPEED = 3.2;
 export const HOST_SPEED = 3.0;
 /** Avatar collision box edge length (m); the box is AVATAR_SIZE × AVATAR_SIZE. */
 export const AVATAR_SIZE = 0.7;
+/** Longest distance (m) moved in one collision substep; must stay below the thinnest wall (0.25 m) so nothing tunnels. */
+export const MOVE_SUBSTEP_M = 0.1;
+/** Gap (m) left between an avatar and a wall it stops against, so float rounding never leaves them overlapping. */
+export const COLLISION_EPSILON_M = 1e-6;
 
 /** Render scale: pixels per metre. Used only by the Phaser scene. */
 export const PX_PER_M = 48;

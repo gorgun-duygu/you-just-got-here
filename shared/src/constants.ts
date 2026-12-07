@@ -44,6 +44,30 @@ export const DOOR_RANGE_M = 1.0;
 /** How long (ms) E must be held at the door, standing still, to escape — FR-07. */
 export const GOODBYE_HOLD_MS = 2000;
 
+/** The Host can plate a Guest whose centre is at most this far away (m) — FR-09. */
+export const PLATE_RANGE_M = 1.5;
+/** Half of the Host's 120° plate cone (rad): ±60° around the facing — FR-09. */
+export const PLATE_CONE_HALF_ANGLE_RAD = Math.PI / 3;
+/** Slack (rad) so a Guest exactly on the cone's edge is never lost to float rounding. */
+export const PLATE_CONE_EPSILON_RAD = 1e-9;
+/** Host plate cooldown (ms), started when an offer starts — FR-09. */
+export const PLATE_COOLDOWN_MS = 3000;
+/** After refusing, a Guest can't be offered again for this long (ms) — FR-09. Set from Block 5. */
+export const REFUSAL_IMMUNITY_MS = 3000;
+/** Base refusal window (ms) before the latency allowance — FR-10. */
+export const REFUSAL_WINDOW_MS = 1500;
+/** Most extra window (ms) a Guest gets for their one-way latency — FR-10. */
+export const LATENCY_ALLOWANCE_MAX_MS = 250;
+
+/** How often (ms) the server measures each player's round-trip time. */
+export const PING_INTERVAL_MS = 2000;
+/** A ping not answered within this long (ms) is ignored. */
+export const PING_TIMEOUT_MS = 2000;
+/** Weight of a new round-trip sample in the smoothed value (exponential moving average). */
+export const RTT_SMOOTHING = 0.2;
+/** Most Space presses one input may add; more are dropped (a counter jump is not trusted). */
+export const MAX_PRESSES_PER_INPUT = 10;
+
 /** Render scale: pixels per metre. Used only by the Phaser scene. */
 export const PX_PER_M = 48;
 /** The client renders other players this far in the past, interpolating between snapshots. */
@@ -66,12 +90,20 @@ export const RENDER_COLORS = {
   meOutline: '#f4f1ea',
   initial: '#1c1b22',
   itemOutline: '#1c1b22',
+  plate: '#f4f1ea',
+  plateRim: '#9a8f7e',
+  /** The Host's own plate cone, drawn faintly in front of them. */
+  hostCone: '#f4f1ea',
 } as const;
+/** Opacity of the Host's plate cone. Client rendering only. */
+export const HOST_CONE_ALPHA = 0.12;
+/** Radius (m) of the plate drawn next to a Guest who is being offered food. Client rendering only. */
+export const PLATE_RENDER_RADIUS_M = 0.2;
 /**
  * Phaser draw order, bottom to top. Client rendering only. Phaser's default depth is 0,
  * so the house sits there and everything that must show on top of it is above 0.
  */
-export const RENDER_DEPTH = { house: 0, item: 1, guest: 2, host: 3, me: 4 } as const;
+export const RENDER_DEPTH = { house: 0, item: 1, cone: 2, guest: 3, host: 4, me: 5 } as const;
 /** Drawn size (m) of a coat or a pair of shoes on the floor. Client rendering only. */
 export const ITEM_RENDER_SIZE_M = 0.45;
 /** Outline widths (px) for avatars; your own avatar gets a thicker light ring. */

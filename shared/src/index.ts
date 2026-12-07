@@ -10,4 +10,5 @@ export * from './input';
 export * from './round';
 export * from './items';
 export * from './door';
+export * from './plate';
 export * from './interp';

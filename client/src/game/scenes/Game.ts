@@ -4,9 +4,13 @@ import {
     ACTION,
     AVATAR_NOSE_RADIUS_M,
     AVATAR_SIZE,
+    HOST_CONE_ALPHA,
     HOST_RENDER_SCALE,
     HOUSE_MAP,
     ITEM_RENDER_SIZE_M,
+    PLATE_CONE_HALF_ANGLE_RAD,
+    PLATE_RANGE_M,
+    PLATE_RENDER_RADIUS_M,
     PLAYER_COLORS,
     PX_PER_M,
     RENDER_COLORS,
@@ -17,7 +21,7 @@ import {
     type ItemState,
     type Pose,
 } from '@yjgh/shared';
-import { resetMove, sendInput, stopMoving } from '../../net/input';
+import { pressSpace, resetMove, sendInput, stopMoving } from '../../net/input';
 import { session } from '../../net/session';
 
 type MoveKeys = Record<'up' | 'down' | 'left' | 'right' | 'w' | 'a' | 's' | 'd' | 'use', Input.Keyboard.Key>;
@@ -25,6 +29,8 @@ type MoveKeys = Record<'up' | 'down' | 'left' | 'right' | 'w' | 'a' | 's' | 'd' 
 interface AvatarSprite {
     root: GameObjects.Container;
     nose: GameObjects.Arc;
+    /** Shown while a plate is being offered to this Guest (anim 'offered'). */
+    plate: GameObjects.Graphics;
     radius: number; // px
 }
 
@@ -39,6 +45,8 @@ export class Game extends Scene
     private keys: MoveKeys | null = null;
     private avatars = new Map<string, AvatarSprite>();
     private items = new Map<string, GameObjects.Graphics>();
+    /** The Host's own plate cone (120°, PLATE_RANGE_M), drawn only on the Host's screen. */
+    private cone: GameObjects.Graphics | null = null;
     /** Pixel offset that centres the map in the canvas. */
     private ox = 0;
     private oy = 0;
@@ -63,8 +71,13 @@ export class Game extends Scene
                 w: kb.addKey(K.W), a: kb.addKey(K.A), s: kb.addKey(K.S), d: kb.addKey(K.D),
                 use: kb.addKey(K.E),
             };
+            // Space is counted per key-down (not held): Host = offer a plate, Guest = refuse (Block 5).
+            // The Key's 'down' event fires once per press (emitOnRepeat defaults to false), and
+            // capturing the key stops the page from scrolling.
+            kb.addKey(K.SPACE).on('down', () => pressSpace());
         }
         resetMove();
+        this.cone = this.makeHostCone();
 
         // Alt-tab / switching tabs: release every held key and tell the server to stop now.
         // (Phaser resets keys on its own blur too, but frames pause in a hidden tab, so
@@ -98,7 +111,34 @@ export class Game extends Scene
             sendInput(x, y, actions);
         }
         this.drawItems(session.snapshots.latest()?.items ?? []);
-        this.drawAvatars(session.snapshots.sample(performance.now()));
+        const poses = session.snapshots.sample(performance.now());
+        this.drawAvatars(poses);
+        this.drawHostCone(poses);
+    }
+
+    /** A faint 120° wedge of radius PLATE_RANGE_M pointing east; rotated to the Host's facing each frame. */
+    private makeHostCone (): GameObjects.Graphics | null
+    {
+        const room = session.room;
+        if (!room || !session.me || room.hostId !== session.me) return null;
+        const g = this.add.graphics();
+        g.fillStyle(hex(RENDER_COLORS.hostCone), HOST_CONE_ALPHA);
+        g.slice(0, 0, this.px(PLATE_RANGE_M), -PLATE_CONE_HALF_ANGLE_RAD, PLATE_CONE_HALF_ANGLE_RAD, false);
+        g.fillPath();
+        g.setDepth(RENDER_DEPTH.cone);
+        g.setVisible(false);
+        return g;
+    }
+
+    /** Shows the Host where Space will work: same geometry the server uses (range + ±60°). */
+    private drawHostCone (poses: Map<string, Pose>)
+    {
+        if (!this.cone || !session.me) return;
+        const me = poses.get(session.me);
+        this.cone.setVisible(Boolean(me));
+        if (!me) return;
+        this.cone.setPosition(this.ox + this.px(me.x), this.oy + this.px(me.y));
+        this.cone.setRotation(me.facing);
     }
 
     private releaseKeys ()
@@ -220,10 +260,20 @@ export class Game extends Scene
         }).setOrigin(0.5);
         const nose = this.add.circle(radius, 0, this.px(AVATAR_NOSE_RADIUS_M), hex(RENDER_COLORS.avatarOutline));
 
-        const root = this.add.container(0, 0, [body, label, nose]);
+        // A plate held out at the top-right while this Guest is being offered food.
+        const pr = this.px(PLATE_RENDER_RADIUS_M);
+        const plate = this.add.graphics({ x: radius, y: -radius });
+        plate.fillStyle(hex(RENDER_COLORS.plate));
+        plate.lineStyle(RENDER_LINE_PX.avatar, hex(RENDER_COLORS.plateRim));
+        plate.fillCircle(0, 0, pr);
+        plate.strokeCircle(0, 0, pr);
+        plate.strokeCircle(0, 0, pr * 0.6);
+        plate.setVisible(false);
+
+        const root = this.add.container(0, 0, [body, label, nose, plate]);
         // Your own avatar always on top.
         root.setDepth(isMe ? RENDER_DEPTH.me : isHost ? RENDER_DEPTH.host : RENDER_DEPTH.guest);
-        return { root, nose, radius };
+        return { root, nose, plate, radius };
     }
 
     private drawAvatars (poses: Map<string, Pose>)
@@ -240,6 +290,7 @@ export class Game extends Scene
             }
             a.root.setPosition(this.ox + this.px(pose.x), this.oy + this.px(pose.y));
             a.nose.setPosition(Math.cos(pose.facing) * a.radius, Math.sin(pose.facing) * a.radius);
+            a.plate.setVisible(pose.anim === 'offered');
         }
         for (const [id, a] of this.avatars)
         {

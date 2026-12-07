@@ -77,10 +77,15 @@ export interface InputMsg {
   moveY: number;
   /** Bitmask of ACTION bits (plate, refuse, use, tea, stare). */
   actions: number;
+  /**
+   * Space key-downs this session (only ever grows). A counter, so quick taps can't be
+   * merged by the input throttle: the server counts the increase. Host: plate; Guest: refuse.
+   */
+  spaceDowns?: number;
 }
 
-/** Animation state; more states (eating, frozen, refusing…) come on later days. */
-export type Anim = 'idle' | 'walking';
+/** Animation state. `offered`: rooted by a plate offer. More (eating, frozen…) come later. */
+export type Anim = 'idle' | 'walking' | 'offered';
 
 export interface AvatarState {
   id: string;
@@ -111,6 +116,17 @@ export interface GuestEscapedMsg {
   guestId: string;
   /** Time into the round (ms since play began), for the results screen. */
   elapsedMs: number;
+}
+
+/** `ev:plateOffered` — the Host offers a plate; the Guest is rooted until the window closes (FR-09/10). */
+export interface PlateOfferedMsg {
+  offerId: string;
+  hostId: string;
+  guestId: string;
+  /** Server ms when the refusal window closes. */
+  windowEndsAt: number;
+  /** Window length (ms), so a client can show the prompt without syncing clocks. */
+  windowMs: number;
 }
 
 /** `ev:missingItem` — a Guest pressed E at the door without both items ("Where are my shoes?!"). */

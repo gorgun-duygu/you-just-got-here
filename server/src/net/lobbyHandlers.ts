@@ -2,6 +2,8 @@ import type { Server, Socket } from 'socket.io';
 import {
   C2S,
   COUNTDOWN_MS,
+  PING_INTERVAL_MS,
+  PING_TIMEOUT_MS,
   POSITION_LOG_INTERVAL_MS,
   TICK_HZ,
   allowInput,
@@ -9,10 +11,12 @@ import {
   MAX_PLAYERS,
   S2C,
   canStart,
+  newPresses,
   pickFirstHost,
   normalizeRoomCode,
   sanitizeInput,
   sanitizeNickname,
+  smoothRtt,
   type ClientToServerEvents,
   type ErrorCode,
   type ErrorMsg,
@@ -87,12 +91,20 @@ export function registerLobbyHandlers(
     sim.timer = setInterval(() => {
       if (room.phase !== 'playing' || room.players.length === 0) return stopSim(sim);
       const now = Date.now();
-      const snap = stepSim(sim, now);
+      const snap = stepSim(sim, now, (id) => room.players.find((p) => p.id === id)?.rttMs);
       io.to(room.code).emit(S2C.Snapshot, snap);
       const events = drainEvents(sim);
       for (const ev of events.itemPicked) {
         io.to(room.code).emit(S2C.ItemPicked, ev);
         console.log(`[room ${room.code}] ${nameOf(room, ev.guestId)} picked up ${ev.kind}`);
+      }
+      for (const ev of events.plateOffered) {
+        io.to(room.code).emit(S2C.PlateOffered, ev);
+        const window = (ev.windowMs / 1000).toFixed(2);
+        console.log(`[room ${room.code}] ${nameOf(room, ev.hostId)} offers a plate to ${nameOf(room, ev.guestId)} (window ${window} s)`);
+      }
+      for (const ev of events.offerEnded) {
+        console.log(`[room ${room.code}] offer to ${nameOf(room, ev.guestId)} ended (refusal rule comes in Block 5)`);
       }
       for (const ev of events.missingItem) {
         io.to(room.code).emit(S2C.MissingItem, ev);
@@ -204,10 +216,30 @@ export function registerLobbyHandlers(
       if (!room || !avatar || room.phase !== 'playing') return;
       const input = sanitizeInput(raw);
       if (!input || input.seq <= avatar.input.seq) return;
-      if (!allowInput(avatar.inputStamps, Date.now())) return;
+      const now = Date.now();
+      if (!allowInput(avatar.inputStamps, now)) return;
       avatar.input = input;
+      // Space presses: count how much the counter grew. A rate-limited input loses nothing,
+      // because the next one carries the total.
+      const fresh = newPresses(avatar.spaceSeen, input.spaceDowns);
+      if (input.spaceDowns !== null) avatar.spaceSeen = Math.max(avatar.spaceSeen, input.spaceDowns);
+      for (let i = 0; i < fresh; i++) avatar.pendingPresses.push(now);
     });
 
-    socket.on('disconnect', () => leaveCurrentRoom(socket));
+    // FR-10 latency fairness: measure the round trip every PING_INTERVAL_MS and keep it smoothed.
+    const pinger = setInterval(() => {
+      const sentAt = Date.now();
+      socket.timeout(PING_TIMEOUT_MS).emit(S2C.LatencyPing, (timedOut: Error | null) => {
+        if (timedOut) return;
+        const room = socket.data.roomCode ? store.get(socket.data.roomCode) : undefined;
+        const player = room?.players.find((p) => p.id === socket.data.playerId);
+        if (player) player.rttMs = smoothRtt(player.rttMs, Date.now() - sentAt);
+      });
+    }, PING_INTERVAL_MS);
+
+    socket.on('disconnect', () => {
+      clearInterval(pinger);
+      leaveCurrentRoom(socket);
+    });
   });
 }

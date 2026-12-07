@@ -41,4 +41,4 @@ The client uses **Phaser 4**. Most examples online are for Phaser 3, and some AP
 - `npm run dev:client`: Vite dev server on http://localhost:8080 (no `log.js`, no telemetry)
 - `npm run build -w @yjgh/client`: production build to `client/dist/`
 - Env overrides: server `PORT`, `CLIENT_ORIGIN`; client `VITE_SERVER_URL`. Defaults live in `shared/src/constants.ts`.
-- Solo/small testing: `DEV_MIN_PLAYERS` lowers the start minimum (1–4). PowerShell: `$env:DEV_MIN_PLAYERS=1; npm run dev:server`. Never set in production.
+- Solo/small testing: `DEV_MIN_PLAYERS` lowers the start minimum (1–4). PowerShell: `$env:DEV_MIN_PLAYERS=1; npm run dev:server`. `DEV_ROUND_SECONDS` shortens the round (default 180 s), e.g. `$env:DEV_ROUND_SECONDS=40`. Never set either in production.

@@ -97,5 +97,20 @@ export interface Snapshot {
   tick: number;
   /** Server time in ms. */
   t: number;
+  /** Server time (ms) when the round ends. Time left = endsAt - t (both server clock, so skew doesn't matter). */
+  endsAt: number;
   avatars: AvatarState[];
 }
+
+/** Which side won a round (FR-08). */
+export type Winner = 'guests' | 'host';
+/** Why the round ended: a majority of Guests escaped, or the timer ran out. */
+export type RoundEndReason = 'escapes' | 'timeout';
+
+export interface RoundResult {
+  winner: Winner;
+  reason: RoundEndReason;
+}
+
+/** `round:end` — the round is over. Stats are added in Day 2 Block 8 (FR-15). */
+export type RoundEndMsg = RoundResult;

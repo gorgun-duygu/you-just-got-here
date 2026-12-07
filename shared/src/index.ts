@@ -6,3 +6,5 @@ export * from './roles';
 export * from './geometry';
 export * from './map';
 export * from './movement';
+export * from './input';
+export * from './round';

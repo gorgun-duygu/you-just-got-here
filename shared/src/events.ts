@@ -2,11 +2,13 @@
 import type {
   CreateRoomReq,
   ErrorMsg,
+  InputMsg,
   JoinResult,
   JoinRoomReq,
   ReadyReq,
   RoomState,
   RoundStartMsg,
+  Snapshot,
 } from './types';
 
 /** Client → server. */
@@ -49,10 +51,12 @@ export interface ClientToServerEvents {
   [C2S.RoomJoin]: (req: JoinRoomReq, ack: (res: JoinResult) => void) => void;
   [C2S.RoomReady]: (req: ReadyReq) => void;
   [C2S.RoomStart]: () => void;
+  [C2S.Input]: (msg: InputMsg) => void;
 }
 
 export interface ServerToClientEvents {
   [S2C.RoomState]: (state: RoomState) => void;
   [S2C.RoundStart]: (msg: RoundStartMsg) => void;
+  [S2C.Snapshot]: (snap: Snapshot) => void;
   [S2C.Error]: (err: ErrorMsg) => void;
 }

@@ -2,11 +2,16 @@ import type { Server, Socket } from 'socket.io';
 import {
   C2S,
   COUNTDOWN_MS,
+  POSITION_LOG_INTERVAL_MS,
+  TICK_HZ,
+  allowInput,
+  isMoving,
   MAX_PLAYERS,
   S2C,
   canStart,
   pickFirstHost,
   normalizeRoomCode,
+  sanitizeInput,
   sanitizeNickname,
   type ClientToServerEvents,
   type ErrorCode,
@@ -14,6 +19,7 @@ import {
   type JoinResult,
   type ServerToClientEvents,
 } from '@yjgh/shared';
+import { createSim, stepSim, stopSim } from '../game/RoundSim';
 import { RoomStore, toRoomState, type Room } from '../rooms/RoomStore';
 
 interface SocketData {
@@ -56,6 +62,27 @@ export function registerLobbyHandlers(io: GameServer, store: RoomStore, minPlaye
     if (room.players.length > 0) broadcast(room);
   };
 
+  /** 20 Hz loop: move avatars, broadcast a snapshot, and log positions about once a second. */
+  const startTicking = (room: Room) => {
+    const sim = room.sim;
+    if (!sim) return;
+    stopSim(sim);
+    let lastLog = 0;
+    sim.timer = setInterval(() => {
+      if (room.phase !== 'playing' || room.players.length === 0) return stopSim(sim);
+      const now = Date.now();
+      const snap = stepSim(sim, now);
+      io.to(room.code).emit(S2C.Snapshot, snap);
+      const moving = [...sim.avatars.values()].some((a) => isMoving(a.input));
+      if (moving && now - lastLog >= POSITION_LOG_INTERVAL_MS) {
+        lastLog = now;
+        const names = new Map(room.players.map((p) => [p.id, p.nickname]));
+        const where = snap.avatars.map((a) => `${names.get(a.id)} (${a.x.toFixed(2)}, ${a.y.toFixed(2)})`).join('  ');
+        console.log(`[room ${room.code}] tick ${snap.tick}: ${where}`);
+      }
+    }, 1000 / TICK_HZ);
+  };
+
   /** FR-04: pick the Host, send round:start (role card), switch to playing after the countdown. */
   const startRound = (room: Room) => {
     const ids = room.players.map((p) => p.id);
@@ -63,6 +90,8 @@ export function registerLobbyHandlers(io: GameServer, store: RoomStore, minPlaye
     room.hostId = pickFirstHost(ids);
     room.roundNo += 1;
     room.phase = 'countdown';
+    stopSim(room.sim);
+    room.sim = createSim(ids, room.hostId); // everyone at their spawn before the countdown
     const host = room.players.find((p) => p.id === room.hostId);
     console.log(`[room ${room.code}] round ${room.roundNo}: ${room.players.length} players, Host = ${host?.nickname}`);
 
@@ -77,9 +106,10 @@ export function registerLobbyHandlers(io: GameServer, store: RoomStore, minPlaye
     room.countdownTimer = setTimeout(() => {
       delete room.countdownTimer;
       if (room.phase !== 'countdown' || room.players.length === 0) return;
-      room.phase = 'playing'; // Block 8 starts the 20 Hz tick here.
+      room.phase = 'playing';
       console.log(`[room ${room.code}] playing`);
       broadcast(room);
+      startTicking(room);
     }, COUNTDOWN_MS);
   };
 
@@ -132,6 +162,17 @@ export function registerLobbyHandlers(io: GameServer, store: RoomStore, minPlaye
       const check = canStart(room.players, room.creatorId, minPlayers);
       if (!check.ok) return socket.emit(S2C.Error, err('CANNOT_START'));
       startRound(room);
+    });
+
+    // Movement input: only while playing; validated, clamped, rate-limited, stale seqs dropped.
+    socket.on(C2S.Input, (raw) => {
+      const room = socket.data.roomCode ? store.get(socket.data.roomCode) : undefined;
+      const avatar = room?.sim?.avatars.get(socket.data.playerId ?? '');
+      if (!room || !avatar || room.phase !== 'playing') return;
+      const input = sanitizeInput(raw);
+      if (!input || input.seq <= avatar.input.seq) return;
+      if (!allowInput(avatar.inputStamps, Date.now())) return;
+      avatar.input = input;
     });
 
     socket.on('disconnect', () => leaveCurrentRoom(socket));

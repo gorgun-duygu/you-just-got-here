@@ -1,6 +1,6 @@
 # You Just Got Here! — Day 1 plan
 
-Nov 22, 2026 · @duygu
+Planned: 22 Nov 2026 · Built: 5–7 Dec 2026 · @duygu
 
 Day 1 of the 3–4 day build sprint (PRD v0.3, §15): "Move together" — FR-01 to FR-05.
 

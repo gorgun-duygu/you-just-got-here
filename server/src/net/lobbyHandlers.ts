@@ -17,9 +17,10 @@ import {
   type ErrorCode,
   type ErrorMsg,
   type JoinResult,
+  type RoundResult,
   type ServerToClientEvents,
 } from '@yjgh/shared';
-import { createSim, stepSim, stopSim } from '../game/RoundSim';
+import { createSim, roundResult, startClock, stepSim, stopSim } from '../game/RoundSim';
 import { RoomStore, toRoomState, type Room } from '../rooms/RoomStore';
 
 interface SocketData {
@@ -44,7 +45,12 @@ const MESSAGES: Record<ErrorCode, string> = {
 const err = (code: ErrorCode): ErrorMsg => ({ code, message: MESSAGES[code] });
 const fail = (code: ErrorCode): JoinResult => ({ ok: false, error: err(code) });
 
-export function registerLobbyHandlers(io: GameServer, store: RoomStore, minPlayers: number): void {
+export function registerLobbyHandlers(
+  io: GameServer,
+  store: RoomStore,
+  minPlayers: number,
+  roundMs: number,
+): void {
   const broadcast = (room: Room) => {
     io.to(room.code).emit(S2C.RoomState, toRoomState(room, minPlayers));
   };
@@ -62,7 +68,16 @@ export function registerLobbyHandlers(io: GameServer, store: RoomStore, minPlaye
     if (room.players.length > 0) broadcast(room);
   };
 
-  /** 20 Hz loop: move avatars, broadcast a snapshot, and log positions about once a second. */
+  /** FR-08: the round is over — stop the tick, tell everyone who won, switch to results. */
+  const endRound = (room: Room, result: RoundResult) => {
+    room.phase = 'results';
+    stopSim(room.sim);
+    console.log(`[room ${room.code}] round ${room.roundNo}: ${result.winner} wins (${result.reason})`);
+    io.to(room.code).emit(S2C.RoundEnd, result);
+    broadcast(room);
+  };
+
+  /** 20 Hz loop: move avatars, broadcast a snapshot, check the win rule, log positions about once a second. */
   const startTicking = (room: Room) => {
     const sim = room.sim;
     if (!sim) return;
@@ -73,6 +88,8 @@ export function registerLobbyHandlers(io: GameServer, store: RoomStore, minPlaye
       const now = Date.now();
       const snap = stepSim(sim, now);
       io.to(room.code).emit(S2C.Snapshot, snap);
+      const result = roundResult(sim, now);
+      if (result) return endRound(room, result);
       const moving = [...sim.avatars.values()].some((a) => isMoving(a.input));
       if (moving && now - lastLog >= POSITION_LOG_INTERVAL_MS) {
         lastLog = now;
@@ -91,7 +108,7 @@ export function registerLobbyHandlers(io: GameServer, store: RoomStore, minPlaye
     room.roundNo += 1;
     room.phase = 'countdown';
     stopSim(room.sim);
-    room.sim = createSim(ids, room.hostId); // everyone at their spawn before the countdown
+    room.sim = createSim(ids, room.hostId, room.roundNo); // everyone at their spawn before the countdown
     const host = room.players.find((p) => p.id === room.hostId);
     console.log(`[room ${room.code}] round ${room.roundNo}: ${room.players.length} players, Host = ${host?.nickname}`);
 
@@ -105,9 +122,10 @@ export function registerLobbyHandlers(io: GameServer, store: RoomStore, minPlaye
     clearTimeout(room.countdownTimer);
     room.countdownTimer = setTimeout(() => {
       delete room.countdownTimer;
-      if (room.phase !== 'countdown' || room.players.length === 0) return;
+      if (room.phase !== 'countdown' || room.players.length === 0 || !room.sim) return;
       room.phase = 'playing';
-      console.log(`[room ${room.code}] playing`);
+      startClock(room.sim, Date.now(), roundMs);
+      console.log(`[room ${room.code}] playing (${roundMs / 1000} s)`);
       broadcast(room);
       startTicking(room);
     }, COUNTDOWN_MS);

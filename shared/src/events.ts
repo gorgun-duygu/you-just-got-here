@@ -7,6 +7,7 @@ import type {
   JoinRoomReq,
   ReadyReq,
   RoomState,
+  RoundEndMsg,
   RoundStartMsg,
   Snapshot,
 } from './types';
@@ -58,5 +59,6 @@ export interface ServerToClientEvents {
   [S2C.RoomState]: (state: RoomState) => void;
   [S2C.RoundStart]: (msg: RoundStartMsg) => void;
   [S2C.Snapshot]: (snap: Snapshot) => void;
+  [S2C.RoundEnd]: (msg: RoundEndMsg) => void;
   [S2C.Error]: (err: ErrorMsg) => void;
 }

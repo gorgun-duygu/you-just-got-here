@@ -61,6 +61,8 @@ export const NICKNAME_MAX_LEN = 16;
 
 /** Role card + countdown before a round starts (ms) — FR-03 / FR-04. */
 export const COUNTDOWN_MS = 3000;
+/** Round length (ms), counted from the end of the countdown — FR-08. DEV_ROUND_SECONDS overrides it on the server. */
+export const ROUND_MS = 180_000;
 
 /** A room with no players is deleted after this long (ms). */
 export const ROOM_EMPTY_TTL_MS = 5 * 60_000;

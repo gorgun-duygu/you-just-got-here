@@ -3,6 +3,7 @@ import type {
   CreateRoomReq,
   ErrorMsg,
   InputMsg,
+  ItemPickedMsg,
   JoinResult,
   JoinRoomReq,
   ReadyReq,
@@ -59,6 +60,7 @@ export interface ServerToClientEvents {
   [S2C.RoomState]: (state: RoomState) => void;
   [S2C.RoundStart]: (msg: RoundStartMsg) => void;
   [S2C.Snapshot]: (snap: Snapshot) => void;
+  [S2C.ItemPicked]: (msg: ItemPickedMsg) => void;
   [S2C.RoundEnd]: (msg: RoundEndMsg) => void;
   [S2C.Error]: (err: ErrorMsg) => void;
 }

@@ -70,6 +70,12 @@ describe('loadMap(house.json)', () => {
     expect(map.shoeSpawns.length).toBeGreaterThanOrEqual(MAX_PLAYERS - 1);
   });
 
+  it('puts every item spawn inside exactly one room (the coat/shoes room rule needs it)', () => {
+    for (const p of [...map.coatSpawns, ...map.shoeSpawns]) {
+      expect(map.rooms.filter((r) => rectContains(r, p)), `spawn ${JSON.stringify(p)}`).toHaveLength(1);
+    }
+  });
+
   it('never spawns items in the entrance hall', () => {
     for (const p of [...map.coatSpawns, ...map.shoeSpawns]) expect(rectContains(hall, p)).toBe(false);
   });

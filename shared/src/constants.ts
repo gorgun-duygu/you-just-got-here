@@ -24,6 +24,21 @@ export const MOVE_SUBSTEP_M = 0.1;
 /** Gap (m) left between an avatar and a wall it stops against, so float rounding never leaves them overlapping. */
 export const COLLISION_EPSILON_M = 1e-6;
 
+/**
+ * Bits of InputMsg.actions (PRD §12.5). `use` (E) is sent while the key is held;
+ * the others are wired up as their blocks are built.
+ */
+export const ACTION = { plate: 1, refuse: 2, use: 4, tea: 8, stare: 16 } as const;
+/** All known action bits; anything else in an input is dropped. */
+export const ACTION_MASK = Object.values(ACTION).reduce((m, b) => m | b, 0);
+
+/** A Guest must be this close (m, centre to item) to pick up their own item — FR-06. */
+export const PICKUP_RANGE_M = 0.8;
+/** How long (ms) E must be held, standing still, to pick an item up — FR-06. */
+export const PICKUP_HOLD_MS = 500;
+/** An item never spawns within this distance (m) of its owner's starting point (≤ is "within"). */
+export const ITEM_MIN_OWNER_DIST_M = 5;
+
 /** Render scale: pixels per metre. Used only by the Phaser scene. */
 export const PX_PER_M = 48;
 /** The client renders other players this far in the past, interpolating between snapshots. */
@@ -45,7 +60,15 @@ export const RENDER_COLORS = {
   avatarOutline: '#1c1b22',
   meOutline: '#f4f1ea',
   initial: '#1c1b22',
+  itemOutline: '#1c1b22',
 } as const;
+/**
+ * Phaser draw order, bottom to top. Client rendering only. Phaser's default depth is 0,
+ * so the house sits there and everything that must show on top of it is above 0.
+ */
+export const RENDER_DEPTH = { house: 0, item: 1, guest: 2, host: 3, me: 4 } as const;
+/** Drawn size (m) of a coat or a pair of shoes on the floor. Client rendering only. */
+export const ITEM_RENDER_SIZE_M = 0.45;
 /** Outline widths (px) for avatars; your own avatar gets a thicker light ring. */
 export const RENDER_LINE_PX = { avatar: 2, me: 3 } as const;
 

@@ -30,6 +30,7 @@
   "role.guestGoal": "Find your coat and shoes and get out!",
   "role.hostIs": "{name} is the Host",
   "role.controlsMove": "Move: WASD or arrow keys",
+  "role.controlsUse": "Pick up your coat and shoes: hold E",
   "role.startsIn": "Starting in {s}…",
   "conn.offline": "Connecting to the server…",
   "error.ROOM_NOT_FOUND": "Room not found",

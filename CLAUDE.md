@@ -3,8 +3,8 @@
 ## Project
 A real-time, top-down 2D browser party game: 1 Host ("Auntie") vs 3–5 Guests trying to grab their coat and shoes and get out the door.
 
-- **`PRD.md` (v0.3) is the source of truth.** Read it before working.
-- The current day's plan (`DAY1.md`, later `DAY2.md`, …) sets the scope. Build only the FRs of the current sprint day. Never build ahead into a later day.
+- **`PRD.md` (v0.3, repo root) is the source of truth.** Read it before working. It is gitignored on purpose: it stays local and is never committed, linked from the README or quoted in public docs.
+- The current day's plan sets the scope: `docs/plans/DAY1.md`, and future plans go in the same folder (`docs/plans/DAY2.md`, `DAY3.md`, …). Build only the FRs of the current sprint day. Never build ahead into a later day.
 
 ## Architecture rules (non-negotiable, PRD §12.2)
 1. **npm workspaces monorepo:** `client/` (Phaser 4 + React + TS, from `phaserjs/template-react-ts`), `server/` (Node + Socket.io, run with `tsx`), `shared/` (pure TS rules + types + constants, tested with Vitest).

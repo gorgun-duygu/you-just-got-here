@@ -1,0 +1,78 @@
+# You Just Got Here!
+
+A real-time browser party game where one over-hospitable Auntie keeps feeding everyone, and 3–5 guests try to grab their coat and shoes and get out the door.
+
+![Four players walking around the house on Day 1](docs/images/day1.png)
+
+## How it plays
+
+- One player is the Host, the Auntie, and everyone else is a Guest. The Host role rotates every round.
+- Guests search the house for their own coat and shoes, then head for the front door to say goodbye.
+- The Auntie offers plates of food. You can't just say no: you have to say "No, thank you!" three times, fast. Miss, and you eat it and slow down.
+- The Auntie has a few more tricks to keep everyone from leaving, and Guests can help each other out.
+- Rounds last 3 minutes. The Guests win if they get out; the Auntie wins if they don't.
+
+## Status
+
+Day 1 of a short build sprint is done:
+
+- a lobby with 4-letter room codes
+- Host and Guest roles
+- the house map
+- server-authoritative movement with wall collision
+- smooth, interpolated rendering
+
+Next up is Day 2: coats, shoes and the front door (FR-06/07), and the plate mechanic.
+
+## Tech
+
+Phaser 4, React 19, TypeScript and Vite on the client; Node, Express and Socket.io on the server; Vitest for tests. It's all one npm workspaces monorepo.
+
+The server is authoritative. Clients only send their key presses, and the server runs the game at 20 ticks a second and sends everyone the same picture. That keeps the game fair and hard to cheat.
+
+## Run it locally
+
+You need Node 22 or newer.
+
+```sh
+npm install
+npm run dev:server   # game server on http://localhost:3001
+npm run dev:client   # in a second terminal
+```
+
+Then open http://localhost:8080. Create a room in one tab and join it from others with the room code.
+
+A round normally needs 4 players. To test with fewer, lower the minimum when you start the server:
+
+```powershell
+# PowerShell
+$env:DEV_MIN_PLAYERS=1; npm run dev:server
+```
+
+```sh
+# bash
+DEV_MIN_PLAYERS=1 npm run dev:server
+```
+
+## Tests
+
+```sh
+npm test            # unit tests for the shared game rules (Vitest)
+npm run typecheck   # TypeScript in every workspace
+npm run e2e         # socket-level checks; start npm run dev:server first
+```
+
+## Project structure
+
+- `client/`: the browser game. React handles the menus and Phaser draws the house.
+- `server/`: the Node + Socket.io game server that runs rooms and the simulation.
+- `shared/`: game rules, types, constants and the map, used by both sides and unit-tested.
+- `docs/plans/`: the day-by-day build plans.
+
+Built with AI pair-programming (Claude Code); the rules it works by are in [CLAUDE.md](CLAUDE.md).
+
+---
+
+© 2026 Duygu Görgün. All rights reserved.
+
+The client is based on the Phaser React TypeScript template (MIT, see [client/LICENSE](client/LICENSE)).

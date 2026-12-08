@@ -1,4 +1,5 @@
 // Shared types for client and server. All positions are in metres.
+import type { FunStat, GuestResult } from './results';
 
 export interface Vec2 {
   x: number;
@@ -193,5 +194,14 @@ export interface RoundResult {
   reason: RoundEndReason;
 }
 
-/** `round:end` — the round is over. Stats are added in Day 2 Block 8 (FR-15). */
-export type RoundEndMsg = RoundResult;
+/** `round:end` — the round is over: who won, plus the results screen's numbers (FR-15). */
+export interface RoundEndMsg extends RoundResult {
+  roundNo: number;
+  hostId: string;
+  /** Guests in join order. */
+  guests: GuestResult[];
+  /** "Most polite" fun stat, or null (nobody refused, or a tie). */
+  mostPolite: FunStat | null;
+  /** The results screen stays up at least this long (ms) before "One more round!" works. A duration, so clock skew doesn't matter. */
+  resultsMinMs: number;
+}

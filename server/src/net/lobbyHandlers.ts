@@ -12,7 +12,9 @@ import {
   S2C,
   canStart,
   newPresses,
+  nextHost,
   pickFirstHost,
+  RESULTS_MIN_MS,
   normalizeRoomCode,
   sanitizeInput,
   sanitizeNickname,
@@ -24,7 +26,7 @@ import {
   type RoundResult,
   type ServerToClientEvents,
 } from '@yjgh/shared';
-import { createSim, drainEvents, roundResult, startClock, stepSim, stopSim } from '../game/RoundSim';
+import { createSim, drainEvents, roundResult, roundSummary, startClock, stepSim, stopSim } from '../game/RoundSim';
 import { RoomStore, toRoomState, type Room } from '../rooms/RoomStore';
 
 interface SocketData {
@@ -73,12 +75,20 @@ export function registerLobbyHandlers(
     if (room.players.length > 0) broadcast(room);
   };
 
-  /** FR-08: the round is over — stop the tick, tell everyone who won, switch to results. */
+  /** FR-08 + FR-15: the round is over — stop the tick, send who won and the stats, switch to results. */
   const endRound = (room: Room, result: RoundResult) => {
     room.phase = 'results';
+    room.resultsAt = Date.now();
     stopSim(room.sim);
     console.log(`[room ${room.code}] round ${room.roundNo}: ${result.winner} wins (${result.reason})`);
-    io.to(room.code).emit(S2C.RoundEnd, result);
+    if (room.sim) {
+      const summary = roundSummary(room.sim, result, room.hostId ?? '', (id) => room.roundNames?.get(id) ?? nameOf(room, id));
+      for (const g of summary.guests) {
+        const out = g.escapedAtMs === null ? 'stayed' : `escaped at ${(g.escapedAtMs / 1000).toFixed(1)} s`;
+        console.log(`[room ${room.code}]   ${g.nickname}: ${out}, ${g.platesAccepted} eaten, ${g.platesRefused} refused, ${g.noThankYous}× 'No, thank you!'`);
+      }
+      io.to(room.code).emit(S2C.RoundEnd, summary);
+    }
     broadcast(room);
   };
 
@@ -136,8 +146,11 @@ export function registerLobbyHandlers(
   /** FR-04: pick the Host, send round:start (role card), switch to playing after the countdown. */
   const startRound = (room: Room) => {
     const ids = room.players.map((p) => p.id);
-    if (room.roundNo === 0) room.hostOrder = ids; // join order, for rotation in later rounds (Day 2)
-    room.hostId = pickFirstHost(ids);
+    // Join order for rotation; players who joined since (via "Back to lobby") go at the end.
+    for (const id of ids) if (!room.hostOrder.includes(id)) room.hostOrder.push(id);
+    // FR-04: random first Host, then the next player in join order, skipping anyone who left.
+    room.hostId = room.roundNo === 0 ? pickFirstHost(ids) : nextHost(room.hostOrder, room.hostId, ids);
+    room.roundNames = new Map(room.players.map((p) => [p.id, p.nickname]));
     room.roundNo += 1;
     room.phase = 'countdown';
     stopSim(room.sim);
@@ -213,6 +226,29 @@ export function registerLobbyHandlers(
       const check = canStart(room.players, room.creatorId, minPlayers);
       if (!check.ok) return socket.emit(S2C.Error, err('CANNOT_START'));
       startRound(room);
+    });
+
+    // FR-15: the creator's buttons on the results screen.
+    socket.on(C2S.RoomAgain, () => {
+      const room = socket.data.roomCode ? store.get(socket.data.roomCode) : undefined;
+      if (!room || room.phase !== 'results') return;
+      if (room.creatorId !== socket.data.playerId) return socket.emit(S2C.Error, err('NOT_CREATOR'));
+      if (Date.now() - (room.resultsAt ?? 0) < RESULTS_MIN_MS) return; // results stay up at least 5 s
+      if (room.players.length < minPlayers) return socket.emit(S2C.Error, err('CANNOT_START'));
+      startRound(room); // no Ready check: everyone just played
+    });
+
+    socket.on(C2S.RoomToLobby, () => {
+      const room = socket.data.roomCode ? store.get(socket.data.roomCode) : undefined;
+      if (!room || room.phase !== 'results') return;
+      if (room.creatorId !== socket.data.playerId) return socket.emit(S2C.Error, err('NOT_CREATOR'));
+      room.phase = 'lobby';
+      for (const p of room.players) p.isReady = false;
+      stopSim(room.sim);
+      delete room.sim;
+      // hostId stays, so the next Start rotates on from it.
+      console.log(`[room ${room.code}] back to the lobby`);
+      broadcast(room);
     });
 
     // Movement input: only while playing; validated, clamped, rate-limited, stale seqs dropped.

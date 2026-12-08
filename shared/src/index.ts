@@ -13,3 +13,4 @@ export * from './door';
 export * from './plate';
 export * from './interp';
 export * from './hud';
+export * from './results';

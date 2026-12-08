@@ -212,3 +212,25 @@ input:focus { outline: 2px solid var(--accent); outline-offset: 1px; }
 .ability.soon .ring-bg { stroke: var(--line); }
 .ring .ring-fg { stroke: var(--accent); }
 .ring text { fill: var(--text); font-weight: 800; font-size: 15px; }
+
+/* Results screen (FR-15), over the last frame of the round. */
+.results-overlay {
+    position: fixed;
+    inset: 0;
+    display: flex;
+    justify-content: center;
+    align-items: center;
+    background: rgba(30, 29, 36, 0.6);
+    z-index: 20;
+}
+.results { width: min(520px, 94vw); }
+.results h1 { text-align: center; margin: 0; }
+.results h1.win-guests { color: #56b4e9; }
+.results h1.win-host { color: var(--accent); }
+.results table { width: 100%; border-collapse: collapse; font-variant-numeric: tabular-nums; }
+.results th { color: var(--muted); font-weight: 600; font-size: 0.85rem; text-align: right; padding: 6px 8px; }
+.results td { text-align: right; padding: 6px 8px; border-top: 1px solid var(--line); }
+.results th:first-child, .results td:first-child { text-align: left; }
+.results tr.me td { font-weight: 700; }
+.results .fun-stat { margin: 0; text-align: center; font-weight: 700; color: var(--accent); }
+.results .dot { display: inline-block; vertical-align: middle; }

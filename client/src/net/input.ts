@@ -1,4 +1,4 @@
-import { C2S, INPUT_MIN_INTERVAL_MS, INPUT_RATE_WINDOW_MS } from '@yjgh/shared';
+import { C2S, INPUT_MIN_INTERVAL_MS, INPUT_RATE_WINDOW_MS, MAX_PRESSES_PER_INPUT } from '@yjgh/shared';
 import { socket } from './socket';
 
 // Sends the movement vector, the held action keys (ACTION bitmask) and the Space press
@@ -13,6 +13,8 @@ let lastY = 0;
 let lastActions = 0;
 let spaceDowns = 0; // Space key-downs this session
 let lastSpaceDowns = 0;
+/** Local times (ms) of presses not sent yet; the server only uses the gaps between them. */
+let unsentPressTimes: number[] = [];
 let lastSentAt = -Infinity;
 let retryTimer: ReturnType<typeof setTimeout> | undefined;
 
@@ -22,12 +24,15 @@ function emit(moveX: number, moveY: number, actions: number, now: number): void 
     lastActions = actions;
     lastSpaceDowns = spaceDowns;
     lastSentAt = now;
-    socket.emit(C2S.Input, { seq: ++seq, moveX, moveY, actions, spaceDowns });
+    const spaceTimes = unsentPressTimes.slice(-MAX_PRESSES_PER_INPUT);
+    unsentPressTimes = [];
+    socket.emit(C2S.Input, { seq: ++seq, moveX, moveY, actions, spaceDowns, spaceTimes });
 }
 
-/** Count one Space key-down. Sent with the next input. */
-export function pressSpace(): void {
+/** Count one Space key-down at local time `at` (ms). Sent with the next input. */
+export function pressSpace(at = performance.now()): void {
     spaceDowns += 1;
+    unsentPressTimes.push(Math.round(at));
 }
 
 export function sendInput(moveX: number, moveY: number, actions: number, now = performance.now()): void {
@@ -60,4 +65,5 @@ export function resetMove(): void {
     lastY = 0;
     lastActions = 0;
     lastSpaceDowns = spaceDowns; // old presses are history; the server only counts increases
+    unsentPressTimes = [];
 }

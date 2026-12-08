@@ -6,7 +6,9 @@ import type {
   InputMsg,
   ItemPickedMsg,
   MissingItemMsg,
+  PlateAcceptedMsg,
   PlateOfferedMsg,
+  PlateRefusedMsg,
   JoinResult,
   JoinRoomReq,
   ReadyReq,
@@ -71,6 +73,8 @@ export interface ServerToClientEvents {
   [S2C.GuestEscaped]: (msg: GuestEscapedMsg) => void;
   [S2C.MissingItem]: (msg: MissingItemMsg) => void;
   [S2C.PlateOffered]: (msg: PlateOfferedMsg) => void;
+  [S2C.PlateRefused]: (msg: PlateRefusedMsg) => void;
+  [S2C.PlateAccepted]: (msg: PlateAcceptedMsg) => void;
   [S2C.LatencyPing]: (ack: () => void) => void;
   [S2C.RoundEnd]: (msg: RoundEndMsg) => void;
   [S2C.Error]: (err: ErrorMsg) => void;

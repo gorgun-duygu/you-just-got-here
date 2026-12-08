@@ -4,6 +4,8 @@ import {
     ACTION,
     AVATAR_NOSE_RADIUS_M,
     AVATAR_SIZE,
+    BUBBLE_COLORS,
+    BUBBLE_STYLE,
     HOST_CONE_ALPHA,
     HOST_RENDER_SCALE,
     HOUSE_MAP,
@@ -15,12 +17,15 @@ import {
     PX_PER_M,
     RENDER_COLORS,
     RENDER_DEPTH,
+    REFUSAL_PRESSES_NEEDED,
     RENDER_LINE_PX,
     WALL_CORNER_RADIUS_M,
     initialOf,
+    type AvatarState,
     type ItemState,
     type Pose,
 } from '@yjgh/shared';
+import { t } from '../../i18n/t';
 import { pressSpace, resetMove, sendInput, stopMoving } from '../../net/input';
 import { session } from '../../net/session';
 
@@ -32,6 +37,14 @@ interface AvatarSprite {
     /** Shown while a plate is being offered to this Guest (anim 'offered'). */
     plate: GameObjects.Graphics;
     radius: number; // px
+}
+
+/** A text on a rounded box (speech bubble or prompt). */
+interface Label {
+    bg: GameObjects.Graphics;
+    text: GameObjects.Text;
+    /** Text currently drawn, so the box is only redrawn when it changes. */
+    shown: string;
 }
 
 /** '#RRGGBB' → 0xRRGGBB for Phaser fill colours. */
@@ -47,6 +60,10 @@ export class Game extends Scene
     private items = new Map<string, GameObjects.Graphics>();
     /** The Host's own plate cone (120°, PLATE_RANGE_M), drawn only on the Host's screen. */
     private cone: GameObjects.Graphics | null = null;
+    /** One speech bubble per player, reused. */
+    private bubbles = new Map<string, Label>();
+    /** "Press SPACE ×3!" under my own avatar while I'm offered a plate. */
+    private prompt: { label: Label; dots: GameObjects.Graphics } | null = null;
     /** Pixel offset that centres the map in the canvas. */
     private ox = 0;
     private oy = 0;
@@ -111,9 +128,125 @@ export class Game extends Scene
             sendInput(x, y, actions);
         }
         this.drawItems(session.snapshots.latest()?.items ?? []);
-        const poses = session.snapshots.sample(performance.now());
+        const now = performance.now();
+        const poses = session.snapshots.sample(now);
         this.drawAvatars(poses);
         this.drawHostCone(poses);
+        // Refusal state comes from the newest snapshot (not the interpolated one), so the
+        // refusing player's dots fill without the interpolation delay.
+        const latest = new Map((session.snapshots.latest()?.avatars ?? []).map((a) => [a.id, a]));
+        this.drawBubbles(poses, latest, now);
+        this.drawRefusePrompt(poses, latest);
+    }
+
+    /** The box is drawn (in its fill colour) by placeLabel, once the text is known. */
+    private makeLabel (color: string): Label
+    {
+        const bg = this.add.graphics().setDepth(RENDER_DEPTH.bubble);
+        const text = this.add.text(0, 0, '', {
+            fontFamily: 'system-ui, sans-serif',
+            fontSize: `${BUBBLE_STYLE.fontPx}px`,
+            fontStyle: 'bold',
+            color,
+        }).setOrigin(0.5).setDepth(RENDER_DEPTH.bubble);
+        return { bg, text, shown: '' };
+    }
+
+    /** Shows `str` centred at (x, y) px, or hides the label when `str` is null. */
+    private placeLabel (label: Label, str: string | null, x: number, y: number, fill: string)
+    {
+        label.bg.setVisible(str !== null);
+        label.text.setVisible(str !== null);
+        if (str === null) return;
+        if (label.shown !== str)
+        {
+            label.text.setText(str);
+            const w = label.text.width + BUBBLE_STYLE.paddingPx * 2;
+            const h = label.text.height + BUBBLE_STYLE.paddingPx * 2;
+            label.bg.clear();
+            label.bg.fillStyle(hex(fill));
+            label.bg.fillRoundedRect(-w / 2, -h / 2, w, h, BUBBLE_STYLE.cornerPx);
+            label.shown = str;
+        }
+        label.bg.setPosition(x, y);
+        label.text.setPosition(x, y);
+    }
+
+    /** Height (px) from an avatar's centre to the middle of a label stacked above or below it. */
+    private labelOffset (): number
+    {
+        return this.px(AVATAR_SIZE / 2 + BUBBLE_STYLE.gapM) + BUBBLE_STYLE.fontPx;
+    }
+
+    /**
+     * Above every avatar: the refusal line for the presses counted so far ("No, thank you!" →
+     * "Really, I'm full!" → …) while offered, otherwise a bubble from a recent event.
+     */
+    private drawBubbles (poses: Map<string, Pose>, latest: Map<string, AvatarState>, now: number)
+    {
+        for (const [id, pose] of poses)
+        {
+            const st = latest.get(id);
+            const n = st?.anim === 'offered' ? st.refusals ?? 0 : 0;
+            const fromEvent = session.bubbles.get(id);
+            const key = n > 0 ? `bubble.refuse${n}` : fromEvent && fromEvent.until > now ? fromEvent.key : null;
+            let label = this.bubbles.get(id);
+            if (!label)
+            {
+                if (key === null) continue;
+                label = this.makeLabel(BUBBLE_COLORS.text);
+                this.bubbles.set(id, label);
+            }
+            const x = this.ox + this.px(pose.x);
+            const y = this.oy + this.px(pose.y) - this.labelOffset();
+            this.placeLabel(label, key === null ? null : t(key), x, y, BUBBLE_COLORS.fill);
+        }
+        for (const [id, label] of this.bubbles)
+        {
+            if (!poses.has(id))
+            {
+                label.bg.destroy();
+                label.text.destroy();
+                this.bubbles.delete(id);
+            }
+        }
+    }
+
+    /** Under my own avatar while I'm offered a plate: "Press SPACE ×3!" and three dots filling in. */
+    private drawRefusePrompt (poses: Map<string, Pose>, latest: Map<string, AvatarState>)
+    {
+        const meId = session.me;
+        const st = meId ? latest.get(meId) : undefined;
+        const pose = meId ? poses.get(meId) : undefined;
+        const active = st?.anim === 'offered' && pose !== undefined;
+        if (!active && !this.prompt) return;
+        if (!this.prompt)
+        {
+            const label = this.makeLabel(BUBBLE_COLORS.promptText);
+            const dots = this.add.graphics().setDepth(RENDER_DEPTH.bubble);
+            this.prompt = { label, dots };
+        }
+        const { label, dots } = this.prompt;
+        dots.setVisible(active);
+        if (!active || !pose)
+        {
+            this.placeLabel(label, null, 0, 0, BUBBLE_COLORS.promptFill);
+            return;
+        }
+        const x = this.ox + this.px(pose.x);
+        const y = this.oy + this.px(pose.y) + this.labelOffset();
+        this.placeLabel(label, t('prompt.refuse'), x, y, BUBBLE_COLORS.promptFill);
+        // Dots under the prompt: filled for each press the server has counted.
+        const filled = st?.refusals ?? 0;
+        const r = BUBBLE_STYLE.dotPx;
+        const step = r * 2 + BUBBLE_STYLE.dotGapPx;
+        dots.clear();
+        for (let i = 0; i < REFUSAL_PRESSES_NEEDED; i++)
+        {
+            dots.fillStyle(hex(i < filled ? BUBBLE_COLORS.dotFull : BUBBLE_COLORS.dotEmpty));
+            dots.fillCircle((i - (REFUSAL_PRESSES_NEEDED - 1) / 2) * step, 0, r);
+        }
+        dots.setPosition(x, y + label.text.height / 2 + BUBBLE_STYLE.paddingPx + r + BUBBLE_STYLE.dotGapPx);
     }
 
     /** A faint 120° wedge of radius PLATE_RANGE_M pointing east; rotated to the Host's facing each frame. */
@@ -290,7 +423,7 @@ export class Game extends Scene
             }
             a.root.setPosition(this.ox + this.px(pose.x), this.oy + this.px(pose.y));
             a.nose.setPosition(Math.cos(pose.facing) * a.radius, Math.sin(pose.facing) * a.radius);
-            a.plate.setVisible(pose.anim === 'offered');
+            a.plate.setVisible(pose.anim === 'offered' || pose.anim === 'eating');
         }
         for (const [id, a] of this.avatars)
         {

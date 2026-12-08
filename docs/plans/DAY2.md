@@ -1,6 +1,6 @@
 # You Just Got Here! — Day 2 plan
 
-Planned: 7 Dec 2026 · Built: —
+Planned: 7 Dec 2026 · Built: 8 Dec 2026
 
 Day 2 of the 3–4 day build sprint (PRD v0.3, §15): "The round" — FR-06 to FR-11, FR-14, FR-15, plus Host rotation from FR-04.
 

@@ -1,0 +1,242 @@
+// End-to-end round (Day 2 Block 9): four bot players (the minimum) play a real round over sockets against
+// the dev server: a plate refused, a plate eaten, a missing-item try at the door, both Guests
+// pick up their coat and shoes and escape (2 of 3 Guests is a majority) → "guests win", with the right results.
+// Run: npm run e2e (needs `npm run dev:server`, without DEV_MIN_PLAYERS / DEV_ROUND_SECONDS).
+import { io, type Socket } from 'socket.io-client';
+import {
+  ACTION,
+  C2S,
+  COUNTDOWN_MS,
+  GOODBYE_HOLD_MS,
+  HOUSE_MAP,
+  INPUT_MIN_INTERVAL_MS,
+  PICKUP_HOLD_MS,
+  PLATE_COOLDOWN_MS,
+  REFUSAL_IMMUNITY_MS,
+  REFUSAL_WINDOW_MS,
+  S2C,
+  type AvatarState,
+  type ClientToServerEvents,
+  type ItemKind,
+  type JoinResult,
+  type RoundEndMsg,
+  type ServerToClientEvents,
+  type Snapshot,
+  type Vec2,
+} from '@yjgh/shared';
+import { makeGrid } from './e2e-path';
+
+const URL = process.env.E2E_URL ?? 'http://localhost:3001';
+const TICK_MS = Math.max(50, INPUT_MIN_INTERVAL_MS); // how often a bot sends input
+let failures = 0;
+
+const wait = (ms: number) => new Promise((r) => setTimeout(r, ms));
+function check(name: string, cond: boolean, extra = ''): void {
+  console.log(`${cond ? 'PASS' : 'FAIL'}  ${name}${extra ? '  ' + extra : ''}`);
+  if (!cond) failures++;
+}
+const dist = (a: Vec2, b: Vec2) => Math.hypot(a.x - b.x, a.y - b.y);
+
+type Sock = Socket<ServerToClientEvents, ClientToServerEvents>;
+interface Ev { name: string; msg: any; at: number }
+
+/** One fake player: a socket, the newest snapshot, every event it received, and its input state. */
+class Bot {
+  id = '';
+  snap: Snapshot | null = null;
+  events: Ev[] = [];
+  seq = 0;
+  spaceDowns = 0;
+  lastSent = 0;
+  move: Vec2 = { x: 0, y: 0 };
+  actions = 0;
+  constructor(public name: string, public s: Sock) {
+    s.on(S2C.Snapshot, (snap) => { this.snap = snap; });
+    const record = (name: string) => (msg: unknown) => this.events.push({ name, msg, at: Date.now() });
+    for (const ev of [S2C.RoundStart, S2C.RoundEnd, S2C.PlateOffered, S2C.PlateRefused, S2C.PlateAccepted,
+      S2C.ItemPicked, S2C.GuestEscaped, S2C.MissingItem, S2C.Error] as const) {
+      (s as any).on(ev, record(ev));
+    }
+    (s as any).on(S2C.RoomState, (st: any) => { this.phase = st.phase; });
+    s.on(S2C.LatencyPing, (ack) => ack());
+  }
+  phase = '';
+  me(): AvatarState | undefined { return this.snap?.avatars.find((a) => a.id === this.id); }
+  pos(): Vec2 { const a = this.me(); if (!a) throw new Error(`${this.name} not in the snapshot`); return a; }
+
+  /** Send the current input, respecting the server's rate limit. */
+  async send(spaceTimes: number[] = []): Promise<void> {
+    const gap = this.lastSent + TICK_MS - Date.now();
+    if (gap > 0) await wait(gap);
+    this.lastSent = Date.now();
+    this.s.emit(C2S.Input, {
+      seq: ++this.seq, moveX: this.move.x, moveY: this.move.y, actions: this.actions, spaceDowns: this.spaceDowns, spaceTimes,
+    });
+  }
+  async setInput(move: Vec2, actions = 0): Promise<void> { this.move = move; this.actions = actions; await this.send(); }
+  async stop(): Promise<void> { await this.setInput({ x: 0, y: 0 }, 0); }
+  async pressSpace(): Promise<void> { this.spaceDowns += 1; await this.send([Math.round(performance.now())]); }
+
+  /** Waits for an event (received after `since`) that matches. */
+  async waitFor(name: string, pred: (m: any) => boolean = () => true, timeoutMs = 3000, since = 0): Promise<any | null> {
+    const end = Date.now() + timeoutMs;
+    while (Date.now() < end) {
+      const ev = this.events.find((e) => e.name === name && e.at >= since && pred(e.msg));
+      if (ev) return ev.msg;
+      await wait(20);
+    }
+    return null;
+  }
+}
+
+const grid = makeGrid(HOUSE_MAP);
+
+/** Walks a bot along a path until it is within `within` m of `target`. Re-plans if stuck. */
+async function walkTo(bot: Bot, target: Vec2, within: number, label: string, timeoutMs = 25_000): Promise<void> {
+  const end = Date.now() + timeoutMs;
+  let path = grid.findPath(bot.pos(), target);
+  let i = 0, lastProgress = Date.now(), best = Infinity;
+  while (Date.now() < end) {
+    const p = bot.pos();
+    const d = dist(p, target);
+    if (d <= within) { await bot.stop(); await wait(120); return; }
+    if (d < best - 0.05) { best = d; lastProgress = Date.now(); }
+    if (Date.now() - lastProgress > 1500) { path = grid.findPath(p, target); i = 0; lastProgress = Date.now(); best = d; }
+    while (i < path.length - 1 && dist(p, path[i]!) < 0.2) i++;
+    const wp = i >= path.length - 1 ? target : path[i]!;
+    const len = dist(p, wp) || 1;
+    await bot.setInput({ x: (wp.x - p.x) / len, y: (wp.y - p.y) / len });
+  }
+  await bot.stop();
+  throw new Error(`${label}: ${bot.name} didn't get within ${within} m of (${target.x.toFixed(2)}, ${target.y.toFixed(2)})`);
+}
+
+/** Turns a bot to face a point with one short step towards it, then stands still. */
+async function face(bot: Bot, p: Vec2): Promise<void> {
+  const me = bot.pos();
+  const len = dist(me, p) || 1;
+  await bot.setInput({ x: (p.x - me.x) / len, y: (p.y - me.y) / len });
+  await bot.stop();
+  await wait(150);
+}
+
+// A spot just inside the front door (well within DOOR_RANGE_M of the door rect).
+const door = HOUSE_MAP.door;
+const DOOR_SPOT = { x: door.x + door.w / 2, y: door.y - 0.45 };
+
+async function pickUp(bot: Bot, kind: ItemKind): Promise<void> {
+  const item = bot.snap!.items.find((i) => i.ownerId === bot.id && i.kind === kind)!;
+  await walkTo(bot, item, 0.45, `${bot.name} → ${kind}`);
+  const since = Date.now();
+  await bot.setInput({ x: 0, y: 0 }, ACTION.use);
+  const picked = await bot.waitFor(S2C.ItemPicked, (m) => m.guestId === bot.id && m.itemId === item.id, PICKUP_HOLD_MS + 1500, since);
+  await bot.stop();
+  check(`${bot.name} picks up their ${kind}`, picked !== null);
+}
+
+async function main(): Promise<void> {
+  // --- Room with 4 players ---------------------------------------------------------------
+  const socks = await Promise.all([0, 1, 2, 3].map(() => new Promise<Sock>((resolve, reject) => {
+    const s: Sock = io(URL, { transports: ['websocket'], forceNew: true });
+    s.on('connect', () => resolve(s));
+    s.on('connect_error', (e) => reject(new Error(`Cannot reach ${URL} — is the dev server running? (${e.message})`)));
+  })));
+  const bots = socks.map((s, i) => new Bot(['Ana', 'Bo', 'Cem', 'Dee'][i]!, s));
+  const ackJoin = (s: Sock, ev: typeof C2S.RoomCreate | typeof C2S.RoomJoin, payload: any) =>
+    (s.timeout(3000) as any).emitWithAck(ev, payload) as Promise<JoinResult>;
+  const created = await ackJoin(bots[0]!.s, C2S.RoomCreate, { nickname: 'Ana' });
+  if (!created.ok) throw new Error('create failed');
+  bots[0]!.id = created.playerId;
+  for (const b of bots.slice(1)) {
+    const r = await ackJoin(b.s, C2S.RoomJoin, { code: created.state.code, nickname: b.name });
+    if (!r.ok) throw new Error(`join failed: ${r.error.code}`);
+    b.id = r.playerId;
+    b.s.emit(C2S.RoomReady, { ready: true });
+  }
+  await wait(200);
+  bots[0]!.s.emit(C2S.RoomStart);
+  const start = await bots[0]!.waitFor(S2C.RoundStart);
+  check('round starts', start !== null);
+  const host = bots.find((b) => b.id === start.hostId)!;
+  const [A, B, C] = bots.filter((b) => b !== host) as [Bot, Bot, Bot];
+  console.log(`      Host: ${host.name}, Guests: ${A.name} (plates), ${B.name}, ${C.name} (stays)`);
+  await wait(COUNTDOWN_MS + 400);
+  check('phase playing with snapshots', bots.every((b) => b.phase === 'playing' && b.me()));
+
+  // --- 1. Plate refused ---------------------------------------------------------------------
+  await walkTo(host, A.pos(), 1.0, 'Host → Guest A');
+  await face(host, A.pos());
+  let since = Date.now();
+  await host.pressSpace();
+  const offer = await A.waitFor(S2C.PlateOffered, (m) => m.guestId === A.id, 1500, since);
+  check(`Host offers ${A.name} a plate`, offer !== null, offer ? '' : 'no ev:plateOffered for A');
+  for (let i = 0; i < 3; i++) { await A.pressSpace(); await wait(120); }
+  const refused = await A.waitFor(S2C.PlateRefused, (m) => m.guestId === A.id, 1500, since);
+  check(`${A.name} refuses with 3 taps`, refused !== null);
+  await wait(300);
+  check(`${A.name} is free again (not offered/eating)`, ['idle', 'walking'].includes(A.me()?.anim ?? ''), A.me()?.anim);
+
+  // --- 2. Plate eaten -------------------------------------------------------------------------
+  await wait(Math.max(PLATE_COOLDOWN_MS, REFUSAL_IMMUNITY_MS) + 300);
+  await face(host, A.pos());
+  since = Date.now();
+  await host.pressSpace();
+  const offer2 = await A.waitFor(S2C.PlateOffered, (m) => m.guestId === A.id, 1500, since);
+  check(`Host offers ${A.name} a second plate`, offer2 !== null);
+  const accepted = await A.waitFor(S2C.PlateAccepted, (m) => m.guestId === A.id, REFUSAL_WINDOW_MS + 1500, since);
+  check(`${A.name} doesn't tap → eats it`, accepted !== null);
+  await wait(150);
+  check(`${A.name} is eating, fullness 1`, A.me()?.anim === 'eating' && A.me()?.fullness === 1, `${A.me()?.anim} / ${A.me()?.fullness}`);
+  await wait(accepted?.eatingMs ?? 1500);
+
+  // --- 3–4. Items, and a missing-item try at the door ------------------------------------------
+  await pickUp(A, 'coat');
+  await pickUp(A, 'shoes');
+  await pickUp(B, 'coat');
+  await walkTo(B, DOOR_SPOT, 0.2, `${B.name} → door (no shoes yet)`);
+  since = Date.now();
+  await B.setInput({ x: 0, y: 0 }, ACTION.use);
+  const missing = await B.waitFor(S2C.MissingItem, (m) => m.guestId === B.id, 1500, since);
+  await B.stop();
+  check(`${B.name} at the door without shoes → "Where are my shoes?!"`, JSON.stringify(missing?.missing) === '["shoes"]', JSON.stringify(missing));
+  await pickUp(B, 'shoes');
+  check(`the snapshot shows ${A.name}'s and ${B.name}'s 4 items carried, nobody else's`,
+    A.snap!.items.filter((i) => i.carried).every((i) => i.ownerId === A.id || i.ownerId === B.id)
+      && A.snap!.items.filter((i) => i.carried).length === 4);
+
+  // --- 5. Escapes → guests win ------------------------------------------------------------------
+  for (const g of [A, B]) {
+    await walkTo(g, DOOR_SPOT, 0.2, `${g.name} → door`);
+    since = Date.now();
+    await g.setInput({ x: 0, y: 0 }, ACTION.use);
+    const esc = await g.waitFor(S2C.GuestEscaped, (m) => m.guestId === g.id, GOODBYE_HOLD_MS + 1500, since);
+    check(`${g.name} holds E for 2 s and escapes`, esc !== null && esc.elapsedMs > 0, esc ? `${(esc.elapsedMs / 1000).toFixed(1)} s` : '');
+  }
+  const end: RoundEndMsg | null = await host.waitFor(S2C.RoundEnd, () => true, 1500);
+  check('round:end → guests win by escapes', end?.winner === 'guests' && end?.reason === 'escapes', JSON.stringify(end && { w: end.winner, r: end.reason }));
+  await wait(200);
+  check('phase results', bots.every((b) => b.phase === 'results'));
+
+  // --- 6. Results -----------------------------------------------------------------------------
+  const ra = end?.guests.find((g) => g.id === A.id);
+  const rb = end?.guests.find((g) => g.id === B.id);
+  check(`${A.name}: 1 eaten, 1 refused, 3 × "No, thank you!"`, ra?.platesAccepted === 1 && ra.platesRefused === 1 && ra.noThankYous === 3, JSON.stringify(ra));
+  check(`${B.name}: 0 / 0 / 0`, rb?.platesAccepted === 0 && rb.platesRefused === 0 && rb.noThankYous === 0, JSON.stringify(rb));
+  const rc = end?.guests.find((g) => g.id === C.id);
+  check(`${C.name} stayed: no escape time`, rc !== undefined && rc.escapedAtMs === null);
+  check('both escape times on the results', ra?.escapedAtMs != null && rb?.escapedAtMs != null && ra.escapedAtMs < rb.escapedAtMs);
+  check(`most polite: ${A.name} with 3`, end?.mostPolite?.id === A.id && end.mostPolite.noThankYous === 3);
+  check('no errors from the server', bots.every((b) => !b.events.some((e) => e.name === S2C.Error)));
+
+  for (const b of bots) b.s.disconnect();
+}
+
+const t0 = Date.now();
+try {
+  await main();
+} catch (e) {
+  check('round script finished', false, (e as Error).message);
+}
+console.log(`      (${((Date.now() - t0) / 1000).toFixed(1)} s)`);
+console.log(failures ? `\n[round] ${failures} FAILED\n` : '\n[round] ALL PASSED\n');
+process.exit(failures ? 1 : 0);

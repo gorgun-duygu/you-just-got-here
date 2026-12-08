@@ -107,6 +107,8 @@ export interface AvatarState {
   fullness?: number;
   /** Host only: server ms when Space (plate) is ready again, for the HUD cooldown ring (FR-14). */
   plateReadyAt?: number;
+  /** Host only: server ms when Q (tea) is ready again, for the HUD cooldown ring (FR-12). */
+  teaReadyAt?: number;
 }
 
 /** Server → client world state, broadcast every tick. */
@@ -119,7 +121,7 @@ export interface Snapshot {
   avatars: AvatarState[];
   /** Every Guest's coat and shoes, carried ones included (so the HUD can tick them off). */
   items: ItemState[];
-  /** Front door. lockedUntil is server ms (0 = unlocked; Day 3's tea sets it). */
+  /** Front door. lockedUntil is server ms (locked while t < lockedUntil; the Host's tea sets it, FR-12). */
   door: { lockedUntil: number };
   /** Escape progress for the HUD: Guests out so far, and Guests at round start (needed = majorityNeeded). */
   escapes: { count: number; guestsAtStart: number };
@@ -163,6 +165,20 @@ export interface PlateAcceptedMsg {
 export interface MissingItemMsg {
   guestId: string;
   missing: ItemKind[];
+}
+
+/** `ev:teaBrewed` — "I just brewed tea!": the front door is locked (FR-12). */
+export interface TeaBrewedMsg {
+  hostId: string;
+  /** Server ms when the door unlocks. */
+  lockedUntil: number;
+  /** Lock length (ms), so a client needn't sync clocks. */
+  lockMs: number;
+}
+
+/** `ev:teaBlocked` — a Guest with both items pressed E at the locked door ("…but the tea!"). */
+export interface TeaBlockedMsg {
+  guestId: string;
 }
 
 export type ItemKind = 'coat' | 'shoes';

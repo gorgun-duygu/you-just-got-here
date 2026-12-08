@@ -19,18 +19,22 @@ import {
     RENDER_COLORS,
     RENDER_DEPTH,
     REFUSAL_PRESSES_NEEDED,
+    TEAPOT_COLORS,
+    TEAPOT_RENDER,
+    TEAPOT_STEAM_ALPHA,
     RENDER_LINE_PX,
     WALL_CORNER_RADIUS_M,
     initialOf,
     type AvatarState,
     type ItemState,
+    type Snapshot,
     type Pose,
 } from '@yjgh/shared';
 import { t } from '../../i18n/t';
 import { pressSpace, resetMove, sendInput, stopMoving } from '../../net/input';
 import { session } from '../../net/session';
 
-type MoveKeys = Record<'up' | 'down' | 'left' | 'right' | 'w' | 'a' | 's' | 'd' | 'use', Input.Keyboard.Key>;
+type MoveKeys = Record<'up' | 'down' | 'left' | 'right' | 'w' | 'a' | 's' | 'd' | 'use' | 'tea', Input.Keyboard.Key>;
 
 interface AvatarSprite {
     root: GameObjects.Container;
@@ -65,6 +69,8 @@ export class Game extends Scene
     private bubbles = new Map<string, Label>();
     /** "Press SPACE ×3!" under my own avatar while I'm offered a plate. */
     private prompt: { label: Label; dots: GameObjects.Graphics } | null = null;
+    /** FR-12: steaming teapot over the front door while it is locked. */
+    private teapot: { pot: GameObjects.Graphics; steam: GameObjects.Graphics } | null = null;
     /** Pixel offset that centres the map in the canvas. */
     private ox = 0;
     private oy = 0;
@@ -87,7 +93,7 @@ export class Game extends Scene
             this.keys = {
                 up: kb.addKey(K.UP), down: kb.addKey(K.DOWN), left: kb.addKey(K.LEFT), right: kb.addKey(K.RIGHT),
                 w: kb.addKey(K.W), a: kb.addKey(K.A), s: kb.addKey(K.S), d: kb.addKey(K.D),
-                use: kb.addKey(K.E),
+                use: kb.addKey(K.E), tea: kb.addKey(K.Q),
             };
             // Space is counted per key-down (not held): Host = offer a plate, Guest = refuse (Block 5).
             // The Key's 'down' event fires once per press (emitOnRepeat defaults to false), and
@@ -125,7 +131,7 @@ export class Game extends Scene
             const x = Number(k.right.isDown || k.d.isDown) - Number(k.left.isDown || k.a.isDown);
             const y = Number(k.down.isDown || k.s.isDown) - Number(k.up.isDown || k.w.isDown);
             // Held keys as ACTION bits; the server decides what they do (pickup, goodbye…).
-            const actions = k.use.isDown ? ACTION.use : 0;
+            const actions = (k.use.isDown ? ACTION.use : 0) | (k.tea.isDown ? ACTION.tea : 0);
             sendInput(x, y, actions);
         }
         this.drawItems(session.snapshots.latest()?.items ?? []);
@@ -138,6 +144,7 @@ export class Game extends Scene
         this.drawHostCone(poses);
         this.drawBubbles(poses, latest, now);
         this.drawRefusePrompt(poses, latest);
+        this.drawTeapot(session.snapshots.latest(), now);
     }
 
     /** FR-11: a fuller Guest is drawn rounder (size only today; the wobble is FR-28). */
@@ -262,6 +269,70 @@ export class Game extends Scene
             dots.fillCircle((i - (REFUSAL_PRESSES_NEEDED - 1) / 2) * step, 0, r);
         }
         dots.setPosition(x, y + label.text.height / 2 + BUBBLE_STYLE.paddingPx + r + BUBBLE_STYLE.dotGapPx);
+    }
+
+    /**
+     * FR-12: a steaming teapot just inside the front door while it is locked (snapshot's
+     * door.lockedUntil vs its own server time, so clock skew doesn't matter). The pot is drawn
+     * once; the steam wisps bob with local time and are redrawn each frame.
+     */
+    private drawTeapot (snap: Snapshot | undefined, now: number)
+    {
+        const locked = snap !== undefined && snap.t < snap.door.lockedUntil;
+        if (!locked && !this.teapot) return;
+        if (!this.teapot) this.teapot = this.makeTeapot();
+        const { pot, steam } = this.teapot;
+        pot.setVisible(locked);
+        steam.setVisible(locked);
+        if (!locked) return;
+
+        const s = this.px(TEAPOT_RENDER.sizeM);
+        const sh = TEAPOT_RENDER.shape;
+        const top = -s * (sh.bodyH / 2 + sh.lidH / 2 + sh.knobR * 2); // just above the knob
+        steam.clear();
+        steam.lineStyle(TEAPOT_RENDER.steamLinePx, hex(TEAPOT_COLORS.steam), TEAPOT_STEAM_ALPHA);
+        for (let i = 0; i < TEAPOT_RENDER.wisps; i++)
+        {
+            const x = (i - (TEAPOT_RENDER.wisps - 1) / 2) * s * sh.wispGap;
+            const phase = (now / TEAPOT_RENDER.wispPeriodMs + i / TEAPOT_RENDER.wisps) * Math.PI * 2;
+            const bob = Math.sin(phase) * TEAPOT_RENDER.wispBobPx;
+            // A wisp: two short strokes leaning opposite ways, so it reads as a wavy line.
+            const y0 = top + bob;
+            const yMid = y0 - (s * sh.wispLen) / 2;
+            const y1 = y0 - s * sh.wispLen;
+            steam.lineBetween(x, y0, x + TEAPOT_RENDER.wispBobPx, yMid);
+            steam.lineBetween(x + TEAPOT_RENDER.wispBobPx, yMid, x, y1);
+        }
+    }
+
+    /** The pot (body, lid, knob, spout, handle), centred on its own origin, placed above the door. */
+    private makeTeapot (): { pot: GameObjects.Graphics; steam: GameObjects.Graphics }
+    {
+        const s = this.px(TEAPOT_RENDER.sizeM);
+        const sh = TEAPOT_RENDER.shape;
+        const d = HOUSE_MAP.door;
+        const x = this.ox + this.px(d.x + d.w / 2);
+        const y = this.oy + this.px(d.y - TEAPOT_RENDER.gapM) - (s * sh.bodyH) / 2;
+        const pot = this.add.graphics({ x, y }).setDepth(RENDER_DEPTH.teapot);
+        const body = hex(TEAPOT_COLORS.body);
+        const outline = hex(TEAPOT_COLORS.outline);
+        const bodyTop = -(s * sh.bodyH) / 2;
+        // Handle (behind the body) and spout.
+        pot.lineStyle(TEAPOT_RENDER.outlinePx * 2, body);
+        pot.strokeEllipse(-s / 2, 0, s * sh.handleW, s * sh.handleH);
+        pot.fillStyle(body);
+        pot.fillTriangle(s * sh.spoutBaseX, 0, s * sh.spoutX, s * sh.spoutY, s * sh.spoutBaseX, s * sh.spoutBaseY);
+        // Body with outline.
+        pot.fillEllipse(0, 0, s, s * sh.bodyH);
+        pot.lineStyle(TEAPOT_RENDER.outlinePx, outline);
+        pot.strokeEllipse(0, 0, s, s * sh.bodyH);
+        // Lid (half sunk into the body) and knob on top of it.
+        const lidTop = bodyTop - (s * sh.lidH) / 2;
+        pot.fillStyle(hex(TEAPOT_COLORS.lid));
+        pot.fillRoundedRect(-(s * sh.lidW) / 2, lidTop, s * sh.lidW, s * sh.lidH, (s * sh.lidH) / 2);
+        pot.fillCircle(0, lidTop - s * sh.knobR, s * sh.knobR);
+        const steam = this.add.graphics({ x, y }).setDepth(RENDER_DEPTH.teapot);
+        return { pot, steam };
     }
 
     /** A faint 120° wedge of radius PLATE_RANGE_M pointing east; rotated to the Host's facing each frame. */

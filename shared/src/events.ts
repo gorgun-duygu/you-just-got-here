@@ -16,6 +16,8 @@ import type {
   RoundEndMsg,
   RoundStartMsg,
   Snapshot,
+  TeaBlockedMsg,
+  TeaBrewedMsg,
 } from './types';
 
 /** Client → server. */
@@ -40,6 +42,8 @@ export const S2C = {
   PlateRefused: 'ev:plateRefused',
   PlateAccepted: 'ev:plateAccepted',
   TeaBrewed: 'ev:teaBrewed',
+  /** Not in PRD §12.5: FR-12's "…but the tea!" bubble, sent as a discrete event. */
+  TeaBlocked: 'ev:teaBlocked',
   Stare: 'ev:stare',
   ItemPicked: 'ev:itemPicked',
   GuestEscaped: 'ev:guestEscaped',
@@ -79,6 +83,8 @@ export interface ServerToClientEvents {
   [S2C.PlateOffered]: (msg: PlateOfferedMsg) => void;
   [S2C.PlateRefused]: (msg: PlateRefusedMsg) => void;
   [S2C.PlateAccepted]: (msg: PlateAcceptedMsg) => void;
+  [S2C.TeaBrewed]: (msg: TeaBrewedMsg) => void;
+  [S2C.TeaBlocked]: (msg: TeaBlockedMsg) => void;
   [S2C.LatencyPing]: (ack: () => void) => void;
   [S2C.RoundEnd]: (msg: RoundEndMsg) => void;
   [S2C.Error]: (err: ErrorMsg) => void;

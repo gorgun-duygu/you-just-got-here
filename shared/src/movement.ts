@@ -7,7 +7,7 @@ import {
   HOST_SPEED,
   MOVE_SUBSTEP_M,
 } from './constants';
-import { boxAround, rectsOverlap, type Rect } from './geometry';
+import { boxAround, type Rect } from './geometry';
 import type { InputMsg, Role, Vec2 } from './types';
 
 export type MoveInput = Pick<InputMsg, 'moveX' | 'moveY'>;
@@ -39,17 +39,35 @@ export function speedOf(role: Role): number {
 
 const HALF = AVATAR_SIZE / 2;
 
-/** Move along one axis by `d`, then push back out of any wall the box now overlaps. */
+/**
+ * True if `a` overlaps `b` by more than COLLISION_EPSILON_M on both axes. Boxes that only touch,
+ * including float noise such as 4.35 - 0.35 = 3.9999999999999996, are not a hit.
+ */
+function hits(a: Rect, b: Rect): boolean {
+  const e = COLLISION_EPSILON_M;
+  return a.x < b.x + b.w - e && b.x < a.x + a.w - e && a.y < b.y + b.h - e && b.y < a.y + a.h - e;
+}
+
+/**
+ * Move along one axis by `d`, stopping at the face of any wall the move ran into.
+ * Only walls the box was at or before (in the direction of travel) count, so contact on the
+ * other axis never shoves the avatar sideways. The avatar is never placed behind where it started.
+ */
 function moveAxis(pos: Vec2, axis: 'x' | 'y', d: number, walls: readonly Rect[]): void {
   if (d === 0) return;
+  const from = pos[axis];
   pos[axis] += d;
   for (const w of walls) {
-    if (!rectsOverlap(boxAround(pos, AVATAR_SIZE), w)) continue;
-    if (axis === 'x') {
-      pos.x = d > 0 ? w.x - HALF - COLLISION_EPSILON_M : w.x + w.w + HALF + COLLISION_EPSILON_M;
-    } else {
-      pos.y = d > 0 ? w.y - HALF - COLLISION_EPSILON_M : w.y + w.h + HALF + COLLISION_EPSILON_M;
-    }
+    if (!hits(boxAround(pos, AVATAR_SIZE), w)) continue;
+    const lo = axis === 'x' ? w.x : w.y;
+    const size = axis === 'x' ? w.w : w.h;
+    // Centre position with the box flush against the face it is moving towards.
+    const face = d > 0 ? lo - HALF : lo + size + HALF;
+    const ranInto = d > 0 ? from <= face + COLLISION_EPSILON_M : from >= face - COLLISION_EPSILON_M;
+    if (!ranInto) continue; // was already deep inside (a bad spawn): don't teleport, let it walk out
+    pos[axis] = d > 0
+      ? Math.max(from, face - COLLISION_EPSILON_M)
+      : Math.min(from, face + COLLISION_EPSILON_M);
   }
 }
 
@@ -59,13 +77,21 @@ function moveAxis(pos: Vec2, axis: 'x' | 'y', d: number, walls: readonly Rect[])
  * Facing is the angle of the input (0 = east, π/2 = south, since y points down);
  * zero input keeps the previous facing. Returns a new object.
  */
-export function stepMovement(avatar: Mover, input: MoveInput, dt: number, walls: readonly Rect[]): Mover {
+export function stepMovement(
+  avatar: Mover,
+  input: MoveInput,
+  dt: number,
+  walls: readonly Rect[],
+  /** Speed multiplier, e.g. fullnessSpeed() for a Guest (FR-11). */
+  speedMul = 1,
+): Mover {
   const v = clampMove(input.moveX, input.moveY);
   if ((v.x === 0 && v.y === 0) || !(dt > 0)) return { ...avatar };
 
-  const dist = speedOf(avatar.role) * Math.hypot(v.x, v.y) * dt;
+  const speed = speedOf(avatar.role) * speedMul;
+  const dist = speed * Math.hypot(v.x, v.y) * dt;
   const steps = Math.max(1, Math.ceil(dist / MOVE_SUBSTEP_M));
-  const k = (speedOf(avatar.role) * dt) / steps;
+  const k = (speed * dt) / steps;
   const pos = { x: avatar.x, y: avatar.y };
   for (let i = 0; i < steps; i++) {
     moveAxis(pos, 'x', v.x * k, walls);

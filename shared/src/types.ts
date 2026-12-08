@@ -102,6 +102,8 @@ export interface AvatarState {
   anim: Anim;
   /** While `offered`: refusal presses counted so far (0–3), for the prompt dots and bubbles. */
   refusals?: number;
+  /** Guests only: fullness 0–4 (FR-11), for the HUD meter and the rounder avatar. */
+  fullness?: number;
 }
 
 /** Server → client world state, broadcast every tick. */

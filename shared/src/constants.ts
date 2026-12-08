@@ -58,6 +58,14 @@ export const REFUSAL_IMMUNITY_MS = 3000;
 export const REFUSAL_WINDOW_MS = 1500;
 /** Most extra window (ms) a Guest gets for their one-way latency — FR-10. */
 export const LATENCY_ALLOWANCE_MAX_MS = 250;
+/** Space presses inside the window that refuse a plate — FR-10. */
+export const REFUSAL_PRESSES_NEEDED = 3;
+/** Presses closer together than this (ms) are ignored (anti-macro floor) — FR-10. */
+export const REFUSAL_MIN_GAP_MS = 50;
+/** An accepted plate keeps the Guest rooted, eating, for this long (ms) — FR-10. */
+export const EATING_MS = 1500;
+/** Highest fullness level (0–4) — FR-11. */
+export const FULLNESS_MAX = 4;
 
 /** How often (ms) the server measures each player's round-trip time. */
 export const PING_INTERVAL_MS = 2000;
@@ -99,11 +107,33 @@ export const RENDER_COLORS = {
 export const HOST_CONE_ALPHA = 0.12;
 /** Radius (m) of the plate drawn next to a Guest who is being offered food. Client rendering only. */
 export const PLATE_RENDER_RADIUS_M = 0.2;
+/** How long (ms) a speech bubble from a one-off event stays up. Client rendering only. */
+export const BUBBLE_MS = 1800;
+/** Speech bubble / prompt look. Client rendering only. */
+export const BUBBLE_STYLE = {
+  fontPx: 14,
+  paddingPx: 6,
+  cornerPx: 8,
+  /** Gap (m) between the top of an avatar and the bubble. */
+  gapM: 0.15,
+  /** Radius (px) of each "Press SPACE ×3" dot and the gap between them. */
+  dotPx: 5,
+  dotGapPx: 6,
+} as const;
+/** Colours of bubbles and the refusal prompt. Client rendering only. */
+export const BUBBLE_COLORS = {
+  fill: '#f4f1ea',
+  text: '#1c1b22',
+  promptFill: '#1c1b22',
+  promptText: '#f4f1ea',
+  dotEmpty: '#6b6577',
+  dotFull: '#7fd68b',
+} as const;
 /**
  * Phaser draw order, bottom to top. Client rendering only. Phaser's default depth is 0,
  * so the house sits there and everything that must show on top of it is above 0.
  */
-export const RENDER_DEPTH = { house: 0, item: 1, cone: 2, guest: 3, host: 4, me: 5 } as const;
+export const RENDER_DEPTH = { house: 0, item: 1, cone: 2, guest: 3, host: 4, me: 5, bubble: 6 } as const;
 /** Drawn size (m) of a coat or a pair of shoes on the floor. Client rendering only. */
 export const ITEM_RENDER_SIZE_M = 0.45;
 /** Outline widths (px) for avatars; your own avatar gets a thicker light ring. */

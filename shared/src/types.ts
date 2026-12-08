@@ -82,10 +82,15 @@ export interface InputMsg {
    * merged by the input throttle: the server counts the increase. Host: plate; Guest: refuse.
    */
   spaceDowns?: number;
+  /**
+   * Client times (ms, the client's own clock) of the Space presses new since the last input.
+   * Only gaps between them are used (the 50 ms anti-macro floor), so clocks never need to match.
+   */
+  spaceTimes?: number[];
 }
 
-/** Animation state. `offered`: rooted by a plate offer. More (eating, frozen…) come later. */
-export type Anim = 'idle' | 'walking' | 'offered';
+/** Animation state. `offered`: rooted by a plate offer; `eating`: accepted a plate. More (frozen…) on Day 3. */
+export type Anim = 'idle' | 'walking' | 'offered' | 'eating';
 
 export interface AvatarState {
   id: string;
@@ -95,6 +100,8 @@ export interface AvatarState {
   /** Facing angle in radians. */
   facing: number;
   anim: Anim;
+  /** While `offered`: refusal presses counted so far (0–3), for the prompt dots and bubbles. */
+  refusals?: number;
 }
 
 /** Server → client world state, broadcast every tick. */
@@ -127,6 +134,22 @@ export interface PlateOfferedMsg {
   windowEndsAt: number;
   /** Window length (ms), so a client can show the prompt without syncing clocks. */
   windowMs: number;
+}
+
+/** `ev:plateRefused` — the Guest tapped 3 times in time: released, immune for a while (FR-10). */
+export interface PlateRefusedMsg {
+  offerId: string;
+  hostId: string;
+  guestId: string;
+}
+
+/** `ev:plateAccepted` — the window closed: the Guest eats (rooted) and gets fuller (FR-10/11). */
+export interface PlateAcceptedMsg {
+  offerId: string;
+  hostId: string;
+  guestId: string;
+  /** How long the Guest stays rooted, eating (ms). */
+  eatingMs: number;
 }
 
 /** `ev:missingItem` — a Guest pressed E at the door without both items ("Where are my shoes?!"). */

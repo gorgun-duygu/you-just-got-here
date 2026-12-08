@@ -1,11 +1,16 @@
 import { describe, expect, it } from 'vitest';
 import {
+  FULLNESS_MAX,
   LATENCY_ALLOWANCE_MAX_MS,
   MAX_PRESSES_PER_INPUT,
   PLATE_RANGE_M,
+  REFUSAL_MIN_GAP_MS,
+  REFUSAL_PRESSES_NEEDED,
   REFUSAL_WINDOW_MS,
   RTT_SMOOTHING,
+  addFullness,
   canPlate,
+  countRefusals,
   findPlateTarget,
   inPlateCone,
   inPlateRange,
@@ -16,6 +21,7 @@ import {
   smoothRtt,
   type PlateCandidate,
   type PlateHost,
+  type RefusePress,
 } from '../src';
 
 const deg = (d: number) => (d * Math.PI) / 180;
@@ -128,7 +134,85 @@ describe('smoothRtt', () => {
   });
 });
 
+describe('countRefusals (3 taps in the window, 50 ms floor)', () => {
+  const start = 10_000;
+  const end = start + REFUSAL_WINDOW_MS;
+  /** Presses at server times (ms after start), with client times spaced the same way unless given. */
+  const presses = (...ms: number[]): RefusePress[] => ms.map((d) => ({ at: start + d, clientAt: 500 + d }));
+
+  it('3 presses in time refuse; 2 do not', () => {
+    expect(countRefusals(presses(100, 300, 500), start, end)).toBe(REFUSAL_PRESSES_NEEDED);
+    expect(countRefusals(presses(100, 300), start, end)).toBe(2);
+  });
+
+  it('caps the count at 3', () => {
+    expect(countRefusals(presses(100, 200, 300, 400, 500), start, end)).toBe(REFUSAL_PRESSES_NEEDED);
+  });
+
+  it('ignores presses before the offer started', () => {
+    expect(countRefusals(presses(-200, -100, 100, 300), start, end)).toBe(2);
+  });
+
+  it('counts a press 1 ms before the window closes, not one exactly at the close', () => {
+    expect(countRefusals(presses(100, 300, REFUSAL_WINDOW_MS - 1), start, end)).toBe(3);
+    expect(countRefusals(presses(100, 300, REFUSAL_WINDOW_MS), start, end)).toBe(2);
+  });
+
+  it(`drops a press less than ${REFUSAL_MIN_GAP_MS} ms after the last counted one (client time)`, () => {
+    expect(countRefusals(presses(100, 100 + REFUSAL_MIN_GAP_MS - 1, 400), start, end)).toBe(2);
+    expect(countRefusals(presses(100, 100 + REFUSAL_MIN_GAP_MS, 400), start, end)).toBe(3);
+  });
+
+  it('a dropped press does not move the reference point of the floor', () => {
+    // 100 counts; 130 is dropped (30 ms after 100); 160 is 60 ms after 100, so it counts; 220 counts.
+    // (If the dropped 130 became the reference, 160 would be dropped too and only 2 would count.)
+    expect(countRefusals(presses(100, 130, 160, 220), start, end)).toBe(3);
+  });
+
+  it('a macro burst (all presses within a few ms) counts once', () => {
+    expect(countRefusals(presses(100, 101, 102, 103), start, end)).toBe(1);
+  });
+
+  it('presses bunched by the network but spaced on the client all count', () => {
+    // Three taps 120 ms apart on the client, all received by the server in the same ms.
+    const bunched: RefusePress[] = [0, 120, 240].map((d) => ({ at: start + 400, clientAt: 500 + d }));
+    expect(countRefusals(bunched, start, end)).toBe(3);
+  });
+
+  it('falls back to server time when a press has no client time', () => {
+    const noClient: RefusePress[] = [100, 120, 300, 500].map((d) => ({ at: start + d }));
+    expect(countRefusals(noClient, start, end)).toBe(3); // 120 dropped (20 ms)
+  });
+
+  it('a laggy Guest gets the capped latency allowance on top of the window', () => {
+    const laggyEnd = start + refusalWindowMs(800); // one-way 400 ms, capped to 250
+    expect(laggyEnd - start).toBe(REFUSAL_WINDOW_MS + LATENCY_ALLOWANCE_MAX_MS);
+    const late = presses(600, 1200, REFUSAL_WINDOW_MS + 200);
+    expect(countRefusals(late, start, end)).toBe(2);
+    expect(countRefusals(late, start, laggyEnd)).toBe(3);
+  });
+});
+
+describe('addFullness', () => {
+  it('goes up by one and stops at the max', () => {
+    expect(addFullness(0)).toBe(1);
+    expect(addFullness(FULLNESS_MAX - 1)).toBe(FULLNESS_MAX);
+    expect(addFullness(FULLNESS_MAX)).toBe(FULLNESS_MAX);
+  });
+});
+
 describe('Space press counter', () => {
+  it('sanitizeInput keeps valid press times and drops bad lists whole', () => {
+    const base = { seq: 1, moveX: 0, moveY: 0, spaceDowns: 2 };
+    expect(sanitizeInput({ ...base, spaceTimes: [10, 130] })!.spaceTimes).toEqual([10, 130]);
+    expect(sanitizeInput({ ...base, spaceTimes: [130, 10] })!.spaceTimes).toEqual([]); // not in order
+    expect(sanitizeInput({ ...base, spaceTimes: [10, 'x'] })!.spaceTimes).toEqual([]);
+    expect(sanitizeInput({ ...base, spaceTimes: [10, Infinity] })!.spaceTimes).toEqual([]);
+    expect(sanitizeInput({ ...base, spaceTimes: Array(MAX_PRESSES_PER_INPUT + 1).fill(1) })!.spaceTimes).toEqual([]);
+    expect(sanitizeInput({ ...base, spaceTimes: 'nope' })!.spaceTimes).toEqual([]);
+    expect(sanitizeInput(base)!.spaceTimes).toEqual([]);
+  });
+
   it('sanitizeInput keeps a valid counter and drops bad ones', () => {
     const base = { seq: 1, moveX: 0, moveY: 0 };
     expect(sanitizeInput({ ...base, spaceDowns: 7 })!.spaceDowns).toBe(7);

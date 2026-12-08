@@ -3,13 +3,18 @@
 // stepPickup, stepGoodbye, findPlateTarget, checkWin) live in shared/; this file only drives them.
 import {
   ACTION,
+  EATING_MS,
   HOUSE_MAP,
   PLATE_COOLDOWN_MS,
+  REFUSAL_IMMUNITY_MS,
+  REFUSAL_PRESSES_NEEDED,
   TICK_HZ,
+  addFullness,
   assignSpawns,
   atDoor,
   canPlate,
   checkWin,
+  countRefusals,
   findPlateTarget,
   hasAction,
   isDoorLocked,
@@ -34,8 +39,11 @@ import {
   type MissingItemMsg,
   type Mover,
   type PickupHold,
+  type PlateAcceptedMsg,
   type PlateCandidate,
   type PlateOfferedMsg,
+  type PlateRefusedMsg,
+  type RefusePress,
   type RoundResult,
   type Snapshot,
 } from '@yjgh/shared';
@@ -46,7 +54,8 @@ export interface PlateOffer {
   hostId: string;
   startedAt: number;
   windowEndsAt: number;
-  // Block 5: the Guest's refusal presses are counted against this window.
+  /** The Guest's Space presses received since the offer started (FR-10). */
+  presses: RefusePress[];
 }
 
 /** Per-Guest round state (PRD §12.4 GuestState). Grows block by block. */
@@ -61,11 +70,15 @@ export interface GuestState {
   offer: PlateOffer | null;
   /** FR-13 (Day 3): server ms until which the stare freezes this Guest; 0 = not frozen. Always 0 on Day 2. */
   frozenUntil: number;
-  /** FR-09: server ms until which no new plate can target this Guest (set on refusal, Block 5). */
+  /** FR-09: server ms until which no new plate can target this Guest (set on refusal). */
   immuneUntil: number;
+  /** FR-10: server ms until which the Guest is eating an accepted plate (rooted); 0 = not eating. */
+  eatingUntil: number;
+  /** FR-11: 0–FULLNESS_MAX. Block 6 turns it into speed and digests it over time. */
+  fullness: number;
   /** FR-19 (Day 3): when the compliment (F) is ready again (server ms); 0 = ready. Unused on Day 2. */
   complimentReadyAt: number;
-  // Block 6: fullness + digestion. Escape time lives in RoundSim.escaped (the avatar leaves the sim).
+  // Block 6: digestion timer. Escape time lives in RoundSim.escaped (the avatar leaves the sim).
 }
 
 /** Host round state (PRD §12.4 HostState): cooldowns as "ready at" server ms. */
@@ -85,8 +98,8 @@ export interface SimAvatar {
   inputStamps: number[];
   /** Highest Space counter seen from this player (InputMsg.spaceDowns). */
   spaceSeen: number;
-  /** Receive times (server ms) of Space presses not yet used by a tick. */
-  pendingPresses: number[];
+  /** Space presses not yet used by a tick (receive time + the client's own time if sent). */
+  pendingPresses: RefusePress[];
   /** Set for Guests only. */
   guest?: GuestState;
   /** Set for the Host only. */
@@ -99,12 +112,12 @@ export interface SimEvents {
   guestEscaped: GuestEscapedMsg[];
   missingItem: MissingItemMsg[];
   plateOffered: PlateOfferedMsg[];
-  /** Server log only (Block 4): an offer's window closed. Block 5 replaces it with refused / accepted. */
-  offerEnded: { guestId: string }[];
+  plateRefused: PlateRefusedMsg[];
+  plateAccepted: PlateAcceptedMsg[];
 }
 
 const noEvents = (): SimEvents => ({
-  itemPicked: [], guestEscaped: [], missingItem: [], plateOffered: [], offerEnded: [],
+  itemPicked: [], guestEscaped: [], missingItem: [], plateOffered: [], plateRefused: [], plateAccepted: [],
 });
 
 export interface RoundSim {
@@ -147,13 +160,21 @@ export function createSim(
     const p = starts.get(id)!;
     const isHost = id === hostId;
     const guest: GuestState = {
-      pickup: null, goodbye: null, usePrev: false, offer: null, frozenUntil: 0, immuneUntil: 0, complimentReadyAt: 0,
+      pickup: null,
+      goodbye: null,
+      usePrev: false,
+      offer: null,
+      frozenUntil: 0,
+      immuneUntil: 0,
+      eatingUntil: 0,
+      fullness: 0,
+      complimentReadyAt: 0,
     };
     avatars.set(id, {
       id,
       index,
       mover: { x: p.x, y: p.y, facing: Math.PI / 2, role: isHost ? 'host' : 'guest' },
-      input: { seq: -1, moveX: 0, moveY: 0, actions: 0, spaceDowns: null },
+      input: { seq: -1, moveX: 0, moveY: 0, actions: 0, spaceDowns: null, spaceTimes: [] },
       inputStamps: [],
       spaceSeen: 0,
       pendingPresses: [],
@@ -183,8 +204,8 @@ export function startClock(sim: RoundSim, now: number, roundMs: number): void {
   sim.endsAt = now + roundMs;
 }
 
-/** A Guest is rooted (can't move, pick up or say goodbye) while a plate offer is on them. */
-const isRooted = (g: GuestState): boolean => g.offer !== null;
+/** A Guest is rooted (can't move, pick up or say goodbye) while offered a plate or eating one. */
+const isRooted = (g: GuestState, now: number): boolean => g.offer !== null || now < g.eatingUntil;
 
 /** FR-06: advance this Guest's pickup; on completion the item is carried and an event queued. */
 function stepGuestPickup(sim: RoundSim, a: SimAvatar, g: GuestState, now: number): void {
@@ -237,14 +258,17 @@ function stepHostPlate(sim: RoundSim, a: SimAvatar, h: HostState, now: number, r
   for (const o of sim.avatars.values()) {
     if (!o.guest) continue;
     const { frozenUntil, immuneUntil } = o.guest;
-    const targetable = isTargetable({ inOffer: isRooted(o.guest), frozenUntil, immuneUntil }, now);
+    // Eating counts as "in an offer": no chaining a new plate onto one being eaten.
+    const targetable = isTargetable({ inOffer: isRooted(o.guest, now), frozenUntil, immuneUntil }, now);
     candidates.push({ id: o.id, index: o.index, x: o.mover.x, y: o.mover.y, targetable });
   }
   const target = findPlateTarget(a.mover, candidates);
   const g = target ? sim.avatars.get(target.id)?.guest : undefined;
   if (!target || !g) return;
   const windowMs = refusalWindowMs(rttOf(target.id));
-  const offer: PlateOffer = { id: `o${++sim.offersMade}`, hostId: a.id, startedAt: now, windowEndsAt: now + windowMs };
+  const offer: PlateOffer = {
+    id: `o${++sim.offersMade}`, hostId: a.id, startedAt: now, windowEndsAt: now + windowMs, presses: [],
+  };
   g.offer = offer;
   g.pickup = null; // the offer interrupts a pickup or goodbye in progress (FR-06, FR-07)
   g.goodbye = null;
@@ -254,22 +278,46 @@ function stepHostPlate(sim: RoundSim, a: SimAvatar, h: HostState, now: number, r
   });
 }
 
-/** Block 4 placeholder: a closed window just releases the Guest. Block 5 decides refused / accepted here. */
-function stepOfferWindow(sim: RoundSim, a: SimAvatar, g: GuestState, now: number): void {
-  if (!g.offer || now < g.offer.windowEndsAt) return;
-  g.offer = null;
-  sim.events.offerEnded.push({ guestId: a.id });
+/** Refusal presses counted so far on an offer (0–3). */
+const refusalsOf = (offer: PlateOffer): number => countRefusals(offer.presses, offer.startedAt, offer.windowEndsAt);
+
+/**
+ * FR-10: collects the Guest's presses into their offer, then decides it. 3 counted presses
+ * refuse it at once (released, immune); otherwise once the window has closed it is accepted
+ * (rooted while eating, fuller). The refusal check comes first, so presses the server
+ * received before the close still count even if this tick runs a little after it.
+ */
+function stepOffer(sim: RoundSim, a: SimAvatar, g: GuestState, now: number): void {
+  const offer = g.offer;
+  if (!offer) {
+    a.pendingPresses = []; // presses before an offer never count (§9.5)
+    return;
+  }
+  offer.presses.push(...a.pendingPresses);
+  a.pendingPresses = [];
+  const msg = { offerId: offer.id, hostId: offer.hostId, guestId: a.id };
+  if (refusalsOf(offer) >= REFUSAL_PRESSES_NEEDED) {
+    g.offer = null;
+    g.immuneUntil = now + REFUSAL_IMMUNITY_MS;
+    sim.events.plateRefused.push(msg);
+  } else if (now >= offer.windowEndsAt) {
+    g.offer = null;
+    g.eatingUntil = now + EATING_MS;
+    g.fullness = addFullness(g.fullness);
+    sim.events.plateAccepted.push({ ...msg, eatingMs: EATING_MS });
+  }
 }
 
-function animOf(a: SimAvatar): Anim {
-  if (a.guest && isRooted(a.guest)) return 'offered';
+function animOf(a: SimAvatar, now: number): Anim {
+  if (a.guest?.offer) return 'offered';
+  if (a.guest && now < a.guest.eatingUntil) return 'eating';
   return isMoving(a.input) ? 'walking' : 'idle';
 }
 
 /**
  * One fixed-step tick:
  * 1. movement (rooted Guests stay put), 2. Guest actions (pickup, goodbye),
- * 3. the Host's plate, 4. offer windows closing; then the snapshot.
+ * 3. the Host's plate, 4. offers decided (refused / accepted); then the snapshot.
  */
 export function stepSim(sim: RoundSim, now: number, rttOf: RttOf = () => undefined): Snapshot {
   const dt = 1 / TICK_HZ;
@@ -277,16 +325,14 @@ export function stepSim(sim: RoundSim, now: number, rttOf: RttOf = () => undefin
   // Copy: an escaping Guest is deleted from the map during the loop.
   for (const a of [...sim.avatars.values()]) {
     const g = a.guest;
-    if (g && isRooted(g)) {
+    if (g && isRooted(g, now)) {
       g.pickup = null;
       g.goodbye = null;
     } else {
       a.mover = stepMovement(a.mover, a.input, dt, sim.map.walls);
     }
     if (!g) continue;
-    // Guest Space presses: presses before an offer never count (§9.5). Block 5 counts them during one.
-    a.pendingPresses = [];
-    if (!isRooted(g)) {
+    if (!isRooted(g, now)) {
       // Pickup and goodbye never both progress: items aren't in the hall, and a Guest
       // carrying both has nothing left to pick up.
       stepGuestPickup(sim, a, g, now);
@@ -295,7 +341,9 @@ export function stepSim(sim: RoundSim, now: number, rttOf: RttOf = () => undefin
     g.usePrev = hasAction(a.input, ACTION.use);
   }
   for (const a of sim.avatars.values()) if (a.host) stepHostPlate(sim, a, a.host, now, rttOf);
-  for (const a of sim.avatars.values()) if (a.guest) stepOfferWindow(sim, a, a.guest, now);
+  // Guest Space presses are used after the Host's plate. A press received in the same tick as a
+  // new offer lands before the offer's start time, so countRefusals ignores it (§9.5).
+  for (const a of sim.avatars.values()) if (a.guest) stepOffer(sim, a, a.guest, now);
 
   return {
     tick: sim.tick,
@@ -306,7 +354,8 @@ export function stepSim(sim: RoundSim, now: number, rttOf: RttOf = () => undefin
       x: roundForSnapshot(a.mover.x),
       y: roundForSnapshot(a.mover.y),
       facing: roundForSnapshot(a.mover.facing),
-      anim: animOf(a),
+      anim: animOf(a, now),
+      ...(a.guest?.offer ? { refusals: refusalsOf(a.guest.offer) } : {}),
     })),
     items: sim.items.map((i) => ({ ...i, x: roundForSnapshot(i.x), y: roundForSnapshot(i.y) })),
     door: { lockedUntil: sim.door.lockedUntil },

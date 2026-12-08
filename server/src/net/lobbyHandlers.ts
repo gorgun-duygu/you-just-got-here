@@ -103,8 +103,14 @@ export function registerLobbyHandlers(
         const window = (ev.windowMs / 1000).toFixed(2);
         console.log(`[room ${room.code}] ${nameOf(room, ev.hostId)} offers a plate to ${nameOf(room, ev.guestId)} (window ${window} s)`);
       }
-      for (const ev of events.offerEnded) {
-        console.log(`[room ${room.code}] offer to ${nameOf(room, ev.guestId)} ended (refusal rule comes in Block 5)`);
+      for (const ev of events.plateRefused) {
+        io.to(room.code).emit(S2C.PlateRefused, ev);
+        console.log(`[room ${room.code}] ${nameOf(room, ev.guestId)} refused the plate`);
+      }
+      for (const ev of events.plateAccepted) {
+        io.to(room.code).emit(S2C.PlateAccepted, ev);
+        const fullness = sim.avatars.get(ev.guestId)?.guest?.fullness;
+        console.log(`[room ${room.code}] ${nameOf(room, ev.guestId)} ate the plate (fullness ${fullness})`);
       }
       for (const ev of events.missingItem) {
         io.to(room.code).emit(S2C.MissingItem, ev);
@@ -223,7 +229,12 @@ export function registerLobbyHandlers(
       // because the next one carries the total.
       const fresh = newPresses(avatar.spaceSeen, input.spaceDowns);
       if (input.spaceDowns !== null) avatar.spaceSeen = Math.max(avatar.spaceSeen, input.spaceDowns);
-      for (let i = 0; i < fresh; i++) avatar.pendingPresses.push(now);
+      // Pair the new presses with the client's times for them (the newest ones), if it sent enough.
+      const times = input.spaceTimes.slice(-fresh);
+      for (let i = 0; i < fresh; i++) {
+        const clientAt = times.length === fresh ? times[i] : undefined;
+        avatar.pendingPresses.push(clientAt === undefined ? { at: now } : { at: now, clientAt });
+      }
     });
 
     // FR-10 latency fairness: measure the round trip every PING_INTERVAL_MS and keep it smoothed.

@@ -8,17 +8,32 @@ import type { InputMsg } from './types';
  * A validated input. moveX/moveY are finite with length ≤ 1; actions holds only known ACTION
  * bits; spaceDowns is a safe integer ≥ 0, or null when absent/invalid (= "no new presses").
  */
-export type CleanInput = Pick<InputMsg, 'seq' | 'moveX' | 'moveY' | 'actions'> & { spaceDowns: number | null };
+export type CleanInput = Pick<InputMsg, 'seq' | 'moveX' | 'moveY' | 'actions'> & {
+  spaceDowns: number | null;
+  /** Client times of the new presses; [] when absent or invalid. */
+  spaceTimes: number[];
+};
+
+/** Up to MAX_PRESSES_PER_INPUT finite, non-decreasing numbers; anything else is thrown away as a whole. */
+function cleanSpaceTimes(raw: unknown): number[] {
+  if (!Array.isArray(raw) || raw.length > MAX_PRESSES_PER_INPUT) return [];
+  for (let i = 0; i < raw.length; i++) {
+    const v: unknown = raw[i];
+    if (typeof v !== 'number' || !Number.isFinite(v)) return [];
+    if (i > 0 && v < (raw[i - 1] as number)) return [];
+  }
+  return [...(raw as number[])];
+}
 
 /** Validates an untrusted `input` payload. Returns null if it is not usable at all. */
 export function sanitizeInput(raw: unknown): CleanInput | null {
   if (typeof raw !== 'object' || raw === null) return null;
-  const { seq, moveX, moveY, actions, spaceDowns } = raw as Record<string, unknown>;
+  const { seq, moveX, moveY, actions, spaceDowns, spaceTimes } = raw as Record<string, unknown>;
   if (typeof seq !== 'number' || !Number.isSafeInteger(seq) || seq < 0) return null;
   const v = clampMove(typeof moveX === 'number' ? moveX : 0, typeof moveY === 'number' ? moveY : 0);
   const bits = typeof actions === 'number' && Number.isSafeInteger(actions) ? actions & ACTION_MASK : 0;
   const downs = typeof spaceDowns === 'number' && Number.isSafeInteger(spaceDowns) && spaceDowns >= 0 ? spaceDowns : null;
-  return { seq, moveX: v.x, moveY: v.y, actions: bits, spaceDowns: downs };
+  return { seq, moveX: v.x, moveY: v.y, actions: bits, spaceDowns: downs, spaceTimes: cleanSpaceTimes(spaceTimes) };
 }
 
 /**

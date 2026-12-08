@@ -2,7 +2,7 @@
 
 A real-time browser party game where one over-hospitable Auntie keeps feeding everyone, and 3–5 guests try to grab their coat and shoes and get out the door.
 
-![Four players walking around the house on Day 1](docs/images/day1.png)
+![A round in progress on Day 2: the Auntie offers a plate while Guests hunt for their coats](docs/images/day2.png)
 
 ## How it plays
 
@@ -14,15 +14,18 @@ A real-time browser party game where one over-hospitable Auntie keeps feeding ev
 
 ## Status
 
-Day 1 of a short build sprint is done:
+Day 2 of a short build sprint is done. A whole round can be played from start to finish:
 
-- a lobby with 4-letter room codes
-- Host and Guest roles
-- the house map
-- server-authoritative movement with wall collision
-- smooth, interpolated rendering
+- a lobby with 4-letter room codes, and Host and Guest roles
+- server-authoritative movement with wall collision on the house map
+- coats and shoes to find, and a front door to say goodbye at
+- a 3-minute round timer, and the win rule: most Guests out, or time runs out
+- the Auntie's plates, and the "No, thank you!" ×3 refusal
+- fullness: every plate eaten makes you rounder and slower, until you digest it
+- a HUD and speech bubbles
+- a results screen, "One more round!", and a Host that rotates every round
 
-Next up is Day 2: coats, shoes and the front door (FR-06/07), and the plate mechanic.
+Next up is Day 3: the Auntie's tea and stare, Guests helping each other, reconnects, and going online.
 
 ## Tech
 

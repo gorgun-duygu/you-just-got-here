@@ -4,6 +4,7 @@ import { IRefPhaserGame, PhaserGame } from './PhaserGame';
 import { Home } from './ui/Home';
 import { Lobby } from './ui/Lobby';
 import { RoleCard } from './ui/RoleCard';
+import { Hud } from './ui/Hud';
 import { useRoom } from './ui/useRoom';
 import { socket } from './net/socket';
 import { t } from './i18n/t';
@@ -39,6 +40,9 @@ function App()
         screen = (
             <>
                 <PhaserGame ref={phaserRef} />
+                {room.phase === 'playing' && (round?.hostId ?? room.hostId) && (
+                    <Hud me={me} hostId={(round?.hostId ?? room.hostId)!} escapedMe={escapedMe} />
+                )}
                 {escapedMe && room.phase === 'playing' && <div className="banner">{t('game.youEscaped')}</div>}
             </>
         );

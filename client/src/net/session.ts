@@ -15,6 +15,8 @@ import { socket } from './socket';
 export interface Bubble {
     key: string;
     until: number;
+    /** Where to draw it (metres) if the speaker is no longer in the snapshot, e.g. a Guest who just escaped. */
+    at?: { x: number; y: number };
 }
 
 export const session = {
@@ -35,6 +37,18 @@ export function showBubble(playerId: string, key: string, now = performance.now(
     session.bubbles.set(playerId, { key, until: now + BUBBLE_MS });
 }
 
+/** Like showBubble, but remembers the speaker's last known position (for a Guest about to leave the snapshot). */
+function showBubbleHere(playerId: string, key: string): void {
+    const last = session.snapshots.latest()?.avatars.find((a) => a.id === playerId);
+    session.bubbles.set(playerId, {
+        key,
+        until: performance.now() + BUBBLE_MS,
+        ...(last ? { at: { x: last.x, y: last.y } } : {}),
+    });
+}
+
+const MISSING_KEY = { coat: 'bubble.missingCoat', shoes: 'bubble.missingShoes' } as const;
+
 socket.on(S2C.RoomState, (room) => { session.room = room; });
 socket.on(S2C.RoundStart, () => { // new round: forget old positions and bubbles
     session.snapshots.clear();
@@ -43,9 +57,15 @@ socket.on(S2C.RoundStart, () => { // new round: forget old positions and bubbles
 socket.on(S2C.Snapshot, (snap) => session.snapshots.push(snap, performance.now()));
 // Latency ping (FR-10 fairness): answer at once so the server can time the round trip.
 socket.on(S2C.LatencyPing, (ack) => ack());
-// FR-10 outcomes. Block 7 adds bubbles for the other events.
+// FR-14: a bubble for every rule event so far. (The refusal lines 1–2 follow the snapshot.)
+socket.on(S2C.PlateOffered, (ev) => showBubble(ev.hostId, 'bubble.offer'));
 socket.on(S2C.PlateRefused, (ev) => showBubble(ev.guestId, 'bubble.refuse3'));
 socket.on(S2C.PlateAccepted, (ev) => showBubble(ev.guestId, 'bubble.accepted'));
+socket.on(S2C.MissingItem, (ev) => {
+    const [only, ...more] = ev.missing;
+    showBubble(ev.guestId, only && more.length === 0 ? MISSING_KEY[only] : 'bubble.missingBoth');
+});
+socket.on(S2C.GuestEscaped, (ev) => showBubbleHere(ev.guestId, 'bubble.escaped'));
 socket.on('disconnect', () => {
     session.me = null;
     session.room = null;

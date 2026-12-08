@@ -9,7 +9,9 @@ import {
   REFUSAL_IMMUNITY_MS,
   REFUSAL_PRESSES_NEEDED,
   TICK_HZ,
-  addFullness,
+  eatPlate,
+  fullnessSpeed,
+  stepDigest,
   assignSpawns,
   atDoor,
   canPlate,
@@ -74,11 +76,13 @@ export interface GuestState {
   immuneUntil: number;
   /** FR-10: server ms until which the Guest is eating an accepted plate (rooted); 0 = not eating. */
   eatingUntil: number;
-  /** FR-11: 0–FULLNESS_MAX. Block 6 turns it into speed and digests it over time. */
+  /** FR-11: 0–FULLNESS_MAX; slows the Guest (fullnessSpeed) and digests over time. */
   fullness: number;
+  /** FR-11: server ms when the current 45 s digest period began (last plate or last digest step). */
+  digestFrom: number;
   /** FR-19 (Day 3): when the compliment (F) is ready again (server ms); 0 = ready. Unused on Day 2. */
   complimentReadyAt: number;
-  // Block 6: digestion timer. Escape time lives in RoundSim.escaped (the avatar leaves the sim).
+  // Escape time lives in RoundSim.escaped (the avatar leaves the sim).
 }
 
 /** Host round state (PRD §12.4 HostState): cooldowns as "ready at" server ms. */
@@ -168,6 +172,7 @@ export function createSim(
       immuneUntil: 0,
       eatingUntil: 0,
       fullness: 0,
+      digestFrom: 0,
       complimentReadyAt: 0,
     };
     avatars.set(id, {
@@ -303,7 +308,7 @@ function stepOffer(sim: RoundSim, a: SimAvatar, g: GuestState, now: number): voi
   } else if (now >= offer.windowEndsAt) {
     g.offer = null;
     g.eatingUntil = now + EATING_MS;
-    g.fullness = addFullness(g.fullness);
+    ({ fullness: g.fullness, digestFrom: g.digestFrom } = eatPlate(g, now));
     sim.events.plateAccepted.push({ ...msg, eatingMs: EATING_MS });
   }
 }
@@ -325,11 +330,12 @@ export function stepSim(sim: RoundSim, now: number, rttOf: RttOf = () => undefin
   // Copy: an escaping Guest is deleted from the map during the loop.
   for (const a of [...sim.avatars.values()]) {
     const g = a.guest;
+    if (g) ({ fullness: g.fullness, digestFrom: g.digestFrom } = stepDigest(g, now)); // FR-11
     if (g && isRooted(g, now)) {
       g.pickup = null;
       g.goodbye = null;
     } else {
-      a.mover = stepMovement(a.mover, a.input, dt, sim.map.walls);
+      a.mover = stepMovement(a.mover, a.input, dt, sim.map.walls, g ? fullnessSpeed(g.fullness) : 1);
     }
     if (!g) continue;
     if (!isRooted(g, now)) {
@@ -356,6 +362,7 @@ export function stepSim(sim: RoundSim, now: number, rttOf: RttOf = () => undefin
       facing: roundForSnapshot(a.mover.facing),
       anim: animOf(a, now),
       ...(a.guest?.offer ? { refusals: refusalsOf(a.guest.offer) } : {}),
+      ...(a.guest ? { fullness: a.guest.fullness } : {}),
     })),
     items: sim.items.map((i) => ({ ...i, x: roundForSnapshot(i.x), y: roundForSnapshot(i.y) })),
     door: { lockedUntil: sim.door.lockedUntil },

@@ -79,6 +79,57 @@ describe('stepMovement: walls', () => {
   });
 });
 
+describe('stepMovement: starting exactly touching a wall', () => {
+  // A furniture block; the avatar's box edge sits exactly on the block's edge (no gap).
+  const block: Rect = { x: 2, y: 2, w: 2, h: 1 };
+  const sides: [string, Mover, number, number, number, number][] = [
+    // name, start (touching), into (mx, my), along (mx, my)
+    ['west', guest(block.x - HALF, 2.5), 1, 0, 0, 1],
+    ['east', guest(block.x + block.w + HALF, 2.5), -1, 0, 0, 1],
+    ['north', guest(3, block.y - HALF), 0, 1, 1, 0],
+    ['south', guest(3, block.y + block.h + HALF), 0, -1, 1, 0],
+  ];
+
+  // Touching within float noise counts as touching (e.g. 4.35 - 0.35 is 3.9999999999999996).
+  const inside = (a: Mover) => rectsOverlap(boxAround(a, AVATAR_SIZE - 1e-9), block);
+
+  it.each(sides)('on the %s side: moving into it never moves the avatar backwards', (_n, start, ix, iy) => {
+    let a = start;
+    for (let i = 0; i < 20; i++) {
+      a = stepMovement(a, { moveX: ix, moveY: iy }, 0.05, [block]);
+      expect(inside(a)).toBe(false);
+      // Not pushed away from the wall: the position along the "into" direction never decreases.
+      expect((a.x - start.x) * ix + (a.y - start.y) * iy).toBeGreaterThanOrEqual(0);
+    }
+    expect(a.x).toBeCloseTo(start.x, 9);
+    expect(a.y).toBeCloseTo(start.y, 9);
+  });
+
+  it.each(sides)('on the %s side: moving along it slides at full speed, staying on the edge', (_n, start, ix, iy, ax, ay) => {
+    const a = run(start, ax, ay, 0.05, 4, [block]); // 0.64 m, still beside the block
+    expect(inside(a)).toBe(false);
+    expect((a.x - start.x) * ax + (a.y - start.y) * ay).toBeCloseTo(GUEST_SPEED * 0.2, 9);
+    expect((a.x - start.x) * ix + (a.y - start.y) * iy).toBeCloseTo(0, 9);
+  });
+
+  it.each(sides)('on the %s side: moving diagonally into and along it slides without backing off', (_n, start, ix, iy, ax, ay) => {
+    const a = run(start, ix + ax, iy + ay, 0.05, 4, [block]);
+    expect(inside(a)).toBe(false);
+    expect((a.x - start.x) * ix + (a.y - start.y) * iy).toBeGreaterThanOrEqual(0);
+    expect((a.x - start.x) * ax + (a.y - start.y) * ay).toBeCloseTo((GUEST_SPEED / Math.SQRT2) * 0.2, 9);
+  });
+});
+
+describe('stepMovement: starting overlapping a wall (bad spawn)', () => {
+  const block: Rect = { x: 2, y: 2, w: 2, h: 1 };
+  it('is not teleported to the far side; it can walk out the way it moves', () => {
+    const start = guest(3, block.y - HALF + 0.1); // 0.1 m into the block's north edge, like the script's coffee table
+    const a = run(start, 1, 0, 0.05, 10, [block]); // walk east along it: 1.6 m
+    expect(a.y).toBeCloseTo(start.y, 9); // not shoved sideways
+    expect(a.x).toBeCloseTo(start.x + GUEST_SPEED * 0.5, 9); // and not shoved backwards
+  });
+});
+
 describe('stepMovement: facing', () => {
   const face = (mx: number, my: number) => stepMovement(guest(), { moveX: mx, moveY: my }, 0.05, []).facing;
 

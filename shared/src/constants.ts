@@ -66,6 +66,10 @@ export const REFUSAL_MIN_GAP_MS = 50;
 export const EATING_MS = 1500;
 /** Highest fullness level (0–4) — FR-11. */
 export const FULLNESS_MAX = 4;
+/** Guest speed multiplier by fullness 0…4 — FR-11. Index = fullness. */
+export const FULLNESS_SPEED = [1.0, 0.9, 0.8, 0.7, 0.6] as const;
+/** Every this long (ms) without accepting a plate, fullness drops by 1 ("digesting") — FR-11. */
+export const DIGEST_MS = 45_000;
 
 /** How often (ms) the server measures each player's round-trip time. */
 export const PING_INTERVAL_MS = 2000;
@@ -107,6 +111,8 @@ export const RENDER_COLORS = {
 export const HOST_CONE_ALPHA = 0.12;
 /** Radius (m) of the plate drawn next to a Guest who is being offered food. Client rendering only. */
 export const PLATE_RENDER_RADIUS_M = 0.2;
+/** A Guest is drawn this much bigger per fullness level (1 + step × F; collision box unchanged). Client rendering only. */
+export const FULLNESS_RENDER_STEP = 0.12;
 /** How long (ms) a speech bubble from a one-off event stays up. Client rendering only. */
 export const BUBBLE_MS = 1800;
 /** Speech bubble / prompt look. Client rendering only. */

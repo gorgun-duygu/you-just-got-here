@@ -6,6 +6,7 @@ import {
     AVATAR_SIZE,
     BUBBLE_COLORS,
     BUBBLE_STYLE,
+    FULLNESS_RENDER_STEP,
     HOST_CONE_ALPHA,
     HOST_RENDER_SCALE,
     HOUSE_MAP,
@@ -130,13 +131,19 @@ export class Game extends Scene
         this.drawItems(session.snapshots.latest()?.items ?? []);
         const now = performance.now();
         const poses = session.snapshots.sample(now);
-        this.drawAvatars(poses);
-        this.drawHostCone(poses);
-        // Refusal state comes from the newest snapshot (not the interpolated one), so the
-        // refusing player's dots fill without the interpolation delay.
+        // State that isn't interpolated (refusals, fullness) comes from the newest snapshot, so
+        // e.g. the refusing player's dots fill without the interpolation delay.
         const latest = new Map((session.snapshots.latest()?.avatars ?? []).map((a) => [a.id, a]));
+        this.drawAvatars(poses, latest);
+        this.drawHostCone(poses);
         this.drawBubbles(poses, latest, now);
         this.drawRefusePrompt(poses, latest);
+    }
+
+    /** FR-11: a fuller Guest is drawn rounder (size only today; the wobble is FR-28). */
+    private fullnessScale (st: AvatarState | undefined): number
+    {
+        return 1 + FULLNESS_RENDER_STEP * (st?.fullness ?? 0);
     }
 
     /** The box is drawn (in its fill colour) by placeLabel, once the text is known. */
@@ -173,9 +180,9 @@ export class Game extends Scene
     }
 
     /** Height (px) from an avatar's centre to the middle of a label stacked above or below it. */
-    private labelOffset (): number
+    private labelOffset (scale = 1): number
     {
-        return this.px(AVATAR_SIZE / 2 + BUBBLE_STYLE.gapM) + BUBBLE_STYLE.fontPx;
+        return this.px((AVATAR_SIZE / 2) * scale + BUBBLE_STYLE.gapM) + BUBBLE_STYLE.fontPx;
     }
 
     /**
@@ -198,7 +205,7 @@ export class Game extends Scene
                 this.bubbles.set(id, label);
             }
             const x = this.ox + this.px(pose.x);
-            const y = this.oy + this.px(pose.y) - this.labelOffset();
+            const y = this.oy + this.px(pose.y) - this.labelOffset(this.fullnessScale(st));
             this.placeLabel(label, key === null ? null : t(key), x, y, BUBBLE_COLORS.fill);
         }
         for (const [id, label] of this.bubbles)
@@ -234,7 +241,7 @@ export class Game extends Scene
             return;
         }
         const x = this.ox + this.px(pose.x);
-        const y = this.oy + this.px(pose.y) + this.labelOffset();
+        const y = this.oy + this.px(pose.y) + this.labelOffset(this.fullnessScale(st));
         this.placeLabel(label, t('prompt.refuse'), x, y, BUBBLE_COLORS.promptFill);
         // Dots under the prompt: filled for each press the server has counted.
         const filled = st?.refusals ?? 0;
@@ -409,7 +416,7 @@ export class Game extends Scene
         return { root, nose, plate, radius };
     }
 
-    private drawAvatars (poses: Map<string, Pose>)
+    private drawAvatars (poses: Map<string, Pose>, latest: Map<string, AvatarState>)
     {
         for (const [id, pose] of poses)
         {
@@ -422,6 +429,7 @@ export class Game extends Scene
                 this.avatars.set(id, a);
             }
             a.root.setPosition(this.ox + this.px(pose.x), this.oy + this.px(pose.y));
+            a.root.setScale(this.fullnessScale(latest.get(id)));
             a.nose.setPosition(Math.cos(pose.facing) * a.radius, Math.sin(pose.facing) * a.radius);
             a.plate.setVisible(pose.anim === 'offered' || pose.anim === 'eating');
         }

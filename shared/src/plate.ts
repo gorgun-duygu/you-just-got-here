@@ -2,7 +2,9 @@
 // Pure rules: the server tick drives them, tests cover them. All geometry is in metres
 // on the server, never screen-based (PRD §12.2).
 import {
+  DIGEST_MS,
   FULLNESS_MAX,
+  FULLNESS_SPEED,
   LATENCY_ALLOWANCE_MAX_MS,
   REFUSAL_MIN_GAP_MS,
   REFUSAL_PRESSES_NEEDED,
@@ -123,6 +125,34 @@ export function countRefusals(presses: readonly RefusePress[], startedAt: number
 
 /** FR-11: one more plate eaten; fullness never goes past FULLNESS_MAX. */
 export const addFullness = (fullness: number): number => Math.min(fullness + 1, FULLNESS_MAX);
+
+/** FR-11: speed multiplier for a fullness level (clamped to 0…FULLNESS_MAX). */
+export function fullnessSpeed(fullness: number): number {
+  const f = Math.min(Math.max(Math.round(fullness), 0), FULLNESS_MAX);
+  return FULLNESS_SPEED[f] ?? 1;
+}
+
+/** Fullness and when its current 45 s digest period began (server ms). */
+export interface Digestion {
+  fullness: number;
+  digestFrom: number;
+}
+
+/** FR-11: a plate was accepted. Fullness +1 (stays at 4), and the digest timer restarts now. */
+export const eatPlate = (d: Digestion, now: number): Digestion => ({ fullness: addFullness(d.fullness), digestFrom: now });
+
+/**
+ * FR-11: every DIGEST_MS without accepting a plate, fullness drops by 1. Periods are counted
+ * from `digestFrom`, so a late tick never loses time. At 0 there is nothing to digest.
+ */
+export function stepDigest(d: Digestion, now: number): Digestion {
+  let { fullness, digestFrom } = d;
+  while (fullness > 0 && now - digestFrom >= DIGEST_MS) {
+    fullness -= 1;
+    digestFrom += DIGEST_MS;
+  }
+  return { fullness, digestFrom };
+}
 
 /** Smoothed round-trip time: exponential moving average; the first sample is taken as it is. */
 export function smoothRtt(prev: number | undefined, sample: number): number {

@@ -5,6 +5,7 @@ import { Home } from './ui/Home';
 import { Lobby } from './ui/Lobby';
 import { RoleCard } from './ui/RoleCard';
 import { Hud } from './ui/Hud';
+import { Results } from './ui/Results';
 import { useRoom } from './ui/useRoom';
 import { socket } from './net/socket';
 import { t } from './i18n/t';
@@ -13,7 +14,7 @@ import { t } from './i18n/t';
 // no room → Home, lobby → Lobby, countdown → role card, playing → Phaser game.
 function App()
 {
-    const { me, room, round, error, connected, escapedMe, applyJoin } = useRoom();
+    const { me, room, round, error, connected, escapedMe, result, resultAt, applyJoin } = useRoom();
 
     // Exposes the Phaser game and the active scene to React (used from Block 8 on).
     const phaserRef = useRef<IRefPhaserGame | null>(null);
@@ -44,6 +45,9 @@ function App()
                     <Hud me={me} hostId={(round?.hostId ?? room.hostId)!} escapedMe={escapedMe} />
                 )}
                 {escapedMe && room.phase === 'playing' && <div className="banner">{t('game.youEscaped')}</div>}
+                {room.phase === 'results' && result && (
+                    <Results room={room} me={me} result={result} resultAt={resultAt} error={error} />
+                )}
             </>
         );
     }

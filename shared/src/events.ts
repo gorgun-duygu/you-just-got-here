@@ -62,6 +62,10 @@ export interface ClientToServerEvents {
   [C2S.RoomJoin]: (req: JoinRoomReq, ack: (res: JoinResult) => void) => void;
   [C2S.RoomReady]: (req: ReadyReq) => void;
   [C2S.RoomStart]: () => void;
+  /** Creator, on the results screen: next round with the next Host (FR-15). */
+  [C2S.RoomAgain]: () => void;
+  /** Creator, on the results screen: everyone back to the lobby (FR-15). */
+  [C2S.RoomToLobby]: () => void;
   [C2S.Input]: (msg: InputMsg) => void;
 }
 

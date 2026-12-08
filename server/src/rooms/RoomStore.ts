@@ -37,6 +37,10 @@ export interface Room {
   hostOrder: string[];
   /** Pending countdown → playing switch. */
   countdownTimer?: NodeJS.Timeout;
+  /** Server ms when the last round ended (results screen); "One more round!" waits RESULTS_MIN_MS after it. */
+  resultsAt?: number;
+  /** Nicknames at the start of the current round, so the results still name a Guest who left mid-round. */
+  roundNames?: Map<string, string>;
   /** Avatars + tick loop of the current round (from round start until the room empties). */
   sim?: RoundSim;
 }

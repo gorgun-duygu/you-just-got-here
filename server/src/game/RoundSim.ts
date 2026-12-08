@@ -9,6 +9,10 @@ import {
   REFUSAL_IMMUNITY_MS,
   REFUSAL_PRESSES_NEEDED,
   TICK_HZ,
+  RESULTS_MIN_MS,
+  mostPolite,
+  type GuestResult,
+  type RoundEndMsg,
   eatPlate,
   fullnessSpeed,
   stepDigest,
@@ -142,6 +146,8 @@ export interface RoundSim {
   door: DoorState;
   /** Counter for offer ids. */
   offersMade: number;
+  /** FR-15: per-Guest numbers for the results screen, in join order. Kept even after a Guest escapes or leaves. */
+  stats: Map<string, { platesAccepted: number; platesRefused: number; noThankYous: number }>;
   events: SimEvents;
   avatars: Map<string, SimAvatar>;
   timer?: NodeJS.Timeout;
@@ -198,6 +204,7 @@ export function createSim(
     items: spawnItems(guests, map, rng),
     door: { rect: map.door, lockedUntil: 0 },
     offersMade: 0,
+    stats: new Map(guests.map((g) => [g.id, { platesAccepted: 0, platesRefused: 0, noThankYous: 0 }])),
     events: noEvents(),
     avatars,
   };
@@ -301,11 +308,20 @@ function stepOffer(sim: RoundSim, a: SimAvatar, g: GuestState, now: number): voi
   offer.presses.push(...a.pendingPresses);
   a.pendingPresses = [];
   const msg = { offerId: offer.id, hostId: offer.hostId, guestId: a.id };
+  const stats = sim.stats.get(a.id);
   if (refusalsOf(offer) >= REFUSAL_PRESSES_NEEDED) {
+    if (stats) {
+      stats.platesRefused += 1;
+      stats.noThankYous += refusalsOf(offer);
+    }
     g.offer = null;
     g.immuneUntil = now + REFUSAL_IMMUNITY_MS;
     sim.events.plateRefused.push(msg);
   } else if (now >= offer.windowEndsAt) {
+    if (stats) {
+      stats.noThankYous += refusalsOf(offer); // the lines said before giving in still count
+      stats.platesAccepted += 1;
+    }
     g.offer = null;
     g.eatingUntil = now + EATING_MS;
     ({ fullness: g.fullness, digestFrom: g.digestFrom } = eatPlate(g, now));
@@ -381,6 +397,27 @@ export function drainEvents(sim: RoundSim): SimEvents {
 /** The win check for this tick (FR-08): a result ends the round, null means play on. */
 export function roundResult(sim: RoundSim, now: number): RoundResult | null {
   return checkWin(sim.escaped.size, sim.guestsAtStart, now, sim.endsAt);
+}
+
+/** FR-15: everything the results screen shows. `nameOf` gives the nickname (also for Guests who left). */
+export function roundSummary(
+  sim: RoundSim,
+  result: RoundResult,
+  hostId: string,
+  nameOf: (id: string) => string,
+): RoundEndMsg {
+  const guests: GuestResult[] = [...sim.stats].map(([id, s]) => {
+    const at = sim.escaped.get(id);
+    return {
+      id,
+      nickname: nameOf(id),
+      escapedAtMs: at === undefined ? null : at - sim.startedAt,
+      platesAccepted: s.platesAccepted,
+      platesRefused: s.platesRefused,
+      noThankYous: s.noThankYous,
+    };
+  });
+  return { ...result, roundNo: sim.roundNo, hostId, guests, mostPolite: mostPolite(guests), resultsMinMs: RESULTS_MIN_MS };
 }
 
 export function stopSim(sim: RoundSim | undefined): void {

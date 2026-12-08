@@ -16,6 +16,7 @@ import {
   pickFirstHost,
   RESULTS_MIN_MS,
   normalizeRoomCode,
+  risingEdges,
   sanitizeInput,
   sanitizeNickname,
   smoothRtt,
@@ -121,6 +122,14 @@ export function registerLobbyHandlers(
         io.to(room.code).emit(S2C.PlateAccepted, ev);
         const fullness = sim.avatars.get(ev.guestId)?.guest?.fullness;
         console.log(`[room ${room.code}] ${nameOf(room, ev.guestId)} ate the plate (fullness ${fullness})`);
+      }
+      for (const ev of events.teaBrewed) {
+        io.to(room.code).emit(S2C.TeaBrewed, ev);
+        console.log(`[room ${room.code}] ${nameOf(room, ev.hostId)} brewed tea: door locked for ${(ev.lockMs / 1000).toFixed(1)} s`);
+      }
+      for (const ev of events.teaBlocked) {
+        io.to(room.code).emit(S2C.TeaBlocked, ev);
+        console.log(`[room ${room.code}] ${nameOf(room, ev.guestId)}: …but the tea!`);
       }
       for (const ev of events.missingItem) {
         io.to(room.code).emit(S2C.MissingItem, ev);
@@ -260,6 +269,8 @@ export function registerLobbyHandlers(
       if (!input || input.seq <= avatar.input.seq) return;
       const now = Date.now();
       if (!allowInput(avatar.inputStamps, now)) return;
+      // Keys that went down (Q, R…) are kept until the next tick, even if already let go.
+      avatar.actionEdges |= risingEdges(avatar.input.actions, input.actions);
       avatar.input = input;
       // Space presses: count how much the counter grew. A rate-limited input loses nothing,
       // because the next one carries the total.

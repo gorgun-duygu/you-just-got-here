@@ -45,6 +45,13 @@ export function newPresses(seen: number, spaceDowns: number | null): number {
   return Math.min(spaceDowns - seen, MAX_PRESSES_PER_INPUT);
 }
 
+/**
+ * ACTION bits that went down between two inputs (held in `next`, not in `prev`). The server
+ * collects these between ticks, so a tap shorter than one tick (Q for tea, R for stare) is
+ * never missed, even though the sim only sees the latest held bits.
+ */
+export const risingEdges = (prev: number, next: number): number => next & ~prev & ACTION_MASK;
+
 /** True if the input has the given ACTION bit set. */
 export const hasAction = (input: Pick<InputMsg, 'actions'>, bit: number): boolean => (input.actions & bit) !== 0;
 

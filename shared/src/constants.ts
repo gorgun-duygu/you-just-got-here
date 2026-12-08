@@ -44,6 +44,11 @@ export const DOOR_RANGE_M = 1.0;
 /** How long (ms) E must be held at the door, standing still, to escape — FR-07. */
 export const GOODBYE_HOLD_MS = 2000;
 
+/** "I just brewed tea!": Q locks the front door for this long (ms) — FR-12. */
+export const TEA_LOCK_MS = 8000;
+/** Host tea cooldown (ms), started when the tea is brewed — FR-12. */
+export const TEA_COOLDOWN_MS = 30_000;
+
 /** The Host can plate a Guest whose centre is at most this far away (m) — FR-09. */
 export const PLATE_RANGE_M = 1.5;
 /** Half of the Host's 120° plate cone (rad): ±60° around the facing — FR-09. */
@@ -148,7 +153,23 @@ export const BUBBLE_COLORS = {
  * Phaser draw order, bottom to top. Client rendering only. Phaser's default depth is 0,
  * so the house sits there and everything that must show on top of it is above 0.
  */
-export const RENDER_DEPTH = { house: 0, item: 1, cone: 2, guest: 3, host: 4, me: 5, bubble: 6 } as const;
+export const RENDER_DEPTH = { house: 0, item: 1, cone: 2, guest: 3, host: 4, me: 5, teapot: 6, bubble: 7 } as const;
+/** Teapot drawn over the locked door (FR-12): body width (m), and gap (m) between the door and the pot. Client rendering only. */
+export const TEAPOT_RENDER = {
+  sizeM: 0.6,
+  gapM: 0.25,
+  /** Steam wisps above the lid, how far each one bobs (px), and one bob's period (ms). */
+  wisps: 3,
+  wispBobPx: 3,
+  wispPeriodMs: 900,
+  steamLinePx: 2,
+  outlinePx: 2,
+  /** Shape, as fractions of the body width: body height, lid w/h, knob radius, spout reach, handle w/h, wisp length and spacing. */
+  shape: { bodyH: 0.7, lidW: 0.45, lidH: 0.14, knobR: 0.07, spoutX: 0.8, spoutY: -0.35, spoutBaseX: 0.3, spoutBaseY: 0.14, handleW: 0.3, handleH: 0.4, wispLen: 0.35, wispGap: 0.2 },
+} as const;
+export const TEAPOT_COLORS = { body: '#c9714e', outline: '#1c1b22', lid: '#e8b27a', steam: '#f4f1ea' } as const;
+/** Opacity of the steam wisps. Client rendering only. */
+export const TEAPOT_STEAM_ALPHA = 0.8;
 /** Drawn size (m) of a coat or a pair of shoes on the floor. Client rendering only. */
 export const ITEM_RENDER_SIZE_M = 0.45;
 /** Outline widths (px) for avatars; your own avatar gets a thicker light ring. */

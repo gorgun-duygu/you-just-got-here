@@ -3,7 +3,10 @@ import {
   DOOR_RANGE_M,
   GOODBYE_HOLD_MS,
   HOUSE_MAP,
+  TEA_COOLDOWN_MS,
+  TEA_LOCK_MS,
   atDoor,
+  brewTea,
   distToRect,
   isDoorLocked,
   missingItems,
@@ -47,6 +50,27 @@ describe('isDoorLocked', () => {
     expect(isDoorLocked(door, 999)).toBe(true);
     expect(isDoorLocked(door, 1000)).toBe(false);
     expect(isDoorLocked({ ...door, lockedUntil: 0 }, 0)).toBe(false);
+  });
+});
+
+describe('brewTea (FR-12)', () => {
+  it(`locks the door for exactly ${TEA_LOCK_MS} ms`, () => {
+    const r = brewTea(0, 1000)!;
+    const door: DoorState = { rect: HOUSE_MAP.door, lockedUntil: r.lockedUntil };
+    expect(isDoorLocked(door, 1000)).toBe(true);
+    expect(isDoorLocked(door, 1000 + TEA_LOCK_MS - 1)).toBe(true);
+    expect(isDoorLocked(door, 1000 + TEA_LOCK_MS)).toBe(false);
+  });
+
+  it(`can't be brewed again for ${TEA_COOLDOWN_MS} ms`, () => {
+    const r = brewTea(0, 1000)!;
+    expect(r.teaReadyAt).toBe(1000 + TEA_COOLDOWN_MS);
+    expect(brewTea(r.teaReadyAt, 1000 + TEA_COOLDOWN_MS - 1)).toBeNull();
+    expect(brewTea(r.teaReadyAt, 1000 + TEA_COOLDOWN_MS)).not.toBeNull();
+  });
+
+  it('is ready at the start of the round', () => {
+    expect(brewTea(0, 0)).toEqual({ lockedUntil: TEA_LOCK_MS, teaReadyAt: TEA_COOLDOWN_MS });
   });
 });
 
@@ -100,6 +124,34 @@ describe('stepGoodbye', () => {
     const { hold } = run([0, 1500]);
     expect(stepGoodbye(hold, { ...ready, locked: true, now: 1600 }).hold).toBeNull();
     expect(run([0, 5000], { ...ready, locked: true }).escaped).toBe(false);
+  });
+
+  it('tea brewed mid-goodbye resets it, and escape stays blocked until the door unlocks', () => {
+    const { hold } = run([0, GOODBYE_HOLD_MS - 50]); // nearly out
+    const { lockedUntil } = brewTea(0, GOODBYE_HOLD_MS - 25)!;
+    const door: DoorState = { rect: HOUSE_MAP.door, lockedUntil };
+    let h: GoodbyeHold = hold;
+    for (let now = GOODBYE_HOLD_MS; now < lockedUntil; now += 50) {
+      const r = stepGoodbye(h, { ...ready, locked: isDoorLocked(door, now), now });
+      expect(r.escaped).toBe(false);
+      h = r.hold;
+    }
+    expect(h).toBeNull();
+    // Unlocked: a full fresh goodbye is needed.
+    expect(run([lockedUntil, lockedUntil + GOODBYE_HOLD_MS - 1], ready, h).escaped).toBe(false);
+    expect(run([lockedUntil, lockedUntil + GOODBYE_HOLD_MS], ready, h).escaped).toBe(true);
+  });
+
+  it('says "…but the tea!" once per press at the locked door, only when carrying both', () => {
+    const locked: Omit<GoodbyeInput, 'now'> = { ...ready, locked: true };
+    expect(stepGoodbye(null, { ...locked, pressed: true, now: 0 }).teaBubble).toBe(true);
+    expect(stepGoodbye(null, { ...locked, pressed: false, now: 50 }).teaBubble).toBe(false); // still held
+    expect(stepGoodbye(null, { ...locked, pressed: true, atDoor: false, now: 0 }).teaBubble).toBe(false);
+    expect(stepGoodbye(null, { ...ready, pressed: true, now: 0 }).teaBubble).toBe(false); // unlocked
+    // Missing an item: that bubble wins.
+    const r = stepGoodbye(null, { ...locked, missing: ['shoes'], pressed: true, now: 0 });
+    expect(r.teaBubble).toBe(false);
+    expect(r.missingBubble).toEqual(['shoes']);
   });
 
   it('works again once the door unlocks', () => {

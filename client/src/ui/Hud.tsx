@@ -6,6 +6,7 @@ import {
     HUD_RING_STROKE_PX,
     HUD_TIMER_WARN_MS,
     PLATE_COOLDOWN_MS,
+    TEA_COOLDOWN_MS,
     cooldownLeft,
     formatClock,
     majorityNeeded,
@@ -66,15 +67,21 @@ export function Hud({ me, hostId, escapedMe }: HudProps) {
             {isHost && (
                 <div className="hud-abilities">
                     <Ability keyName="Space" label={t('hud.plate')}
-                        left={cooldownLeft(mine?.plateReadyAt ?? 0, snap.t, PLATE_COOLDOWN_MS)}
-                        secondsLeft={Math.ceil(Math.max(0, (mine?.plateReadyAt ?? 0) - snap.t) / 1000)} />
-                    {/* Day 3 abilities: shown so the Host knows they're coming. */}
-                    <Ability keyName="Q" label={t('hud.tea')} soon />
+                        {...cooldownOf(mine?.plateReadyAt, snap.t, PLATE_COOLDOWN_MS)} />
+                    <Ability keyName="Q" label={t('hud.tea')}
+                        {...cooldownOf(mine?.teaReadyAt, snap.t, TEA_COOLDOWN_MS)} />
+                    {/* Built in a later block: shown so the Host knows it's coming. */}
                     <Ability keyName="R" label={t('hud.stare')} soon />
                 </div>
             )}
         </>
     );
+}
+
+/** Ring fraction and whole seconds left for an ability that is ready again at `readyAt` (server ms). */
+function cooldownOf(readyAt: number | undefined, now: number, total: number) {
+    const at = readyAt ?? 0;
+    return { left: cooldownLeft(at, now, total), secondsLeft: Math.ceil(Math.max(0, at - now) / 1000) };
 }
 
 function ItemRow({ label, ok }: { label: string; ok: boolean }) {

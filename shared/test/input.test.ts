@@ -9,9 +9,22 @@ import {
   INPUT_RATE_WINDOW_MS,
   allowInput,
   assignSpawns,
+  risingEdges,
   roundForSnapshot,
   sanitizeInput,
 } from '../src';
+
+describe('risingEdges', () => {
+  it('gives only the bits that went down', () => {
+    expect(risingEdges(0, ACTION.tea)).toBe(ACTION.tea);
+    expect(risingEdges(ACTION.tea, ACTION.tea)).toBe(0); // still held
+    expect(risingEdges(ACTION.tea, 0)).toBe(0); // let go
+    expect(risingEdges(ACTION.use, ACTION.use | ACTION.stare)).toBe(ACTION.stare);
+  });
+  it('never returns unknown bits', () => {
+    expect(risingEdges(0, 0xffff) & ~ACTION_MASK).toBe(0);
+  });
+});
 
 describe('sanitizeInput', () => {
   it('accepts a normal input and clamps the vector to length 1', () => {

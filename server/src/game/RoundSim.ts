@@ -18,6 +18,7 @@ import {
   stepDigest,
   assignSpawns,
   atDoor,
+  brewTea,
   canPlate,
   checkWin,
   countRefusals,
@@ -51,6 +52,8 @@ import {
   type PlateRefusedMsg,
   type RefusePress,
   type RoundResult,
+  type TeaBlockedMsg,
+  type TeaBrewedMsg,
   type Snapshot,
 } from '@yjgh/shared';
 
@@ -92,7 +95,9 @@ export interface GuestState {
 /** Host round state (PRD §12.4 HostState): cooldowns as "ready at" server ms. */
 export interface HostState {
   plateReadyAt: number;
-  // Day 3: teaReadyAt (FR-12), stareReadyAt (FR-13).
+  /** FR-12: when Q (tea) is ready again. */
+  teaReadyAt: number;
+  // Block 2: stareReadyAt (FR-13).
 }
 
 export interface SimAvatar {
@@ -108,6 +113,8 @@ export interface SimAvatar {
   spaceSeen: number;
   /** Space presses not yet used by a tick (receive time + the client's own time if sent). */
   pendingPresses: RefusePress[];
+  /** ACTION bits pressed (went down) since the last tick, so a tap shorter than a tick still counts. */
+  actionEdges: number;
   /** Set for Guests only. */
   guest?: GuestState;
   /** Set for the Host only. */
@@ -122,10 +129,13 @@ export interface SimEvents {
   plateOffered: PlateOfferedMsg[];
   plateRefused: PlateRefusedMsg[];
   plateAccepted: PlateAcceptedMsg[];
+  teaBrewed: TeaBrewedMsg[];
+  teaBlocked: TeaBlockedMsg[];
 }
 
 const noEvents = (): SimEvents => ({
   itemPicked: [], guestEscaped: [], missingItem: [], plateOffered: [], plateRefused: [], plateAccepted: [],
+  teaBrewed: [], teaBlocked: [],
 });
 
 export interface RoundSim {
@@ -142,7 +152,7 @@ export interface RoundSim {
   escaped: Map<string, number>;
   /** Every Guest's coat and shoes (FR-06). The single source of what a Guest carries. */
   items: ItemState[];
-  /** Front door (FR-07). lockedUntil stays 0 on Day 2; Day 3's tea (FR-12) sets it. */
+  /** Front door (FR-07); the Host's tea (FR-12) sets lockedUntil. */
   door: DoorState;
   /** Counter for offer ids. */
   offersMade: number;
@@ -189,7 +199,8 @@ export function createSim(
       inputStamps: [],
       spaceSeen: 0,
       pendingPresses: [],
-      ...(isHost ? { host: { plateReadyAt: 0 } } : { guest }),
+      actionEdges: 0,
+      ...(isHost ? { host: { plateReadyAt: 0, teaReadyAt: 0 } } : { guest }),
     });
   });
   const guests = playerIds.filter((id) => id !== hostId).map((id) => ({ id, start: starts.get(id)! }));
@@ -252,10 +263,24 @@ function stepGuestGoodbye(sim: RoundSim, a: SimAvatar, g: GuestState, now: numbe
   });
   g.goodbye = r.hold;
   if (r.missingBubble) sim.events.missingItem.push({ guestId: a.id, missing: r.missingBubble });
+  if (r.teaBubble) sim.events.teaBlocked.push({ guestId: a.id });
   if (!r.escaped) return;
   sim.escaped.set(a.id, now);
   sim.avatars.delete(a.id);
   sim.events.guestEscaped.push({ guestId: a.id, elapsedMs: now - sim.startedAt });
+}
+
+/**
+ * FR-12: a Q press by the Host, from anywhere, locks the front door if the tea is ready.
+ * A press during the cooldown does nothing. Goodbyes reset through stepGoodbye's `locked`.
+ */
+function stepHostTea(sim: RoundSim, a: SimAvatar, h: HostState, now: number): void {
+  if ((a.actionEdges & ACTION.tea) === 0) return;
+  const brewed = brewTea(h.teaReadyAt, now);
+  if (!brewed) return;
+  sim.door.lockedUntil = brewed.lockedUntil;
+  h.teaReadyAt = brewed.teaReadyAt;
+  sim.events.teaBrewed.push({ hostId: a.id, lockedUntil: brewed.lockedUntil, lockMs: brewed.lockedUntil - now });
 }
 
 /**
@@ -337,12 +362,14 @@ function animOf(a: SimAvatar, now: number): Anim {
 
 /**
  * One fixed-step tick:
+ * 0. the Host's tea (so a goodbye this tick already sees the locked door),
  * 1. movement (rooted Guests stay put), 2. Guest actions (pickup, goodbye),
  * 3. the Host's plate, 4. offers decided (refused / accepted); then the snapshot.
  */
 export function stepSim(sim: RoundSim, now: number, rttOf: RttOf = () => undefined): Snapshot {
   const dt = 1 / TICK_HZ;
   sim.tick += 1;
+  for (const a of sim.avatars.values()) if (a.host) stepHostTea(sim, a, a.host, now);
   // Copy: an escaping Guest is deleted from the map during the loop.
   for (const a of [...sim.avatars.values()]) {
     const g = a.guest;
@@ -366,6 +393,7 @@ export function stepSim(sim: RoundSim, now: number, rttOf: RttOf = () => undefin
   // Guest Space presses are used after the Host's plate. A press received in the same tick as a
   // new offer lands before the offer's start time, so countRefusals ignores it (§9.5).
   for (const a of sim.avatars.values()) if (a.guest) stepOffer(sim, a, a.guest, now);
+  for (const a of sim.avatars.values()) a.actionEdges = 0; // presses are used by this tick or dropped
 
   return {
     tick: sim.tick,
@@ -379,7 +407,7 @@ export function stepSim(sim: RoundSim, now: number, rttOf: RttOf = () => undefin
       anim: animOf(a, now),
       ...(a.guest?.offer ? { refusals: refusalsOf(a.guest.offer) } : {}),
       ...(a.guest ? { fullness: a.guest.fullness } : {}),
-      ...(a.host ? { plateReadyAt: a.host.plateReadyAt } : {}),
+      ...(a.host ? { plateReadyAt: a.host.plateReadyAt, teaReadyAt: a.host.teaReadyAt } : {}),
     })),
     items: sim.items.map((i) => ({ ...i, x: roundForSnapshot(i.x), y: roundForSnapshot(i.y) })),
     door: { lockedUntil: sim.door.lockedUntil },

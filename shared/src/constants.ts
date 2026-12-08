@@ -115,6 +115,13 @@ export const PLATE_RENDER_RADIUS_M = 0.2;
 export const FULLNESS_RENDER_STEP = 0.12;
 /** How long (ms) a speech bubble from a one-off event stays up. Client rendering only. */
 export const BUBBLE_MS = 1800;
+/** The React HUD re-reads the newest snapshot this often (ms). Client rendering only. */
+export const HUD_REFRESH_MS = 100;
+/** Under this much time left (ms) the HUD timer turns red. Client rendering only. */
+export const HUD_TIMER_WARN_MS = 30_000;
+/** Size (px) of an ability button's cooldown ring in the Host HUD, and its stroke width. Client rendering only. */
+export const HUD_RING_PX = 52;
+export const HUD_RING_STROKE_PX = 4;
 /** Speech bubble / prompt look. Client rendering only. */
 export const BUBBLE_STYLE = {
   fontPx: 14,

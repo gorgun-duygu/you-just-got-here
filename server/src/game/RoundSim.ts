@@ -363,9 +363,11 @@ export function stepSim(sim: RoundSim, now: number, rttOf: RttOf = () => undefin
       anim: animOf(a, now),
       ...(a.guest?.offer ? { refusals: refusalsOf(a.guest.offer) } : {}),
       ...(a.guest ? { fullness: a.guest.fullness } : {}),
+      ...(a.host ? { plateReadyAt: a.host.plateReadyAt } : {}),
     })),
     items: sim.items.map((i) => ({ ...i, x: roundForSnapshot(i.x), y: roundForSnapshot(i.y) })),
     door: { lockedUntil: sim.door.lockedUntil },
+    escapes: { count: sim.escaped.size, guestsAtStart: sim.guestsAtStart },
   };
 }
 

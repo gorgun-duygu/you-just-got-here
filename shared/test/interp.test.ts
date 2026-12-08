@@ -4,7 +4,7 @@ import { SnapshotBuffer, lerpAngle, sampleSnapshots, type AvatarState, type Snap
 const av = (id: string, x: number, y = 0, facing = 0, anim: AvatarState['anim'] = 'walking'): AvatarState => ({
   id, x, y, facing, anim,
 });
-const snap = (tick: number, t: number, avatars: AvatarState[]): Snapshot => ({ tick, t, endsAt: 0, avatars, items: [], door: { lockedUntil: 0 } });
+const snap = (tick: number, t: number, avatars: AvatarState[]): Snapshot => ({ tick, t, endsAt: 0, avatars, items: [], door: { lockedUntil: 0 }, escapes: { count: 0, guestsAtStart: 0 } });
 
 describe('lerpAngle', () => {
   it('interpolates normally for small differences', () => {

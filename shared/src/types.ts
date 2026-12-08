@@ -104,6 +104,8 @@ export interface AvatarState {
   refusals?: number;
   /** Guests only: fullness 0–4 (FR-11), for the HUD meter and the rounder avatar. */
   fullness?: number;
+  /** Host only: server ms when Space (plate) is ready again, for the HUD cooldown ring (FR-14). */
+  plateReadyAt?: number;
 }
 
 /** Server → client world state, broadcast every tick. */
@@ -118,6 +120,8 @@ export interface Snapshot {
   items: ItemState[];
   /** Front door. lockedUntil is server ms (0 = unlocked; Day 3's tea sets it). */
   door: { lockedUntil: number };
+  /** Escape progress for the HUD: Guests out so far, and Guests at round start (needed = majorityNeeded). */
+  escapes: { count: number; guestsAtStart: number };
 }
 
 /** `ev:guestEscaped` — a Guest got out (FR-07). */

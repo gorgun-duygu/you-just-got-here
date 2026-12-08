@@ -191,12 +191,20 @@ export class Game extends Scene
      */
     private drawBubbles (poses: Map<string, Pose>, latest: Map<string, AvatarState>, now: number)
     {
-        for (const [id, pose] of poses)
+        // Speakers: everyone in the snapshot, plus anyone who left it with a bubble still running
+        // at a stored spot (a Guest's goodbye at the door).
+        const spots = new Map<string, { x: number; y: number }>(poses);
+        for (const [id, b] of session.bubbles)
+        {
+            if (b.until <= now) session.bubbles.delete(id);
+            else if (!spots.has(id) && b.at) spots.set(id, b.at);
+        }
+        for (const [id, spot] of spots)
         {
             const st = latest.get(id);
             const n = st?.anim === 'offered' ? st.refusals ?? 0 : 0;
             const fromEvent = session.bubbles.get(id);
-            const key = n > 0 ? `bubble.refuse${n}` : fromEvent && fromEvent.until > now ? fromEvent.key : null;
+            const key = n > 0 ? `bubble.refuse${n}` : fromEvent ? fromEvent.key : null;
             let label = this.bubbles.get(id);
             if (!label)
             {
@@ -204,13 +212,13 @@ export class Game extends Scene
                 label = this.makeLabel(BUBBLE_COLORS.text);
                 this.bubbles.set(id, label);
             }
-            const x = this.ox + this.px(pose.x);
-            const y = this.oy + this.px(pose.y) - this.labelOffset(this.fullnessScale(st));
+            const x = this.ox + this.px(spot.x);
+            const y = this.oy + this.px(spot.y) - this.labelOffset(this.fullnessScale(st));
             this.placeLabel(label, key === null ? null : t(key), x, y, BUBBLE_COLORS.fill);
         }
         for (const [id, label] of this.bubbles)
         {
-            if (!poses.has(id))
+            if (!spots.has(id))
             {
                 label.bg.destroy();
                 label.text.destroy();

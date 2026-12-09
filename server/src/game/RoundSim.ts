@@ -19,6 +19,11 @@ import {
   assignSpawns,
   atDoor,
   brewTea,
+  canStare,
+  findStareTargets,
+  isFrozen,
+  STARE_COOLDOWN_MS,
+  STARE_FREEZE_MS,
   canPlate,
   checkWin,
   countRefusals,
@@ -52,6 +57,8 @@ import {
   type PlateRefusedMsg,
   type RefusePress,
   type RoundResult,
+  type StareCandidate,
+  type StareMsg,
   type TeaBlockedMsg,
   type TeaBrewedMsg,
   type Snapshot,
@@ -77,7 +84,7 @@ export interface GuestState {
   usePrev: boolean;
   /** FR-09: the plate offer rooting this Guest, if any. */
   offer: PlateOffer | null;
-  /** FR-13 (Day 3): server ms until which the stare freezes this Guest; 0 = not frozen. Always 0 on Day 2. */
+  /** FR-13: server ms until which the stare freezes this Guest (frozen while now < frozenUntil). */
   frozenUntil: number;
   /** FR-09: server ms until which no new plate can target this Guest (set on refusal). */
   immuneUntil: number;
@@ -97,7 +104,8 @@ export interface HostState {
   plateReadyAt: number;
   /** FR-12: when Q (tea) is ready again. */
   teaReadyAt: number;
-  // Block 2: stareReadyAt (FR-13).
+  /** FR-13: when R (stare) is ready again. */
+  stareReadyAt: number;
 }
 
 export interface SimAvatar {
@@ -131,11 +139,12 @@ export interface SimEvents {
   plateAccepted: PlateAcceptedMsg[];
   teaBrewed: TeaBrewedMsg[];
   teaBlocked: TeaBlockedMsg[];
+  stare: StareMsg[];
 }
 
 const noEvents = (): SimEvents => ({
   itemPicked: [], guestEscaped: [], missingItem: [], plateOffered: [], plateRefused: [], plateAccepted: [],
-  teaBrewed: [], teaBlocked: [],
+  teaBrewed: [], teaBlocked: [], stare: [],
 });
 
 export interface RoundSim {
@@ -200,7 +209,7 @@ export function createSim(
       spaceSeen: 0,
       pendingPresses: [],
       actionEdges: 0,
-      ...(isHost ? { host: { plateReadyAt: 0, teaReadyAt: 0 } } : { guest }),
+      ...(isHost ? { host: { plateReadyAt: 0, teaReadyAt: 0, stareReadyAt: 0 } } : { guest }),
     });
   });
   const guests = playerIds.filter((id) => id !== hostId).map((id) => ({ id, start: starts.get(id)! }));
@@ -229,6 +238,9 @@ export function startClock(sim: RoundSim, now: number, roundMs: number): void {
 
 /** A Guest is rooted (can't move, pick up or say goodbye) while offered a plate or eating one. */
 const isRooted = (g: GuestState, now: number): boolean => g.offer !== null || now < g.eatingUntil;
+
+/** Held still: rooted by a plate, or frozen by the stare (FR-13). No moving, pickup or goodbye. */
+const isHeld = (g: GuestState, now: number): boolean => isRooted(g, now) || isFrozen(g.frozenUntil, now);
 
 /** FR-06: advance this Guest's pickup; on completion the item is carried and an event queued. */
 function stepGuestPickup(sim: RoundSim, a: SimAvatar, g: GuestState, now: number): void {
@@ -284,6 +296,30 @@ function stepHostTea(sim: RoundSim, a: SimAvatar, h: HostState, now: number): vo
 }
 
 /**
+ * FR-13: an R press by the Host, if the stare is ready, freezes every Guest in mutual eye
+ * contact (none = a miss). Hit or miss, the cooldown starts and the Host says her line.
+ * Guests in a plate offer are skipped (see findStareTargets). Positions are this tick's
+ * start, i.e. what everyone saw last.
+ */
+function stepHostStare(sim: RoundSim, a: SimAvatar, h: HostState, now: number): void {
+  if ((a.actionEdges & ACTION.stare) === 0 || !canStare(h.stareReadyAt, now)) return;
+  const guests: StareCandidate[] = [];
+  for (const o of sim.avatars.values()) {
+    if (o.guest) guests.push({ id: o.id, x: o.mover.x, y: o.mover.y, facing: o.mover.facing, inOffer: o.guest.offer !== null });
+  }
+  const frozenIds = findStareTargets(a.mover, guests, sim.map.walls);
+  for (const id of frozenIds) {
+    const g = sim.avatars.get(id)?.guest;
+    if (!g) continue;
+    g.frozenUntil = Math.max(g.frozenUntil, now + STARE_FREEZE_MS);
+    g.pickup = null; // the freeze interrupts a pickup or goodbye in progress (FR-07)
+    g.goodbye = null;
+  }
+  h.stareReadyAt = now + STARE_COOLDOWN_MS;
+  sim.events.stare.push({ hostId: a.id, frozenIds, frozenMs: STARE_FREEZE_MS });
+}
+
+/**
  * FR-09: a Space press by the Host offers a plate to the nearest targetable Guest in range
  * and cone. A press with no target does nothing (no cooldown). Presses are used up either way.
  */
@@ -330,7 +366,8 @@ function stepOffer(sim: RoundSim, a: SimAvatar, g: GuestState, now: number): voi
     a.pendingPresses = []; // presses before an offer never count (§9.5)
     return;
   }
-  offer.presses.push(...a.pendingPresses);
+  // A frozen Guest can't refuse (FR-13). (The stare skips offered Guests, so this is a safety net.)
+  if (!isFrozen(g.frozenUntil, now)) offer.presses.push(...a.pendingPresses);
   a.pendingPresses = [];
   const msg = { offerId: offer.id, hostId: offer.hostId, guestId: a.id };
   const stats = sim.stats.get(a.id);
@@ -356,32 +393,38 @@ function stepOffer(sim: RoundSim, a: SimAvatar, g: GuestState, now: number): voi
 
 function animOf(a: SimAvatar, now: number): Anim {
   if (a.guest?.offer) return 'offered';
+  if (a.guest && isFrozen(a.guest.frozenUntil, now)) return 'frozen';
   if (a.guest && now < a.guest.eatingUntil) return 'eating';
   return isMoving(a.input) ? 'walking' : 'idle';
 }
 
 /**
  * One fixed-step tick:
- * 0. the Host's tea (so a goodbye this tick already sees the locked door),
- * 1. movement (rooted Guests stay put), 2. Guest actions (pickup, goodbye),
+ * 0. the Host's tea (so a goodbye this tick already sees the locked door) and stare (so it
+ *    resolves before the plate: a Guest frozen now can't be plated this tick),
+ * 1. movement (rooted or frozen Guests stay put), 2. Guest actions (pickup, goodbye),
  * 3. the Host's plate, 4. offers decided (refused / accepted); then the snapshot.
  */
 export function stepSim(sim: RoundSim, now: number, rttOf: RttOf = () => undefined): Snapshot {
   const dt = 1 / TICK_HZ;
   sim.tick += 1;
-  for (const a of sim.avatars.values()) if (a.host) stepHostTea(sim, a, a.host, now);
+  for (const a of sim.avatars.values()) {
+    if (!a.host) continue;
+    stepHostTea(sim, a, a.host, now);
+    stepHostStare(sim, a, a.host, now);
+  }
   // Copy: an escaping Guest is deleted from the map during the loop.
   for (const a of [...sim.avatars.values()]) {
     const g = a.guest;
     if (g) ({ fullness: g.fullness, digestFrom: g.digestFrom } = stepDigest(g, now)); // FR-11
-    if (g && isRooted(g, now)) {
+    if (g && isHeld(g, now)) {
       g.pickup = null;
       g.goodbye = null;
     } else {
       a.mover = stepMovement(a.mover, a.input, dt, sim.map.walls, g ? fullnessSpeed(g.fullness) : 1);
     }
     if (!g) continue;
-    if (!isRooted(g, now)) {
+    if (!isHeld(g, now)) {
       // Pickup and goodbye never both progress: items aren't in the hall, and a Guest
       // carrying both has nothing left to pick up.
       stepGuestPickup(sim, a, g, now);
@@ -407,7 +450,7 @@ export function stepSim(sim: RoundSim, now: number, rttOf: RttOf = () => undefin
       anim: animOf(a, now),
       ...(a.guest?.offer ? { refusals: refusalsOf(a.guest.offer) } : {}),
       ...(a.guest ? { fullness: a.guest.fullness } : {}),
-      ...(a.host ? { plateReadyAt: a.host.plateReadyAt, teaReadyAt: a.host.teaReadyAt } : {}),
+      ...(a.host ? { plateReadyAt: a.host.plateReadyAt, teaReadyAt: a.host.teaReadyAt, stareReadyAt: a.host.stareReadyAt } : {}),
     })),
     items: sim.items.map((i) => ({ ...i, x: roundForSnapshot(i.x), y: roundForSnapshot(i.y) })),
     door: { lockedUntil: sim.door.lockedUntil },

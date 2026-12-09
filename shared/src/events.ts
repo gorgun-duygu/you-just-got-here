@@ -16,6 +16,7 @@ import type {
   RoundEndMsg,
   RoundStartMsg,
   Snapshot,
+  StareMsg,
   TeaBlockedMsg,
   TeaBrewedMsg,
 } from './types';
@@ -85,6 +86,7 @@ export interface ServerToClientEvents {
   [S2C.PlateAccepted]: (msg: PlateAcceptedMsg) => void;
   [S2C.TeaBrewed]: (msg: TeaBrewedMsg) => void;
   [S2C.TeaBlocked]: (msg: TeaBlockedMsg) => void;
+  [S2C.Stare]: (msg: StareMsg) => void;
   [S2C.LatencyPing]: (ack: () => void) => void;
   [S2C.RoundEnd]: (msg: RoundEndMsg) => void;
   [S2C.Error]: (err: ErrorMsg) => void;

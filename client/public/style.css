@@ -203,13 +203,11 @@ input:focus { outline: 2px solid var(--accent); outline-offset: 1px; }
     z-index: 10;
 }
 .ability { display: flex; flex-direction: column; align-items: center; gap: 2px; font-size: 0.8rem; }
-.ability.soon { opacity: 0.35; }
 .ability-key { font-weight: 800; }
 .ability-label { color: var(--muted); }
 .ring circle { fill: none; }
 .ring .ring-bg { stroke: var(--ok); }
 .ability.cooling .ring-bg { stroke: var(--line); }
-.ability.soon .ring-bg { stroke: var(--line); }
 .ring .ring-fg { stroke: var(--accent); }
 .ring text { fill: var(--text); font-weight: 800; font-size: 15px; }
 

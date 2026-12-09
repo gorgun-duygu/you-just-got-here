@@ -6,6 +6,7 @@ import {
     HUD_RING_STROKE_PX,
     HUD_TIMER_WARN_MS,
     PLATE_COOLDOWN_MS,
+    STARE_COOLDOWN_MS,
     TEA_COOLDOWN_MS,
     cooldownLeft,
     formatClock,
@@ -70,8 +71,8 @@ export function Hud({ me, hostId, escapedMe }: HudProps) {
                         {...cooldownOf(mine?.plateReadyAt, snap.t, PLATE_COOLDOWN_MS)} />
                     <Ability keyName="Q" label={t('hud.tea')}
                         {...cooldownOf(mine?.teaReadyAt, snap.t, TEA_COOLDOWN_MS)} />
-                    {/* Built in a later block: shown so the Host knows it's coming. */}
-                    <Ability keyName="R" label={t('hud.stare')} soon />
+                    <Ability keyName="R" label={t('hud.stare')}
+                        {...cooldownOf(mine?.stareReadyAt, snap.t, STARE_COOLDOWN_MS)} />
                 </div>
             )}
         </>
@@ -99,14 +100,13 @@ interface AbilityProps {
     /** Cooldown still to wait, 1 → 0. */
     left?: number;
     secondsLeft?: number;
-    soon?: boolean;
 }
 
-function Ability({ keyName, label, left = 0, secondsLeft = 0, soon = false }: AbilityProps) {
+function Ability({ keyName, label, left = 0, secondsLeft = 0 }: AbilityProps) {
     const r = (HUD_RING_PX - HUD_RING_STROKE_PX) / 2;
     const c = 2 * Math.PI * r;
     return (
-        <div className={`ability${soon ? ' soon' : ''}${left > 0 ? ' cooling' : ''}`}>
+        <div className={`ability${left > 0 ? ' cooling' : ''}`}>
             <svg className="ring" width={HUD_RING_PX} height={HUD_RING_PX} viewBox={`0 0 ${HUD_RING_PX} ${HUD_RING_PX}`}>
                 <circle className="ring-bg" cx={HUD_RING_PX / 2} cy={HUD_RING_PX / 2} r={r} strokeWidth={HUD_RING_STROKE_PX} />
                 {left > 0 && (
@@ -115,11 +115,11 @@ function Ability({ keyName, label, left = 0, secondsLeft = 0, soon = false }: Ab
                         transform={`rotate(-90 ${HUD_RING_PX / 2} ${HUD_RING_PX / 2})`} />
                 )}
                 <text x="50%" y="50%" dominantBaseline="central" textAnchor="middle">
-                    {soon ? '' : left > 0 ? secondsLeft : keyName === 'Space' ? '␣' : keyName}
+                    {left > 0 ? secondsLeft : keyName === 'Space' ? '␣' : keyName}
                 </text>
             </svg>
             <span className="ability-key">{keyName}</span>
-            <span className="ability-label">{soon ? t('hud.soon') : label}</span>
+            <span className="ability-label">{label}</span>
         </div>
     );
 }

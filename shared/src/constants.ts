@@ -49,12 +49,21 @@ export const TEA_LOCK_MS = 8000;
 /** Host tea cooldown (ms), started when the tea is brewed — FR-12. */
 export const TEA_COOLDOWN_MS = 30_000;
 
+/** "You just got here!": eye contact counts up to this distance (m, centre to centre) — FR-13. */
+export const STARE_RANGE_M = 7;
+/** Each side must face the other within ±45° (rad) for mutual eye contact — FR-13. */
+export const STARE_CONE_HALF_ANGLE_RAD = Math.PI / 4;
+/** A stared-at Guest is frozen this long (ms) — FR-13. */
+export const STARE_FREEZE_MS = 2500;
+/** Host stare cooldown (ms), started by every stare, hit or miss — FR-13. */
+export const STARE_COOLDOWN_MS = 12_000;
+
 /** The Host can plate a Guest whose centre is at most this far away (m) — FR-09. */
 export const PLATE_RANGE_M = 1.5;
 /** Half of the Host's 120° plate cone (rad): ±60° around the facing — FR-09. */
 export const PLATE_CONE_HALF_ANGLE_RAD = Math.PI / 3;
-/** Slack (rad) so a Guest exactly on the cone's edge is never lost to float rounding. */
-export const PLATE_CONE_EPSILON_RAD = 1e-9;
+/** Slack (rad) so a Guest exactly on a cone's edge (plate or stare) is never lost to float rounding. */
+export const CONE_EPSILON_RAD = 1e-9;
 /** Host plate cooldown (ms), started when an offer starts — FR-09. */
 export const PLATE_COOLDOWN_MS = 3000;
 /** After refusing, a Guest can't be offered again for this long (ms) — FR-09. Set from Block 5. */
@@ -111,6 +120,8 @@ export const RENDER_COLORS = {
   plateRim: '#9a8f7e',
   /** The Host's own plate cone, drawn faintly in front of them. */
   hostCone: '#f4f1ea',
+  /** Icy ring around a Guest frozen by the stare (FR-13). */
+  frozen: '#bfe6ff',
 } as const;
 /** Opacity of the Host's plate cone. Client rendering only. */
 export const HOST_CONE_ALPHA = 0.12;
@@ -173,7 +184,9 @@ export const TEAPOT_STEAM_ALPHA = 0.8;
 /** Drawn size (m) of a coat or a pair of shoes on the floor. Client rendering only. */
 export const ITEM_RENDER_SIZE_M = 0.45;
 /** Outline widths (px) for avatars; your own avatar gets a thicker light ring. */
-export const RENDER_LINE_PX = { avatar: 2, me: 3 } as const;
+export const RENDER_LINE_PX = { avatar: 2, me: 3, frozen: 4 } as const;
+/** The frozen ring is drawn this far (px) outside the avatar's edge. Client rendering only. */
+export const FROZEN_RING_GAP_PX = 3;
 
 export const MIN_PLAYERS = 4;
 export const MAX_PLAYERS = 6;

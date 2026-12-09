@@ -90,8 +90,8 @@ export interface InputMsg {
   spaceTimes?: number[];
 }
 
-/** Animation state. `offered`: rooted by a plate offer; `eating`: accepted a plate. More (frozen…) on Day 3. */
-export type Anim = 'idle' | 'walking' | 'offered' | 'eating';
+/** Animation state. `offered`: rooted by a plate offer; `eating`: accepted a plate; `frozen`: held by the stare (FR-13). */
+export type Anim = 'idle' | 'walking' | 'offered' | 'eating' | 'frozen';
 
 export interface AvatarState {
   id: string;
@@ -109,6 +109,8 @@ export interface AvatarState {
   plateReadyAt?: number;
   /** Host only: server ms when Q (tea) is ready again, for the HUD cooldown ring (FR-12). */
   teaReadyAt?: number;
+  /** Host only: server ms when R (stare) is ready again, for the HUD cooldown ring (FR-13). */
+  stareReadyAt?: number;
 }
 
 /** Server → client world state, broadcast every tick. */
@@ -174,6 +176,14 @@ export interface TeaBrewedMsg {
   lockedUntil: number;
   /** Lock length (ms), so a client needn't sync clocks. */
   lockMs: number;
+}
+
+/** `ev:stare` — "You just got here!": the Host stared; these Guests are frozen (may be none: a miss) (FR-13). */
+export interface StareMsg {
+  hostId: string;
+  frozenIds: string[];
+  /** Freeze length (ms). */
+  frozenMs: number;
 }
 
 /** `ev:teaBlocked` — a Guest with both items pressed E at the locked door ("…but the tea!"). */

@@ -127,6 +127,11 @@ export function registerLobbyHandlers(
         io.to(room.code).emit(S2C.TeaBrewed, ev);
         console.log(`[room ${room.code}] ${nameOf(room, ev.hostId)} brewed tea: door locked for ${(ev.lockMs / 1000).toFixed(1)} s`);
       }
+      for (const ev of events.stare) {
+        io.to(room.code).emit(S2C.Stare, ev);
+        const who = ev.frozenIds.map((id) => nameOf(room, id)).join(', ');
+        console.log(`[room ${room.code}] ${nameOf(room, ev.hostId)} stares: ${who ? `froze ${who}` : 'missed'}`);
+      }
       for (const ev of events.teaBlocked) {
         io.to(room.code).emit(S2C.TeaBlocked, ev);
         console.log(`[room ${room.code}] ${nameOf(room, ev.guestId)}: …but the tea!`);

@@ -46,6 +46,7 @@ export function RoleCard({ room, me, hostId, countdownMs }: Props) {
             <p className="controls">{t('role.controlsMove')}</p>
             <p className="controls">{isHost ? t('role.controlsPlate') : t('role.controlsUse')}</p>
             <p className="controls">{isHost ? t('role.controlsTea') : t('role.controlsRefuse')}</p>
+            <p className="controls">{isHost ? t('role.controlsStare') : t('role.controlsStareGuest')}</p>
             <p className="hint">{t('role.startsIn', { s: left })}</p>
         </div>
     );

@@ -11,6 +11,7 @@ export * from './round';
 export * from './items';
 export * from './door';
 export * from './plate';
+export * from './stare';
 export * from './interp';
 export * from './hud';
 export * from './results';

@@ -8,7 +8,7 @@ import {
   LATENCY_ALLOWANCE_MAX_MS,
   REFUSAL_MIN_GAP_MS,
   REFUSAL_PRESSES_NEEDED,
-  PLATE_CONE_EPSILON_RAD,
+  CONE_EPSILON_RAD,
   PLATE_CONE_HALF_ANGLE_RAD,
   PLATE_RANGE_M,
   REFUSAL_WINDOW_MS,
@@ -38,7 +38,7 @@ export function inPlateCone(host: PlateHost, guest: Vec2): boolean {
   const dx = guest.x - host.x;
   const dy = guest.y - host.y;
   if (dx === 0 && dy === 0) return true;
-  return angleDiff(Math.atan2(dy, dx), host.facing) <= PLATE_CONE_HALF_ANGLE_RAD + PLATE_CONE_EPSILON_RAD;
+  return angleDiff(Math.atan2(dy, dx), host.facing) <= PLATE_CONE_HALF_ANGLE_RAD + CONE_EPSILON_RAD;
 }
 
 /** What the plate rule needs to know about a Guest's state. */

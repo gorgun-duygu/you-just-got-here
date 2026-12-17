@@ -1,12 +1,16 @@
 // End-to-end round (Day 2 Block 9): four bot players (the minimum) play a real round over sockets against
-// the dev server: a plate refused, a plate eaten, a missing-item try at the door, both Guests
-// pick up their coat and shoes and escape (2 of 3 Guests is a majority) → "guests win", with the right results.
+// the dev server: a plate refused, a plate eaten, a plate rescued by a compliment (FR-19), a
+// missing-item try at the door, both Guests pick up their coat and shoes and escape (2 of 3 Guests is a majority) → "guests win", with the right results.
 // Run: npm run e2e (needs `npm run dev:server`, without DEV_MIN_PLAYERS / DEV_ROUND_SECONDS).
 import { io, type Socket } from 'socket.io-client';
 import {
   ACTION,
+  AVATAR_SIZE,
   C2S,
+  COMPLIMENT_HOLD_MS,
+  COMPLIMENT_RANGE_M,
   COUNTDOWN_MS,
+  FLATTERED_MS,
   GOODBYE_HOLD_MS,
   HOUSE_MAP,
   INPUT_MIN_INTERVAL_MS,
@@ -15,6 +19,11 @@ import {
   REFUSAL_IMMUNITY_MS,
   REFUSAL_WINDOW_MS,
   S2C,
+  boxAround,
+  inPlateCone,
+  lineOfSight,
+  offersBalance,
+  rectsOverlap,
   type AvatarState,
   type ClientToServerEvents,
   type ItemKind,
@@ -54,7 +63,7 @@ class Bot {
     s.on(S2C.Snapshot, (snap) => { this.snap = snap; });
     const record = (name: string) => (msg: unknown) => this.events.push({ name, msg, at: Date.now() });
     for (const ev of [S2C.RoundStart, S2C.RoundEnd, S2C.PlateOffered, S2C.PlateRefused, S2C.PlateAccepted,
-      S2C.ItemPicked, S2C.GuestEscaped, S2C.MissingItem, S2C.Error] as const) {
+      S2C.ItemPicked, S2C.GuestEscaped, S2C.MissingItem, S2C.Compliment, S2C.TeaBrewed, S2C.Error] as const) {
       (s as any).on(ev, record(ev));
     }
     (s as any).on(S2C.RoomState, (st: any) => { this.phase = st.phase; });
@@ -124,6 +133,24 @@ async function face(bot: Bot, p: Vec2): Promise<void> {
 const door = HOUSE_MAP.door;
 const DOOR_SPOT = { x: door.x + door.w / 2, y: door.y - 0.45 };
 
+/**
+ * A free spot beside or behind the Host: in compliment reach, but outside her plate cone while
+ * she faces `target`, so the plate still goes to the target.
+ */
+function spotBesideHost(host: Vec2, target: Vec2): Vec2 {
+  const facing = Math.atan2(target.y - host.y, target.x - host.x);
+  for (const r of [COMPLIMENT_RANGE_M * 0.6, COMPLIMENT_RANGE_M * 0.45]) {
+    for (const deg of [180, 150, -150, 120, -120, 100, -100]) {
+      const a = facing + (deg * Math.PI) / 180;
+      const p = { x: host.x + Math.cos(a) * r, y: host.y + Math.sin(a) * r };
+      const inside = p.x > 0 && p.y > 0 && p.x < HOUSE_MAP.width && p.y < HOUSE_MAP.height;
+      const box = boxAround(p, AVATAR_SIZE + 0.3);
+      if (inside && lineOfSight(host, p, HOUSE_MAP.walls) && !HOUSE_MAP.walls.some((w) => rectsOverlap(box, w))) return p;
+    }
+  }
+  throw new Error('no free spot beside the Host for the compliment');
+}
+
 async function pickUp(bot: Bot, kind: ItemKind): Promise<void> {
   const item = bot.snap!.items.find((i) => i.ownerId === bot.id && i.kind === kind)!;
   await walkTo(bot, item, 0.45, `${bot.name} → ${kind}`);
@@ -189,6 +216,38 @@ async function main(): Promise<void> {
   check(`${A.name} is eating, fullness 1`, A.me()?.anim === 'eating' && A.me()?.fullness === 1, `${A.me()?.anim} / ${A.me()?.fullness}`);
   await wait(accepted?.eatingMs ?? 1500);
 
+  // --- 2b. Plate rescued: B's compliment lands while the Host's offer on A is open (FR-19) --------
+  await walkTo(B, spotBesideHost(host.pos(), A.pos()), 0.15, `${B.name} → beside the Host`);
+  await face(host, A.pos());
+  await face(B, host.pos());
+  const fullnessBefore = A.me()?.fullness;
+  check(`${B.name} is in reach of the Host but out of their plate cone`,
+    dist(B.pos(), host.pos()) <= COMPLIMENT_RANGE_M && !inPlateCone(host.me()!, B.pos()));
+  since = Date.now();
+  await B.setInput({ x: 0, y: 0 }, ACTION.compliment); // hold F…
+  await wait(COMPLIMENT_HOLD_MS * 0.4);
+  await host.pressSpace(); // …and the plate comes while B is still holding
+  const offer3 = await A.waitFor(S2C.PlateOffered, (m) => m.guestId === A.id, 1000, since);
+  check(`Host offers ${A.name} a third plate while ${B.name} holds F`, offer3 !== null);
+  const rescue = await A.waitFor(S2C.Compliment, (m) => m.guestId === B.id, COMPLIMENT_HOLD_MS + 1000, since);
+  check(`${B.name}'s compliment lands and rescues ${A.name} from that plate`,
+    offer3 !== null && rescue?.rescuedGuestId === A.id && rescue.offerId === offer3.offerId, JSON.stringify(rescue));
+  await wait(100);
+  const h = host.me();
+  check('the Host is Flattered', h?.anim === 'flattered' && (h.flatteredUntil ?? 0) > host.snap!.t, h?.anim);
+  await host.setInput({ x: 0, y: 0 }, ACTION.tea); // Q was never used, so only Flattered can block it
+  await B.stop();
+  await wait(300);
+  await host.stop();
+  check('a Flattered Host can\'t brew tea', !host.events.some((e) => e.name === S2C.TeaBrewed) && host.me()?.teaReadyAt === 0);
+  check(`${A.name} is free at once`, A.me()?.anim === 'idle', A.me()?.anim);
+  // Wait until well after the plate's window would have closed (and the Flattered state is over).
+  await wait(Math.max(REFUSAL_WINDOW_MS, FLATTERED_MS) + 500);
+  const decided = A.events.some((e) => (e.name === S2C.PlateAccepted || e.name === S2C.PlateRefused) && e.msg.offerId === offer3?.offerId);
+  check('the rescued plate is neither eaten nor refused', offer3 !== null && !decided);
+  check(`${A.name} gained no fullness`, fullnessBefore === 1 && A.me()?.fullness === fullnessBefore, `${fullnessBefore} → ${A.me()?.fullness}`);
+  check('the Host is no longer Flattered', host.me()?.anim !== 'flattered', host.me()?.anim);
+
   // --- 3–4. Items, and a missing-item try at the door ------------------------------------------
   await pickUp(A, 'coat');
   await pickUp(A, 'shoes');
@@ -222,6 +281,10 @@ async function main(): Promise<void> {
   const rb = end?.guests.find((g) => g.id === B.id);
   check(`${A.name}: 1 eaten, 1 refused, 3 × "No, thank you!"`, ra?.platesAccepted === 1 && ra.platesRefused === 1 && ra.noThankYous === 3, JSON.stringify(ra));
   check(`${B.name}: 0 / 0 / 0`, rb?.platesAccepted === 0 && rb.platesRefused === 0 && rb.noThankYous === 0, JSON.stringify(rb));
+  check(`${A.name}: 3 offers = 1 eaten + 1 refused + 1 rescued`, ra?.offers === 3 && ra.platesRescued === 1 && offersBalance(ra));
+  check('offers = eaten + refused + rescued for every Guest', end?.guests.length === 3 && end.guests.every(offersBalance));
+  check(`${B.name}: 1 compliment, 1 rescue → best friend`,
+    rb?.compliments === 1 && rb.rescues === 1 && end?.bestFriend?.id === B.id && end.bestFriend.rescues === 1);
   const rc = end?.guests.find((g) => g.id === C.id);
   check(`${C.name} stayed: no escape time`, rc !== undefined && rc.escapedAtMs === null);
   check('both escape times on the results', ra?.escapedAtMs != null && rb?.escapedAtMs != null && ra.escapedAtMs < rb.escapedAtMs);

@@ -55,6 +55,7 @@ export function Results({ room, me, result, resultAt, error }: ResultsProps) {
                             <th>{t('results.escaped')}</th>
                             <th>{t('results.plates')}</th>
                             <th>{t('results.refusals')}</th>
+                            <th>{t('results.rescues')}</th>
                         </tr>
                     </thead>
                     <tbody>
@@ -64,10 +65,17 @@ export function Results({ room, me, result, resultAt, error }: ResultsProps) {
                                 <td>{g.escapedAtMs === null ? t('results.stayed') : formatClock(g.escapedAtMs)}</td>
                                 <td>{g.platesAccepted}</td>
                                 <td>{g.platesRefused}</td>
+                                <td>{g.rescues}</td>
                             </tr>
                         ))}
                     </tbody>
                 </table>
+                {result.bestFriend && (
+                    <p className="fun-stat">
+                        {t(result.bestFriend.rescues === 1 ? 'results.bestFriendOne' : 'results.bestFriend',
+                            { name: nameOf(result.bestFriend.id), n: result.bestFriend.rescues })}
+                    </p>
+                )}
                 {result.mostPolite && (
                     <p className="fun-stat">
                         {t('results.mostPolite', { name: nameOf(result.mostPolite.id), n: result.mostPolite.noThankYous })}

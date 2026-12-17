@@ -11,6 +11,17 @@ import {
   TICK_HZ,
   RESULTS_MIN_MS,
   mostPolite,
+  bestFriend,
+  canBeComplimented,
+  flatter,
+  inComplimentReach,
+  isFlattered,
+  stepCompliment,
+  COMPLIMENT_COOLDOWN_MS,
+  FLATTERED_MS,
+  FLATTERED_SPEED,
+  type ComplimentHold,
+  type ComplimentMsg,
   type GuestResult,
   type RoundEndMsg,
   eatPlate,
@@ -94,8 +105,10 @@ export interface GuestState {
   fullness: number;
   /** FR-11: server ms when the current 45 s digest period began (last plate or last digest step). */
   digestFrom: number;
-  /** FR-19 (Day 3): when the compliment (F) is ready again (server ms); 0 = ready. Unused on Day 2. */
+  /** FR-19: when the compliment (F) is ready again (server ms); 0 = ready. */
   complimentReadyAt: number;
+  /** FR-19: compliment (F held next to the Host) in progress. */
+  compliment: ComplimentHold;
   // Escape time lives in RoundSim.escaped (the avatar leaves the sim).
 }
 
@@ -106,7 +119,32 @@ export interface HostState {
   teaReadyAt: number;
   /** FR-13: when R (stare) is ready again. */
   stareReadyAt: number;
+  /** FR-19: Flattered (no abilities, slower) until this server ms. */
+  flatteredUntil: number;
+  /** FR-19: no new compliment lands before this server ms (Flattered + 6 s). */
+  complimentImmuneUntil: number;
 }
+
+/**
+ * FR-15 / FR-19: one Guest's round numbers. Offers are counted on their own, when they are
+ * decided: offers = platesAccepted + platesRefused + platesRescued.
+ */
+export interface GuestStats {
+  offers: number;
+  platesAccepted: number;
+  platesRefused: number;
+  /** This Guest's plates a friend cancelled with a compliment. */
+  platesRescued: number;
+  noThankYous: number;
+  /** Compliments this Guest landed. */
+  compliments: number;
+  /** Friends this Guest rescued from a plate. */
+  rescues: number;
+}
+
+const noStats = (): GuestStats => ({
+  offers: 0, platesAccepted: 0, platesRefused: 0, platesRescued: 0, noThankYous: 0, compliments: 0, rescues: 0,
+});
 
 export interface SimAvatar {
   id: string;
@@ -140,11 +178,12 @@ export interface SimEvents {
   teaBrewed: TeaBrewedMsg[];
   teaBlocked: TeaBlockedMsg[];
   stare: StareMsg[];
+  compliment: ComplimentMsg[];
 }
 
 const noEvents = (): SimEvents => ({
   itemPicked: [], guestEscaped: [], missingItem: [], plateOffered: [], plateRefused: [], plateAccepted: [],
-  teaBrewed: [], teaBlocked: [], stare: [],
+  teaBrewed: [], teaBlocked: [], stare: [], compliment: [],
 });
 
 export interface RoundSim {
@@ -166,7 +205,7 @@ export interface RoundSim {
   /** Counter for offer ids. */
   offersMade: number;
   /** FR-15: per-Guest numbers for the results screen, in join order. Kept even after a Guest escapes or leaves. */
-  stats: Map<string, { platesAccepted: number; platesRefused: number; noThankYous: number }>;
+  stats: Map<string, GuestStats>;
   events: SimEvents;
   avatars: Map<string, SimAvatar>;
   timer?: NodeJS.Timeout;
@@ -199,6 +238,7 @@ export function createSim(
       fullness: 0,
       digestFrom: 0,
       complimentReadyAt: 0,
+      compliment: null,
     };
     avatars.set(id, {
       id,
@@ -209,7 +249,7 @@ export function createSim(
       spaceSeen: 0,
       pendingPresses: [],
       actionEdges: 0,
-      ...(isHost ? { host: { plateReadyAt: 0, teaReadyAt: 0, stareReadyAt: 0 } } : { guest }),
+      ...(isHost ? { host: { plateReadyAt: 0, teaReadyAt: 0, stareReadyAt: 0, flatteredUntil: 0, complimentImmuneUntil: 0 } } : { guest }),
     });
   });
   const guests = playerIds.filter((id) => id !== hostId).map((id) => ({ id, start: starts.get(id)! }));
@@ -224,7 +264,7 @@ export function createSim(
     items: spawnItems(guests, map, rng),
     door: { rect: map.door, lockedUntil: 0 },
     offersMade: 0,
-    stats: new Map(guests.map((g) => [g.id, { platesAccepted: 0, platesRefused: 0, noThankYous: 0 }])),
+    stats: new Map(guests.map((g) => [g.id, noStats()])),
     events: noEvents(),
     avatars,
   };
@@ -287,7 +327,7 @@ function stepGuestGoodbye(sim: RoundSim, a: SimAvatar, g: GuestState, now: numbe
  * A press during the cooldown does nothing. Goodbyes reset through stepGoodbye's `locked`.
  */
 function stepHostTea(sim: RoundSim, a: SimAvatar, h: HostState, now: number): void {
-  if ((a.actionEdges & ACTION.tea) === 0) return;
+  if ((a.actionEdges & ACTION.tea) === 0 || isFlattered(h.flatteredUntil, now)) return; // FR-19: no abilities
   const brewed = brewTea(h.teaReadyAt, now);
   if (!brewed) return;
   sim.door.lockedUntil = brewed.lockedUntil;
@@ -303,6 +343,7 @@ function stepHostTea(sim: RoundSim, a: SimAvatar, h: HostState, now: number): vo
  */
 function stepHostStare(sim: RoundSim, a: SimAvatar, h: HostState, now: number): void {
   if ((a.actionEdges & ACTION.stare) === 0 || !canStare(h.stareReadyAt, now)) return;
+  if (isFlattered(h.flatteredUntil, now)) return; // FR-19: no abilities while Flattered
   const guests: StareCandidate[] = [];
   for (const o of sim.avatars.values()) {
     if (o.guest) guests.push({ id: o.id, x: o.mover.x, y: o.mover.y, facing: o.mover.facing, inOffer: o.guest.offer !== null });
@@ -312,8 +353,9 @@ function stepHostStare(sim: RoundSim, a: SimAvatar, h: HostState, now: number): 
     const g = sim.avatars.get(id)?.guest;
     if (!g) continue;
     g.frozenUntil = Math.max(g.frozenUntil, now + STARE_FREEZE_MS);
-    g.pickup = null; // the freeze interrupts a pickup or goodbye in progress (FR-07)
+    g.pickup = null; // the freeze interrupts a pickup, goodbye or compliment in progress (FR-07, FR-19)
     g.goodbye = null;
+    g.compliment = null;
   }
   h.stareReadyAt = now + STARE_COOLDOWN_MS;
   sim.events.stare.push({ hostId: a.id, frozenIds, frozenMs: STARE_FREEZE_MS });
@@ -326,7 +368,8 @@ function stepHostStare(sim: RoundSim, a: SimAvatar, h: HostState, now: number): 
 function stepHostPlate(sim: RoundSim, a: SimAvatar, h: HostState, now: number, rttOf: RttOf): void {
   const pressed = a.pendingPresses.length > 0;
   a.pendingPresses = [];
-  if (!pressed || !canPlate(h.plateReadyAt, now)) return;
+  // FR-19: no plate while Flattered (the press is used up, so it can't fire later).
+  if (!pressed || !canPlate(h.plateReadyAt, now) || isFlattered(h.flatteredUntil, now)) return;
   const candidates: PlateCandidate[] = [];
   for (const o of sim.avatars.values()) {
     if (!o.guest) continue;
@@ -343,12 +386,59 @@ function stepHostPlate(sim: RoundSim, a: SimAvatar, h: HostState, now: number, r
     id: `o${++sim.offersMade}`, hostId: a.id, startedAt: now, windowEndsAt: now + windowMs, presses: [],
   };
   g.offer = offer;
-  g.pickup = null; // the offer interrupts a pickup or goodbye in progress (FR-06, FR-07)
+  g.pickup = null; // the offer interrupts a pickup, goodbye or compliment in progress (FR-06, FR-07, FR-19)
   g.goodbye = null;
+  g.compliment = null;
   h.plateReadyAt = now + PLATE_COOLDOWN_MS;
   sim.events.plateOffered.push({
     offerId: offer.id, hostId: a.id, guestId: target.id, windowEndsAt: offer.windowEndsAt, windowMs,
   });
+}
+
+/**
+ * FR-19: advance this Guest's compliment (F held, standing still, next to the Host and facing
+ * her). When it lands the Host is Flattered, and any plate she has open on another Guest is
+ * cancelled: a rescue (no fullness, the usual offer immunity). Called only when not rooted or frozen.
+ */
+function stepGuestCompliment(sim: RoundSim, a: SimAvatar, g: GuestState, now: number): void {
+  const hostAv = [...sim.avatars.values()].find((o) => o.host);
+  const h = hostAv?.host;
+  if (!hostAv || !h) {
+    g.compliment = null;
+    return;
+  }
+  const r = stepCompliment(g.compliment, {
+    now,
+    holding: hasAction(a.input, ACTION.compliment),
+    moving: isMoving(a.input),
+    inReach: inComplimentReach(a.mover, hostAv.mover),
+    held: false,
+    readyAt: g.complimentReadyAt,
+    hostOpen: canBeComplimented(h, now),
+  });
+  g.compliment = r.hold;
+  if (!r.done) return;
+  ({ flatteredUntil: h.flatteredUntil, complimentImmuneUntil: h.complimentImmuneUntil } = flatter(now));
+  g.complimentReadyAt = now + COMPLIMENT_COOLDOWN_MS;
+  const mine = sim.stats.get(a.id);
+  if (mine) mine.compliments += 1;
+  const msg: ComplimentMsg = { guestId: a.id, hostId: hostAv.id, flatteredMs: FLATTERED_MS, rescuedGuestId: null, offerId: null };
+  for (const o of sim.avatars.values()) {
+    const og = o.guest;
+    if (!og?.offer || og.offer.hostId !== hostAv.id || o.id === a.id) continue;
+    msg.rescuedGuestId = o.id;
+    msg.offerId = og.offer.id;
+    og.offer = null;
+    og.immuneUntil = now + REFUSAL_IMMUNITY_MS;
+    o.pendingPresses = [];
+    const theirs = sim.stats.get(o.id);
+    if (theirs) {
+      theirs.offers += 1;
+      theirs.platesRescued += 1;
+    }
+    if (mine) mine.rescues += 1;
+  }
+  sim.events.compliment.push(msg);
 }
 
 /** Refusal presses counted so far on an offer (0–3). */
@@ -373,6 +463,7 @@ function stepOffer(sim: RoundSim, a: SimAvatar, g: GuestState, now: number): voi
   const stats = sim.stats.get(a.id);
   if (refusalsOf(offer) >= REFUSAL_PRESSES_NEEDED) {
     if (stats) {
+      stats.offers += 1;
       stats.platesRefused += 1;
       stats.noThankYous += refusalsOf(offer);
     }
@@ -382,6 +473,7 @@ function stepOffer(sim: RoundSim, a: SimAvatar, g: GuestState, now: number): voi
   } else if (now >= offer.windowEndsAt) {
     if (stats) {
       stats.noThankYous += refusalsOf(offer); // the lines said before giving in still count
+      stats.offers += 1;
       stats.platesAccepted += 1;
     }
     g.offer = null;
@@ -392,6 +484,7 @@ function stepOffer(sim: RoundSim, a: SimAvatar, g: GuestState, now: number): voi
 }
 
 function animOf(a: SimAvatar, now: number): Anim {
+  if (a.host && isFlattered(a.host.flatteredUntil, now)) return 'flattered';
   if (a.guest?.offer) return 'offered';
   if (a.guest && isFrozen(a.guest.frozenUntil, now)) return 'frozen';
   if (a.guest && now < a.guest.eatingUntil) return 'eating';
@@ -402,7 +495,8 @@ function animOf(a: SimAvatar, now: number): Anim {
  * One fixed-step tick:
  * 0. the Host's tea (so a goodbye this tick already sees the locked door) and stare (so it
  *    resolves before the plate: a Guest frozen now can't be plated this tick),
- * 1. movement (rooted or frozen Guests stay put), 2. Guest actions (pickup, goodbye),
+ * 1. movement (rooted or frozen Guests stay put; a Flattered Host at half speed),
+ * 2. Guest actions (pickup, goodbye, compliment — a landed compliment blocks this tick's plate),
  * 3. the Host's plate, 4. offers decided (refused / accepted); then the snapshot.
  */
 export function stepSim(sim: RoundSim, now: number, rttOf: RttOf = () => undefined): Snapshot {
@@ -420,8 +514,10 @@ export function stepSim(sim: RoundSim, now: number, rttOf: RttOf = () => undefin
     if (g && isHeld(g, now)) {
       g.pickup = null;
       g.goodbye = null;
+      g.compliment = null;
     } else {
-      a.mover = stepMovement(a.mover, a.input, dt, sim.map.walls, g ? fullnessSpeed(g.fullness) : 1);
+      const mul = g ? fullnessSpeed(g.fullness) : a.host && isFlattered(a.host.flatteredUntil, now) ? FLATTERED_SPEED : 1;
+      a.mover = stepMovement(a.mover, a.input, dt, sim.map.walls, mul);
     }
     if (!g) continue;
     if (!isHeld(g, now)) {
@@ -429,6 +525,7 @@ export function stepSim(sim: RoundSim, now: number, rttOf: RttOf = () => undefin
       // carrying both has nothing left to pick up.
       stepGuestPickup(sim, a, g, now);
       stepGuestGoodbye(sim, a, g, now);
+      if (sim.avatars.has(a.id)) stepGuestCompliment(sim, a, g, now); // not if they just escaped
     }
     g.usePrev = hasAction(a.input, ACTION.use);
   }
@@ -449,8 +546,14 @@ export function stepSim(sim: RoundSim, now: number, rttOf: RttOf = () => undefin
       facing: roundForSnapshot(a.mover.facing),
       anim: animOf(a, now),
       ...(a.guest?.offer ? { refusals: refusalsOf(a.guest.offer) } : {}),
-      ...(a.guest ? { fullness: a.guest.fullness } : {}),
-      ...(a.host ? { plateReadyAt: a.host.plateReadyAt, teaReadyAt: a.host.teaReadyAt, stareReadyAt: a.host.stareReadyAt } : {}),
+      ...(a.guest ? { fullness: a.guest.fullness, complimentReadyAt: a.guest.complimentReadyAt } : {}),
+      ...(a.guest?.compliment ? { complimentHoldMs: now - a.guest.compliment.since } : {}),
+      ...(a.host ? {
+        plateReadyAt: a.host.plateReadyAt,
+        teaReadyAt: a.host.teaReadyAt,
+        stareReadyAt: a.host.stareReadyAt,
+        flatteredUntil: a.host.flatteredUntil,
+      } : {}),
     })),
     items: sim.items.map((i) => ({ ...i, x: roundForSnapshot(i.x), y: roundForSnapshot(i.y) })),
     door: { lockedUntil: sim.door.lockedUntil },
@@ -483,12 +586,24 @@ export function roundSummary(
       id,
       nickname: nameOf(id),
       escapedAtMs: at === undefined ? null : at - sim.startedAt,
+      offers: s.offers,
       platesAccepted: s.platesAccepted,
       platesRefused: s.platesRefused,
+      platesRescued: s.platesRescued,
       noThankYous: s.noThankYous,
+      compliments: s.compliments,
+      rescues: s.rescues,
     };
   });
-  return { ...result, roundNo: sim.roundNo, hostId, guests, mostPolite: mostPolite(guests), resultsMinMs: RESULTS_MIN_MS };
+  return {
+    ...result,
+    roundNo: sim.roundNo,
+    hostId,
+    guests,
+    mostPolite: mostPolite(guests),
+    bestFriend: bestFriend(guests),
+    resultsMinMs: RESULTS_MIN_MS,
+  };
 }
 
 export function stopSim(sim: RoundSim | undefined): void {

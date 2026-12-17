@@ -209,6 +209,24 @@ input:focus { outline: 2px solid var(--accent); outline-offset: 1px; }
 .ring .ring-bg { stroke: var(--ok); }
 .ability.cooling .ring-bg { stroke: var(--line); }
 .ring .ring-fg { stroke: var(--accent); }
+.ability.filling .ring-bg { stroke: var(--line); }
+.ability.filling .ring-fg { stroke: var(--ok); }
+
+/* FR-19: the Host's "Flattered!" banner, top centre while a compliment blocks her abilities. */
+.hud-banner {
+    position: fixed;
+    top: 16px;
+    left: 50%;
+    transform: translateX(-50%);
+    padding: 8px 18px;
+    background: #ff9ecf;
+    color: #1c1b22;
+    font-weight: 800;
+    font-size: 1.3rem;
+    border-radius: 12px;
+    pointer-events: none;
+    z-index: 10;
+}
 .ring text { fill: var(--text); font-weight: 800; font-size: 15px; }
 
 /* Results screen (FR-15), over the last frame of the round. */

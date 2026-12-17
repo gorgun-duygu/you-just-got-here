@@ -1,5 +1,6 @@
 // Socket.io event names (PRD §12.5). Client and server use only these constants.
 import type {
+  ComplimentMsg,
   CreateRoomReq,
   ErrorMsg,
   GuestEscapedMsg,
@@ -46,6 +47,8 @@ export const S2C = {
   /** Not in PRD §12.5: FR-12's "…but the tea!" bubble, sent as a discrete event. */
   TeaBlocked: 'ev:teaBlocked',
   Stare: 'ev:stare',
+  /** Not in PRD §12.5: FR-19's compliment (and rescue), sent as a discrete event. */
+  Compliment: 'ev:compliment',
   ItemPicked: 'ev:itemPicked',
   GuestEscaped: 'ev:guestEscaped',
   /** Not in PRD §12.5: FR-07's "Where are my shoes?!" bubble, sent as a discrete event. */
@@ -87,6 +90,7 @@ export interface ServerToClientEvents {
   [S2C.TeaBrewed]: (msg: TeaBrewedMsg) => void;
   [S2C.TeaBlocked]: (msg: TeaBlockedMsg) => void;
   [S2C.Stare]: (msg: StareMsg) => void;
+  [S2C.Compliment]: (msg: ComplimentMsg) => void;
   [S2C.LatencyPing]: (ack: () => void) => void;
   [S2C.RoundEnd]: (msg: RoundEndMsg) => void;
   [S2C.Error]: (err: ErrorMsg) => void;

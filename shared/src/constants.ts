@@ -28,7 +28,7 @@ export const COLLISION_EPSILON_M = 1e-6;
  * Bits of InputMsg.actions (PRD §12.5). `use` (E) is sent while the key is held;
  * the others are wired up as their blocks are built.
  */
-export const ACTION = { plate: 1, refuse: 2, use: 4, tea: 8, stare: 16 } as const;
+export const ACTION = { plate: 1, refuse: 2, use: 4, tea: 8, stare: 16, compliment: 32 } as const;
 /** All known action bits; anything else in an input is dropped. */
 export const ACTION_MASK = Object.values(ACTION).reduce((m, b) => m | b, 0);
 
@@ -57,6 +57,21 @@ export const STARE_CONE_HALF_ANGLE_RAD = Math.PI / 4;
 export const STARE_FREEZE_MS = 2500;
 /** Host stare cooldown (ms), started by every stare, hit or miss — FR-13. */
 export const STARE_COOLDOWN_MS = 12_000;
+
+/** "Compliment the cook": a Guest must be this close to the Host (m, centre to centre) — FR-19. */
+export const COMPLIMENT_RANGE_M = 2;
+/** …and facing her within ±60° (rad) — FR-19. */
+export const COMPLIMENT_CONE_HALF_ANGLE_RAD = Math.PI / 3;
+/** How long (ms) F must be held, standing still, for the compliment to land — FR-19. */
+export const COMPLIMENT_HOLD_MS = 1000;
+/** A Guest's compliment cooldown (ms), started when a compliment lands — FR-19. */
+export const COMPLIMENT_COOLDOWN_MS = 20_000;
+/** A complimented Host is Flattered this long (ms): no abilities, slower — FR-19. */
+export const FLATTERED_MS = 2500;
+/** The Host's speed multiplier while Flattered — FR-19. */
+export const FLATTERED_SPEED = 0.5;
+/** After a Flattered state ends, the Host can't be complimented for this long (ms) — FR-19. */
+export const FLATTER_IMMUNE_MS = 6000;
 
 /** The Host can plate a Guest whose centre is at most this far away (m) — FR-09. */
 export const PLATE_RANGE_M = 1.5;
@@ -122,6 +137,8 @@ export const RENDER_COLORS = {
   hostCone: '#f4f1ea',
   /** Icy ring around a Guest frozen by the stare (FR-13). */
   frozen: '#bfe6ff',
+  /** Ring around a Flattered Host (FR-19). */
+  flattered: '#ff9ecf',
 } as const;
 /** Opacity of the Host's plate cone. Client rendering only. */
 export const HOST_CONE_ALPHA = 0.12;

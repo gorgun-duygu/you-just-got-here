@@ -7,10 +7,18 @@ export interface GuestResult {
   nickname: string;
   /** Time into the round (ms) when they escaped, or null if they didn't. */
   escapedAtMs: number | null;
+  /** Plates offered to this Guest that were decided (eaten, refused or rescued). offers = platesAccepted + platesRefused + platesRescued (FR-19). */
+  offers: number;
   /** Plates eaten (offers accepted). */
   platesAccepted: number;
-  /** Plates the Guest got out of (3 presses in time). With platesAccepted this gives FR-18's refusal success rate. */
+  /** Plates the Guest got out of (3 presses in time). platesRefused / offers is FR-18's refusal success rate. */
   platesRefused: number;
+  /** This Guest's plates a friend cancelled with a compliment: neither eaten nor refused (FR-19). */
+  platesRescued: number;
+  /** Compliments this Guest landed on the Host (FR-19). */
+  compliments: number;
+  /** Rescues this Guest made: compliments that cancelled a friend's plate (FR-19). */
+  rescues: number;
   /** Every "No, thank you!" the server counted (at most 3 per plate, including on plates eaten in the end). For the fun stat. */
   noThankYous: number;
 }
@@ -27,3 +35,20 @@ export function mostPolite(guests: readonly Pick<GuestResult, 'id' | 'noThankYou
   const leaders = guests.filter((g) => g.noThankYous === top);
   return leaders.length === 1 ? { id: leaders[0]!.id, noThankYous: top } : null;
 }
+
+export interface BestFriendStat {
+  id: string;
+  rescues: number;
+}
+
+/** "Best friend: Maya — 2 rescues" (FR-19). Null when nobody rescued anyone or the top spot is shared. */
+export function bestFriend(guests: readonly Pick<GuestResult, 'id' | 'rescues'>[]): BestFriendStat | null {
+  const top = Math.max(0, ...guests.map((g) => g.rescues));
+  if (top <= 0) return null;
+  const leaders = guests.filter((g) => g.rescues === top);
+  return leaders.length === 1 ? { id: leaders[0]!.id, rescues: top } : null;
+}
+
+/** FR-19 stats rule: every decided offer was eaten, refused or rescued — exactly one of them. */
+export const offersBalance = (g: Pick<GuestResult, 'offers' | 'platesAccepted' | 'platesRefused' | 'platesRescued'>): boolean =>
+  g.offers === g.platesAccepted + g.platesRefused + g.platesRescued;

@@ -86,7 +86,7 @@ export function registerLobbyHandlers(
       const summary = roundSummary(room.sim, result, room.hostId ?? '', (id) => room.roundNames?.get(id) ?? nameOf(room, id));
       for (const g of summary.guests) {
         const out = g.escapedAtMs === null ? 'stayed' : `escaped at ${(g.escapedAtMs / 1000).toFixed(1)} s`;
-        console.log(`[room ${room.code}]   ${g.nickname}: ${out}, ${g.platesAccepted} eaten, ${g.platesRefused} refused, ${g.noThankYous}× 'No, thank you!'`);
+        console.log(`[room ${room.code}]   ${g.nickname}: ${out}, ${g.offers} offers: ${g.platesAccepted} eaten, ${g.platesRefused} refused, ${g.platesRescued} rescued; ${g.noThankYous}× 'No, thank you!', ${g.rescues} rescues`);
       }
       io.to(room.code).emit(S2C.RoundEnd, summary);
     }
@@ -131,6 +131,11 @@ export function registerLobbyHandlers(
         io.to(room.code).emit(S2C.Stare, ev);
         const who = ev.frozenIds.map((id) => nameOf(room, id)).join(', ');
         console.log(`[room ${room.code}] ${nameOf(room, ev.hostId)} stares: ${who ? `froze ${who}` : 'missed'}`);
+      }
+      for (const ev of events.compliment) {
+        io.to(room.code).emit(S2C.Compliment, ev);
+        const rescue = ev.rescuedGuestId ? ` — rescued ${nameOf(room, ev.rescuedGuestId)}` : '';
+        console.log(`[room ${room.code}] ${nameOf(room, ev.guestId)} compliments ${nameOf(room, ev.hostId)}${rescue}`);
       }
       for (const ev of events.teaBlocked) {
         io.to(room.code).emit(S2C.TeaBlocked, ev);

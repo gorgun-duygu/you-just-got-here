@@ -8,6 +8,8 @@ import {
     PLATE_COOLDOWN_MS,
     STARE_COOLDOWN_MS,
     TEA_COOLDOWN_MS,
+    COMPLIMENT_COOLDOWN_MS,
+    COMPLIMENT_HOLD_MS,
     cooldownLeft,
     formatClock,
     majorityNeeded,
@@ -41,6 +43,7 @@ export function Hud({ me, hostId, escapedMe }: HudProps) {
     const left = snap.endsAt - snap.t;
     const isHost = me === hostId;
     const mine = snap.avatars.find((a) => a.id === me);
+    const flattered = isHost && (mine?.flatteredUntil ?? 0) > snap.t;
     const has = (kind: ItemKind) => snap.items.some((i) => i.ownerId === me && i.kind === kind && i.carried);
 
     return (
@@ -65,14 +68,27 @@ export function Hud({ me, hostId, escapedMe }: HudProps) {
                     </>
                 )}
             </div>
+            {flattered && <div className="hud-banner" role="status">{t('hud.flattered')}</div>}
             {isHost && (
                 <div className="hud-abilities">
-                    <Ability keyName="Space" label={t('hud.plate')}
+                    <Ability keyName="Space" label={t('hud.plate')} blocked={flattered}
                         {...cooldownOf(mine?.plateReadyAt, snap.t, PLATE_COOLDOWN_MS)} />
-                    <Ability keyName="Q" label={t('hud.tea')}
+                    <Ability keyName="Q" label={t('hud.tea')} blocked={flattered}
                         {...cooldownOf(mine?.teaReadyAt, snap.t, TEA_COOLDOWN_MS)} />
-                    <Ability keyName="R" label={t('hud.stare')}
+                    <Ability keyName="R" label={t('hud.stare')} blocked={flattered}
                         {...cooldownOf(mine?.stareReadyAt, snap.t, STARE_COOLDOWN_MS)} />
+                </div>
+            )}
+            {!isHost && !escapedMe && (
+                <div className="hud-abilities">
+                    {mine?.complimentHoldMs !== undefined ? (
+                        // Holding F: the ring fills up over the 1 s hold.
+                        <Ability keyName="F" label={t('hud.compliment')}
+                            fill={Math.min(1, mine.complimentHoldMs / COMPLIMENT_HOLD_MS)} />
+                    ) : (
+                        <Ability keyName="F" label={t('hud.compliment')}
+                            {...cooldownOf(mine?.complimentReadyAt, snap.t, COMPLIMENT_COOLDOWN_MS)} />
+                    )}
                 </div>
             )}
         </>
@@ -100,18 +116,22 @@ interface AbilityProps {
     /** Cooldown still to wait, 1 → 0. */
     left?: number;
     secondsLeft?: number;
+    /** A hold in progress, 0 → 1 (drawn filling up instead of a cooldown). */
+    fill?: number;
+    /** Can't be used right now for another reason (the Host is Flattered). */
+    blocked?: boolean;
 }
 
-function Ability({ keyName, label, left = 0, secondsLeft = 0 }: AbilityProps) {
+function Ability({ keyName, label, left = 0, secondsLeft = 0, fill, blocked = false }: AbilityProps) {
     const r = (HUD_RING_PX - HUD_RING_STROKE_PX) / 2;
     const c = 2 * Math.PI * r;
     return (
-        <div className={`ability${left > 0 ? ' cooling' : ''}`}>
+        <div className={`ability${left > 0 || blocked ? ' cooling' : ''}${fill !== undefined ? ' filling' : ''}`}>
             <svg className="ring" width={HUD_RING_PX} height={HUD_RING_PX} viewBox={`0 0 ${HUD_RING_PX} ${HUD_RING_PX}`}>
                 <circle className="ring-bg" cx={HUD_RING_PX / 2} cy={HUD_RING_PX / 2} r={r} strokeWidth={HUD_RING_STROKE_PX} />
-                {left > 0 && (
+                {(left > 0 || fill !== undefined) && (
                     <circle className="ring-fg" cx={HUD_RING_PX / 2} cy={HUD_RING_PX / 2} r={r} strokeWidth={HUD_RING_STROKE_PX}
-                        strokeDasharray={`${left * c} ${c}`}
+                        strokeDasharray={`${(fill ?? left) * c} ${c}`}
                         transform={`rotate(-90 ${HUD_RING_PX / 2} ${HUD_RING_PX / 2})`} />
                 )}
                 <text x="50%" y="50%" dominantBaseline="central" textAnchor="middle">

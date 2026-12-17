@@ -58,6 +58,14 @@ export function stopMoving(): void {
     }, INPUT_RATE_WINDOW_MS);
 }
 
+/**
+ * FR-17: answer "Still there?" — send the current input again with a new seq, even if nothing
+ * changed, so the server sees we are here.
+ */
+export function nudge(): void {
+    if (socket.connected) emit(lastX, lastY, lastActions, performance.now());
+}
+
 /** Forget the last sent input (e.g. when a new round starts), so the next frame sends fresh input. */
 export function resetMove(): void {
     clearTimeout(retryTimer);

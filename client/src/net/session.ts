@@ -7,6 +7,7 @@ import {
     type RoomState,
 } from '@yjgh/shared';
 import { socket } from './socket';
+import { loadResume } from './resume';
 
 // Latest server state, kept outside React so the Phaser scene can read it every frame.
 // Listeners are registered at module load, so nothing is missed while the scene mounts.
@@ -75,8 +76,11 @@ socket.on(S2C.Compliment, (ev) => {
 });
 socket.on(S2C.TeaBlocked, (ev) => showBubble(ev.guestId, 'bubble.butTheTea'));
 socket.on('disconnect', () => {
-    session.me = null;
-    session.room = null;
+    // FR-17: if we expect to rejoin, keep who we are; the server keeps our place for a while.
+    if (!loadResume()) {
+        session.me = null;
+        session.room = null;
+    }
     session.snapshots.clear();
     session.bubbles.clear();
 });

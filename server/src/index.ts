@@ -1,4 +1,6 @@
+import { existsSync } from 'node:fs';
 import { createServer } from 'node:http';
+import { fileURLToPath } from 'node:url';
 import cors from 'cors';
 import express from 'express';
 import { Server } from 'socket.io';
@@ -23,12 +25,20 @@ const minPlayers = Number.isInteger(devMin) ? Math.min(Math.max(devMin, 1), MIN_
 const devRoundSeconds = Number(process.env.DEV_ROUND_SECONDS);
 const roundMs = devRoundSeconds > 0 ? Math.round(devRoundSeconds * 1000) : ROUND_MS;
 
+// The built client (`npm run build`). When it exists, this one process serves the game page and
+// Socket.io from the same origin, so players open one link. In dev, Vite serves the client instead.
+const clientDist = fileURLToPath(new URL('../../client/dist/', import.meta.url));
+const servesClient = existsSync(`${clientDist}index.html`);
+
 const app = express();
+// CORS only matters for the Vite dev client on another port; the built client is same-origin.
 app.use(cors({ origin: clientOrigin }));
 
 app.get('/health', (_req, res) => {
   res.type('text/plain').send('ok');
 });
+
+if (servesClient) app.use(express.static(clientDist));
 
 const httpServer = createServer(app);
 
@@ -53,6 +63,9 @@ setInterval(() => {
 
 httpServer.listen(port, () => {
   console.log(`[server] listening on http://localhost:${port} (CORS: ${clientOrigin})`);
+  console.log(servesClient
+    ? `[server] serving the built client from ${clientDist}`
+    : '[server] no client build: use the Vite dev client (npm run dev:client)');
   if (minPlayers !== MIN_PLAYERS) console.log(`[server] DEV_MIN_PLAYERS: start needs ${minPlayers} player(s)`);
   if (roundMs !== ROUND_MS) console.log(`[server] DEV_ROUND_SECONDS: rounds last ${roundMs / 1000} s`);
 });

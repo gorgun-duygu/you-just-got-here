@@ -1,5 +1,5 @@
-import { useRef } from 'react';
-import { COUNTDOWN_MS } from '@yjgh/shared';
+import { useEffect, useRef } from 'react';
+import { COUNTDOWN_MS, RECONNECT_GUEST_MS, RECONNECT_HOST_MS } from '@yjgh/shared';
 import { IRefPhaserGame, PhaserGame } from './PhaserGame';
 import { Home } from './ui/Home';
 import { Lobby } from './ui/Lobby';
@@ -7,21 +7,42 @@ import { RoleCard } from './ui/RoleCard';
 import { Hud } from './ui/Hud';
 import { Results } from './ui/Results';
 import { useRoom } from './ui/useRoom';
+import { Reconnecting, StillThere } from './ui/Reconnecting';
 import { socket } from './net/socket';
+import { nudge } from './net/input';
+import { clearResume } from './net/resume';
 import { t } from './i18n/t';
 
 // Screen switch driven only by server state:
 // no room → Home, lobby → Lobby, countdown → role card, playing → Phaser game.
 function App()
 {
-    const { me, room, round, error, connected, escapedMe, result, resultAt, applyJoin } = useRoom();
+    const {
+        me, room, round, error, connected, escapedMe, result, resultAt, applyJoin,
+        reconnectingSince, idleDropped, afkUntil, dismissAfk,
+    } = useRoom();
+
+    // FR-17: any key answers "Still there?", or reconnects after being dropped for idling.
+    useEffect(() => {
+        if (afkUntil === null && !idleDropped) return;
+        const onKey = () => {
+            if (afkUntil !== null) {
+                nudge();
+                dismissAfk();
+            }
+            if (idleDropped && !socket.connected) socket.connect();
+        };
+        window.addEventListener('keydown', onKey);
+        return () => window.removeEventListener('keydown', onKey);
+    }, [afkUntil, idleDropped, dismissAfk]);
 
     // Exposes the Phaser game and the active scene to React (used from Block 8 on).
     const phaserRef = useRef<IRefPhaserGame | null>(null);
 
-    // Leaving = dropping the connection; the server removes us on disconnect.
-    // (PRD §12.5 has no leave event; FR-17 reconnect on Day 3 revisits this.)
+    // Leaving = dropping the connection; the server removes us on disconnect (in the lobby).
+    // The saved token goes first, so we don't rejoin on our own (FR-17).
     const leave = () => {
+        clearResume();
         socket.disconnect();
         socket.connect();
     };
@@ -52,7 +73,17 @@ function App()
         );
     }
 
-    return <div id="app">{screen}</div>;
+    const hostId = round?.hostId ?? room?.hostId;
+    const keepMs = me !== null && me === hostId && room?.phase !== 'results' ? RECONNECT_HOST_MS : RECONNECT_GUEST_MS;
+    return (
+        <div id="app">
+            {screen}
+            {reconnectingSince !== null && !connected && (
+                <Reconnecting since={reconnectingSince} keepMs={keepMs} idle={idleDropped} />
+            )}
+            {afkUntil !== null && connected && <StillThere until={afkUntil} />}
+        </div>
+    );
 }
 
 export default App;

@@ -46,7 +46,8 @@ export type ErrorCode =
   | 'INVALID_NICKNAME'
   | 'INVALID_CODE'
   | 'NOT_CREATOR'
-  | 'CANNOT_START';
+  | 'CANNOT_START'
+  | 'RATE_LIMITED';
 
 export interface ErrorMsg {
   code: ErrorCode;
@@ -60,6 +61,14 @@ export interface CreateRoomReq {
 export interface JoinRoomReq {
   code: string;
   nickname: string;
+  /** FR-17: the session token from an earlier join. A match takes the player's place back, even mid-round. */
+  token?: string;
+}
+
+/** `net:afk` — no input for a while: "Still there?" (FR-17). Any input answers it. */
+export interface AfkPromptMsg {
+  /** How long (ms) until the player is treated as disconnected. A duration, so clock skew doesn't matter. */
+  dropInMs: number;
 }
 
 export interface ReadyReq {
@@ -68,7 +77,7 @@ export interface ReadyReq {
 
 /** Ack for room:create and room:join. */
 export type JoinResult =
-  | { ok: true; playerId: string; state: RoomState }
+  | { ok: true; playerId: string; state: RoomState; token: string; resumed: boolean }
   | { ok: false; error: ErrorMsg };
 
 /** Client → server input. moveX/moveY are clamped to length 1 by the server. */
@@ -117,6 +126,8 @@ export interface AvatarState {
   complimentReadyAt?: number;
   /** Guests only, while holding F: how long (ms) the hold has run so far, for the HUD (FR-19). */
   complimentHoldMs?: number;
+  /** FR-17: the player dropped out and may come back; the avatar is frozen with a "reconnecting…" tag. */
+  away?: boolean;
 }
 
 /** Server → client world state, broadcast every tick. */
@@ -131,7 +142,10 @@ export interface Snapshot {
   items: ItemState[];
   /** Front door. lockedUntil is server ms (locked while t < lockedUntil; the Host's tea sets it, FR-12). */
   door: { lockedUntil: number };
-  /** Escape progress for the HUD: Guests out so far, and Guests at round start (needed = majorityNeeded). */
+  /**
+   * Escape progress for the HUD: Guests out so far, and Guests at round start (needed = majorityNeeded),
+   * minus any removed for being away too long (FR-17).
+   */
   escapes: { count: number; guestsAtStart: number };
 }
 
@@ -228,9 +242,12 @@ export interface ItemPickedMsg {
 }
 
 /** Which side won a round (FR-08). */
-export type Winner = 'guests' | 'host';
-/** Why the round ended: a majority of Guests escaped, or the timer ran out. */
-export type RoundEndReason = 'escapes' | 'timeout';
+export type Winner = 'guests' | 'host' | 'none';
+/**
+ * Why the round ended: a majority of Guests escaped, or the timer ran out. Void rounds
+ * (winner 'none', FR-17): the Host left, or fewer than 2 Guests were left.
+ */
+export type RoundEndReason = 'escapes' | 'timeout' | 'hostLeft' | 'tooFewGuests';
 
 export interface RoundResult {
   winner: Winner;

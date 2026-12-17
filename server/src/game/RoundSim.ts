@@ -36,7 +36,8 @@ import {
   STARE_COOLDOWN_MS,
   STARE_FREEZE_MS,
   canPlate,
-  checkWin,
+  checkRoundEnd,
+  guestsCounted,
   countRefusals,
   findPlateTarget,
   hasAction,
@@ -161,6 +162,12 @@ export interface SimAvatar {
   pendingPresses: RefusePress[];
   /** ACTION bits pressed (went down) since the last tick, so a tap shorter than a tick still counts. */
   actionEdges: number;
+  /** FR-17: server ms when this player dropped out (frozen, "reconnecting…"); null while connected. */
+  awaySince: number | null;
+  /** FR-17: server ms of the last accepted input (or play start), for the AFK check. */
+  lastInputAt: number;
+  /** FR-17: "Still there?" was sent for the current idle stretch. */
+  afkPrompted: boolean;
   /** Set for Guests only. */
   guest?: GuestState;
   /** Set for the Host only. */
@@ -198,6 +205,8 @@ export interface RoundSim {
   guestsAtStart: number;
   /** Escaped Guests → escape time (ms). Also feeds the round stats. */
   escaped: Map<string, number>;
+  /** FR-17: Guests removed after being away too long; the majority is recalculated without them. */
+  removed: Set<string>;
   /** Every Guest's coat and shoes (FR-06). The single source of what a Guest carries. */
   items: ItemState[];
   /** Front door (FR-07); the Host's tea (FR-12) sets lockedUntil. */
@@ -249,6 +258,9 @@ export function createSim(
       spaceSeen: 0,
       pendingPresses: [],
       actionEdges: 0,
+      awaySince: null,
+      lastInputAt: 0,
+      afkPrompted: false,
       ...(isHost ? { host: { plateReadyAt: 0, teaReadyAt: 0, stareReadyAt: 0, flatteredUntil: 0, complimentImmuneUntil: 0 } } : { guest }),
     });
   });
@@ -261,6 +273,7 @@ export function createSim(
     endsAt: 0,
     guestsAtStart: guests.length,
     escaped: new Map(),
+    removed: new Set(),
     items: spawnItems(guests, map, rng),
     door: { rect: map.door, lockedUntil: 0 },
     offersMade: 0,
@@ -274,6 +287,50 @@ export function createSim(
 export function startClock(sim: RoundSim, now: number, roundMs: number): void {
   sim.startedAt = now;
   sim.endsAt = now + roundMs;
+  for (const a of sim.avatars.values()) a.lastInputAt = now; // the AFK clock starts with play
+}
+
+const STILL = { moveX: 0, moveY: 0, actions: 0, spaceDowns: null, spaceTimes: [] as number[] };
+
+/**
+ * FR-17: the player dropped out. Their avatar freezes where it is (no input, no holds) until they
+ * come back or are dropped. An open plate offer runs on; they can't refuse it.
+ */
+export function markAway(sim: RoundSim, id: string, now: number): void {
+  const a = sim.avatars.get(id);
+  if (!a || a.awaySince !== null) return;
+  a.awaySince = now;
+  a.input = { ...STILL, seq: a.input.seq };
+  a.pendingPresses = [];
+  a.actionEdges = 0;
+  if (a.guest) {
+    a.guest.pickup = null;
+    a.guest.goodbye = null;
+    a.guest.compliment = null;
+  }
+}
+
+/**
+ * FR-17: the player is back (same id, position, items). The new page counts its inputs and
+ * Space presses from scratch, so both are re-based: seq from -1, the Space counter from the next input.
+ */
+export function markBack(sim: RoundSim, id: string, now: number): void {
+  const a = sim.avatars.get(id);
+  if (!a) return;
+  a.awaySince = null;
+  a.input = { ...STILL, seq: -1 };
+  a.spaceSeen = -1;
+  a.inputStamps = [];
+  a.lastInputAt = now;
+  a.afkPrompted = false;
+}
+
+/** FR-17: a player away too long leaves the round. A Guest still inside is no longer counted for the majority. */
+export function dropFromSim(sim: RoundSim, id: string): void {
+  const a = sim.avatars.get(id);
+  if (!a) return; // escaped Guests have no avatar and stay counted
+  if (a.guest) sim.removed.add(id);
+  sim.avatars.delete(id);
 }
 
 /** A Guest is rooted (can't move, pick up or say goodbye) while offered a plate or eating one. */
@@ -346,7 +403,7 @@ function stepHostStare(sim: RoundSim, a: SimAvatar, h: HostState, now: number): 
   if (isFlattered(h.flatteredUntil, now)) return; // FR-19: no abilities while Flattered
   const guests: StareCandidate[] = [];
   for (const o of sim.avatars.values()) {
-    if (o.guest) guests.push({ id: o.id, x: o.mover.x, y: o.mover.y, facing: o.mover.facing, inOffer: o.guest.offer !== null });
+    if (o.guest && o.awaySince === null) guests.push({ id: o.id, x: o.mover.x, y: o.mover.y, facing: o.mover.facing, inOffer: o.guest.offer !== null });
   }
   const frozenIds = findStareTargets(a.mover, guests, sim.map.walls);
   for (const id of frozenIds) {
@@ -375,7 +432,8 @@ function stepHostPlate(sim: RoundSim, a: SimAvatar, h: HostState, now: number, r
     if (!o.guest) continue;
     const { frozenUntil, immuneUntil } = o.guest;
     // Eating counts as "in an offer": no chaining a new plate onto one being eaten.
-    const targetable = isTargetable({ inOffer: isRooted(o.guest, now), frozenUntil, immuneUntil }, now);
+    // An away Guest (FR-17) can't be targeted: they couldn't refuse.
+    const targetable = o.awaySince === null && isTargetable({ inOffer: isRooted(o.guest, now), frozenUntil, immuneUntil }, now);
     candidates.push({ id: o.id, index: o.index, x: o.mover.x, y: o.mover.y, targetable });
   }
   const target = findPlateTarget(a.mover, candidates);
@@ -503,7 +561,7 @@ export function stepSim(sim: RoundSim, now: number, rttOf: RttOf = () => undefin
   const dt = 1 / TICK_HZ;
   sim.tick += 1;
   for (const a of sim.avatars.values()) {
-    if (!a.host) continue;
+    if (!a.host || a.awaySince !== null) continue;
     stepHostTea(sim, a, a.host, now);
     stepHostStare(sim, a, a.host, now);
   }
@@ -511,7 +569,14 @@ export function stepSim(sim: RoundSim, now: number, rttOf: RttOf = () => undefin
   for (const a of [...sim.avatars.values()]) {
     const g = a.guest;
     if (g) ({ fullness: g.fullness, digestFrom: g.digestFrom } = stepDigest(g, now)); // FR-11
-    if (g && isHeld(g, now)) {
+    const away = a.awaySince !== null; // FR-17: frozen in place while reconnecting
+    if (away) {
+      if (g) {
+        g.pickup = null;
+        g.goodbye = null;
+        g.compliment = null;
+      }
+    } else if (g && isHeld(g, now)) {
       g.pickup = null;
       g.goodbye = null;
       g.compliment = null;
@@ -520,7 +585,7 @@ export function stepSim(sim: RoundSim, now: number, rttOf: RttOf = () => undefin
       a.mover = stepMovement(a.mover, a.input, dt, sim.map.walls, mul);
     }
     if (!g) continue;
-    if (!isHeld(g, now)) {
+    if (!away && !isHeld(g, now)) {
       // Pickup and goodbye never both progress: items aren't in the hall, and a Guest
       // carrying both has nothing left to pick up.
       stepGuestPickup(sim, a, g, now);
@@ -529,7 +594,7 @@ export function stepSim(sim: RoundSim, now: number, rttOf: RttOf = () => undefin
     }
     g.usePrev = hasAction(a.input, ACTION.use);
   }
-  for (const a of sim.avatars.values()) if (a.host) stepHostPlate(sim, a, a.host, now, rttOf);
+  for (const a of sim.avatars.values()) if (a.host && a.awaySince === null) stepHostPlate(sim, a, a.host, now, rttOf);
   // Guest Space presses are used after the Host's plate. A press received in the same tick as a
   // new offer lands before the offer's start time, so countRefusals ignores it (§9.5).
   for (const a of sim.avatars.values()) if (a.guest) stepOffer(sim, a, a.guest, now);
@@ -548,6 +613,7 @@ export function stepSim(sim: RoundSim, now: number, rttOf: RttOf = () => undefin
       ...(a.guest?.offer ? { refusals: refusalsOf(a.guest.offer) } : {}),
       ...(a.guest ? { fullness: a.guest.fullness, complimentReadyAt: a.guest.complimentReadyAt } : {}),
       ...(a.guest?.compliment ? { complimentHoldMs: now - a.guest.compliment.since } : {}),
+      ...(a.awaySince !== null ? { away: true } : {}),
       ...(a.host ? {
         plateReadyAt: a.host.plateReadyAt,
         teaReadyAt: a.host.teaReadyAt,
@@ -557,7 +623,7 @@ export function stepSim(sim: RoundSim, now: number, rttOf: RttOf = () => undefin
     })),
     items: sim.items.map((i) => ({ ...i, x: roundForSnapshot(i.x), y: roundForSnapshot(i.y) })),
     door: { lockedUntil: sim.door.lockedUntil },
-    escapes: { count: sim.escaped.size, guestsAtStart: sim.guestsAtStart },
+    escapes: { count: sim.escaped.size, guestsAtStart: guestsCounted(sim.guestsAtStart, sim.removed.size) },
   };
 }
 
@@ -568,9 +634,21 @@ export function drainEvents(sim: RoundSim): SimEvents {
   return out;
 }
 
-/** The win check for this tick (FR-08): a result ends the round, null means play on. */
+/**
+ * The end check for this tick: a void (FR-17: the Host gone more than 15 s, or too few Guests
+ * left), else the win rule (FR-08) with the majority from the Guests still counted. A result
+ * ends the round, null means play on.
+ */
 export function roundResult(sim: RoundSim, now: number): RoundResult | null {
-  return checkWin(sim.escaped.size, sim.guestsAtStart, now, sim.endsAt);
+  const host = [...sim.avatars.values()].find((a) => a.host);
+  return checkRoundEnd({
+    hostAwaySince: host ? host.awaySince : 0, // no Host avatar: gone for good
+    guestsAtStart: sim.guestsAtStart,
+    guestsRemoved: sim.removed.size,
+    escaped: sim.escaped.size,
+    now,
+    endsAt: sim.endsAt,
+  });
 }
 
 /** FR-15: everything the results screen shows. `nameOf` gives the nickname (also for Guests who left). */

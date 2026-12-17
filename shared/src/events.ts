@@ -1,5 +1,6 @@
 // Socket.io event names (PRD §12.5). Client and server use only these constants.
 import type {
+  AfkPromptMsg,
   ComplimentMsg,
   CreateRoomReq,
   ErrorMsg,
@@ -55,6 +56,8 @@ export const S2C = {
   MissingItem: 'ev:missingItem',
   /** Not in PRD §12.5: round-trip measurement (FR-10 latency fairness). The client acks at once. */
   LatencyPing: 'net:ping',
+  /** Not in PRD §12.5: FR-17's "Still there?" prompt, to one idle player. */
+  AfkPrompt: 'net:afk',
   RoundEnd: 'round:end',
   Error: 'error',
 } as const;
@@ -92,6 +95,7 @@ export interface ServerToClientEvents {
   [S2C.Stare]: (msg: StareMsg) => void;
   [S2C.Compliment]: (msg: ComplimentMsg) => void;
   [S2C.LatencyPing]: (ack: () => void) => void;
+  [S2C.AfkPrompt]: (msg: AfkPromptMsg) => void;
   [S2C.RoundEnd]: (msg: RoundEndMsg) => void;
   [S2C.Error]: (err: ErrorMsg) => void;
 }

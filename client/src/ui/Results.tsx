@@ -1,9 +1,19 @@
 import { useEffect, useState } from 'react';
-import { C2S, HUD_REFRESH_MS, PLAYER_COLORS, formatClock, type ErrorMsg, type RoomState, type RoundEndMsg } from '@yjgh/shared';
+import { C2S, HUD_REFRESH_MS, PLAYER_COLORS, formatClock, type ErrorMsg, type RoomState, type RoundEndMsg, type RoundEndReason, type Winner } from '@yjgh/shared';
 import { socket } from '../net/socket';
 import { t } from '../i18n/t';
 
 // Results screen (FR-15): shown over the last frame of the round. Renders round:end; no rules here.
+
+const HEADING: Record<Winner, string> = { guests: 'results.guestsWin', host: 'results.hostWins', none: 'results.void' };
+const HEADING_CLASS: Record<Winner, string> = { guests: 'win-guests', host: 'win-host', none: 'win-none' };
+// FR-17: a void round names why.
+const REASON: Record<RoundEndReason, string> = {
+    escapes: 'results.byEscapes',
+    timeout: 'results.byTimeout',
+    hostLeft: 'results.byHostLeft',
+    tooFewGuests: 'results.byTooFewGuests',
+};
 
 interface ResultsProps {
     room: RoomState;
@@ -39,11 +49,9 @@ export function Results({ room, me, result, resultAt, error }: ResultsProps) {
     return (
         <div className="results-overlay">
             <div className="panel results">
-                <h1 className={result.winner === 'guests' ? 'win-guests' : 'win-host'}>
-                    {t(result.winner === 'guests' ? 'results.guestsWin' : 'results.hostWins')}
-                </h1>
+                <h1 className={HEADING_CLASS[result.winner]}>{t(HEADING[result.winner])}</h1>
                 <p className="hint">
-                    {t(result.reason === 'escapes' ? 'results.byEscapes' : 'results.byTimeout')}
+                    {t(REASON[result.reason])}
                     {' · '}
                     <span className="dot" style={{ background: color(result.hostId) }} aria-hidden />
                     {' '}{t('results.host', { name: nameOf(result.hostId) })}

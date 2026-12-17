@@ -1,6 +1,8 @@
 // Input validation and rate limiting for the `input` event (PRD §9.8, Day 1 Block 8).
 // Pure functions so the server's rules are unit-tested.
-import { ACTION_MASK, INPUT_MAX_HZ, INPUT_RATE_WINDOW_MS, MAX_PRESSES_PER_INPUT } from './constants';
+import {
+  ACTION_MASK, INPUT_MAX_HZ, INPUT_RATE_WINDOW_MS, JOIN_RATE_MAX, JOIN_RATE_WINDOW_MS, MAX_PRESSES_PER_INPUT,
+} from './constants';
 import { clampMove } from './movement';
 import type { InputMsg } from './types';
 
@@ -61,8 +63,22 @@ export const hasAction = (input: Pick<InputMsg, 'actions'>, bit: number): boolea
  * accepted within the last INPUT_RATE_WINDOW_MS.
  */
 export function allowInput(stamps: number[], now: number, maxHz = INPUT_MAX_HZ): boolean {
-  while (stamps.length > 0 && now - stamps[0]! >= INPUT_RATE_WINDOW_MS) stamps.shift();
-  if (stamps.length >= maxHz) return false;
+  return slidingWindow(stamps, now, maxHz, INPUT_RATE_WINDOW_MS);
+}
+
+/**
+ * PRD §9.8: create/join attempts from one IP, JOIN_RATE_MAX per JOIN_RATE_WINDOW_MS. `stamps`
+ * is that IP's recent attempt times, updated in place. A refused attempt isn't recorded, so a
+ * blocked IP is free again one window after its earliest counted attempt.
+ */
+export function allowJoin(stamps: number[], now: number): boolean {
+  return slidingWindow(stamps, now, JOIN_RATE_MAX, JOIN_RATE_WINDOW_MS);
+}
+
+/** At most `max` accepted times within the last `windowMs`; records `now` if accepted. */
+function slidingWindow(stamps: number[], now: number, max: number, windowMs: number): boolean {
+  while (stamps.length > 0 && now - stamps[0]! >= windowMs) stamps.shift();
+  if (stamps.length >= max) return false;
   stamps.push(now);
   return true;
 }

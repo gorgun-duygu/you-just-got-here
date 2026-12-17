@@ -13,6 +13,7 @@ export * from './door';
 export * from './plate';
 export * from './stare';
 export * from './compliment';
+export * from './presence';
 export * from './interp';
 export * from './hud';
 export * from './results';

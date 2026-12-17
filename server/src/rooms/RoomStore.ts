@@ -1,14 +1,16 @@
-import { randomUUID } from 'node:crypto';
+import { randomBytes, randomUUID } from 'node:crypto';
 import {
   ROOM_EMPTY_TTL_MS,
+  SESSION_TOKEN_BYTES,
   generateRoomCode,
   nextCreatorId,
   pickColorIndex,
   uniqueNickname,
   type Phase,
+  type RoundEndMsg,
   type RoomState,
 } from '@yjgh/shared';
-import { stopSim, type RoundSim } from '../game/RoundSim';
+import { dropFromSim, stopSim, type RoundSim } from '../game/RoundSim';
 
 /** Server-only player record. Never sent as-is: use toRoomState(). */
 export interface Player {
@@ -17,6 +19,12 @@ export interface Player {
   nickname: string;
   colorIndex: number;
   isReady: boolean;
+  /** FR-17: random secret, given only to this player; joining with it takes the place back. Never broadcast. */
+  token: string;
+  /** FR-17: server ms when the socket dropped mid-round; unset while connected. */
+  awaySince?: number;
+  /** FR-17: removes the player if they are not back in time. */
+  awayTimer?: NodeJS.Timeout;
   /** Smoothed round-trip time (ms) from the latency ping; unset until the first answer. */
   rttMs?: number;
 }
@@ -41,6 +49,8 @@ export interface Room {
   resultsAt?: number;
   /** Nicknames at the start of the current round, so the results still name a Guest who left mid-round. */
   roundNames?: Map<string, string>;
+  /** The last round:end, re-sent to a player who comes back during the results (FR-17). */
+  lastResult?: RoundEndMsg;
   /** Avatars + tick loop of the current round (from round start until the room empties). */
   sim?: RoundSim;
 }
@@ -72,6 +82,7 @@ export class RoomStore {
       nickname: uniqueNickname(nickname, room.players.map((p) => p.nickname)),
       colorIndex: pickColorIndex(room.players.map((p) => p.colorIndex)),
       isReady: false,
+      token: randomBytes(SESSION_TOKEN_BYTES).toString('base64url'),
     };
     room.players.push(player);
     if (!room.creatorId) room.creatorId = player.id;
@@ -81,11 +92,13 @@ export class RoomStore {
 
   /** Removes a player; hands the creator role on; marks the room empty if nobody is left. */
   removePlayer(room: Room, playerId: string, now = Date.now()): void {
+    const leaving = room.players.find((p) => p.id === playerId);
+    clearTimeout(leaving?.awayTimer);
     if (room.creatorId === playerId) {
       room.creatorId = nextCreatorId(room.players.map((p) => p.id), playerId) ?? '';
     }
     room.players = room.players.filter((p) => p.id !== playerId);
-    room.sim?.avatars.delete(playerId);
+    if (room.sim) dropFromSim(room.sim, playerId);
     if (room.players.length === 0) {
       room.emptySince = now;
       room.phase = 'lobby';
@@ -122,7 +135,7 @@ export function toRoomState(room: Room, minPlayers: number): RoomState {
       nickname: p.nickname,
       colorIndex: p.colorIndex,
       isReady: p.isReady,
-      connected: true,
+      connected: p.awaySince === undefined,
     })),
   };
 }

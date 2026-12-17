@@ -3,6 +3,7 @@ import { GameObjects, Input, Scene } from 'phaser';
 import {
     ACTION,
     AVATAR_NOSE_RADIUS_M,
+    AWAY_AVATAR_ALPHA,
     AVATAR_SIZE,
     BUBBLE_COLORS,
     BUBBLE_STYLE,
@@ -218,7 +219,8 @@ export class Game extends Scene
             const st = latest.get(id);
             const n = st?.anim === 'offered' ? st.refusals ?? 0 : 0;
             const fromEvent = session.bubbles.get(id);
-            const key = n > 0 ? `bubble.refuse${n}` : fromEvent ? fromEvent.key : null;
+            // FR-17: a player who dropped out shows "reconnecting…" instead of any bubble.
+            const key = st?.away ? 'tag.reconnecting' : n > 0 ? `bubble.refuse${n}` : fromEvent ? fromEvent.key : null;
             let label = this.bubbles.get(id);
             if (!label)
             {
@@ -527,6 +529,7 @@ export class Game extends Scene
             a.plate.setVisible(pose.anim === 'offered' || pose.anim === 'eating');
             // From the newest snapshot, so the state shows without the interpolation delay.
             a.ring.setVisible(latest.get(id)?.anim === a.ringAnim);
+            a.root.setAlpha(latest.get(id)?.away ? AWAY_AVATAR_ALPHA : 1); // FR-17: reconnecting
         }
         for (const [id, a] of this.avatars)
         {

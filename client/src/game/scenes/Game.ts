@@ -35,15 +35,17 @@ import { t } from '../../i18n/t';
 import { pressSpace, resetMove, sendInput, stopMoving } from '../../net/input';
 import { session } from '../../net/session';
 
-type MoveKeys = Record<'up' | 'down' | 'left' | 'right' | 'w' | 'a' | 's' | 'd' | 'use' | 'tea' | 'stare', Input.Keyboard.Key>;
+type MoveKeys = Record<'up' | 'down' | 'left' | 'right' | 'w' | 'a' | 's' | 'd' | 'use' | 'tea' | 'stare' | 'compliment', Input.Keyboard.Key>;
 
 interface AvatarSprite {
     root: GameObjects.Container;
     nose: GameObjects.Arc;
     /** Shown while a plate is being offered to this Guest (anim 'offered'). */
     plate: GameObjects.Graphics;
-    /** Icy ring shown while this Guest is frozen by the stare (anim 'frozen'). */
-    frozen: GameObjects.Arc;
+    /** State ring: icy while a Guest is frozen (FR-13), pink while the Host is Flattered (FR-19). */
+    ring: GameObjects.Arc;
+    /** The anim that shows the ring: 'flattered' for the Host, 'frozen' for Guests. */
+    ringAnim: 'frozen' | 'flattered';
     radius: number; // px
 }
 
@@ -97,6 +99,7 @@ export class Game extends Scene
                 up: kb.addKey(K.UP), down: kb.addKey(K.DOWN), left: kb.addKey(K.LEFT), right: kb.addKey(K.RIGHT),
                 w: kb.addKey(K.W), a: kb.addKey(K.A), s: kb.addKey(K.S), d: kb.addKey(K.D),
                 use: kb.addKey(K.E), tea: kb.addKey(K.Q), stare: kb.addKey(K.R),
+                compliment: kb.addKey(K.F),
             };
             // Space is counted per key-down (not held): Host = offer a plate, Guest = refuse (Block 5).
             // The Key's 'down' event fires once per press (emitOnRepeat defaults to false), and
@@ -135,7 +138,7 @@ export class Game extends Scene
             const y = Number(k.down.isDown || k.s.isDown) - Number(k.up.isDown || k.w.isDown);
             // Held keys as ACTION bits; the server decides what they do (pickup, goodbye…).
             const actions = (k.use.isDown ? ACTION.use : 0) | (k.tea.isDown ? ACTION.tea : 0)
-                | (k.stare.isDown ? ACTION.stare : 0);
+                | (k.stare.isDown ? ACTION.stare : 0) | (k.compliment.isDown ? ACTION.compliment : 0);
             sendInput(x, y, actions);
         }
         this.drawItems(session.snapshots.latest()?.items ?? []);
@@ -493,15 +496,17 @@ export class Game extends Scene
         plate.strokeCircle(0, 0, pr * 0.6);
         plate.setVisible(false);
 
-        // FR-13: a pale ring just outside the body while frozen (stroke only).
-        const frozen = this.add.circle(0, 0, radius + FROZEN_RING_GAP_PX)
-            .setStrokeStyle(RENDER_LINE_PX.frozen, hex(RENDER_COLORS.frozen))
+        // A ring just outside the body (stroke only): icy while a Guest is frozen (FR-13),
+        // pink while the Host is Flattered (FR-19).
+        const ringAnim = isHost ? 'flattered' : 'frozen';
+        const ring = this.add.circle(0, 0, radius + FROZEN_RING_GAP_PX)
+            .setStrokeStyle(RENDER_LINE_PX.frozen, hex(RENDER_COLORS[ringAnim]))
             .setVisible(false);
 
-        const root = this.add.container(0, 0, [body, label, nose, plate, frozen]);
+        const root = this.add.container(0, 0, [body, label, nose, plate, ring]);
         // Your own avatar always on top.
         root.setDepth(isMe ? RENDER_DEPTH.me : isHost ? RENDER_DEPTH.host : RENDER_DEPTH.guest);
-        return { root, nose, plate, frozen, radius };
+        return { root, nose, plate, ring, ringAnim, radius };
     }
 
     private drawAvatars (poses: Map<string, Pose>, latest: Map<string, AvatarState>)
@@ -520,8 +525,8 @@ export class Game extends Scene
             a.root.setScale(this.fullnessScale(latest.get(id)));
             a.nose.setPosition(Math.cos(pose.facing) * a.radius, Math.sin(pose.facing) * a.radius);
             a.plate.setVisible(pose.anim === 'offered' || pose.anim === 'eating');
-            // From the newest snapshot, so the freeze shows without the interpolation delay.
-            a.frozen.setVisible(latest.get(id)?.anim === 'frozen');
+            // From the newest snapshot, so the state shows without the interpolation delay.
+            a.ring.setVisible(latest.get(id)?.anim === a.ringAnim);
         }
         for (const [id, a] of this.avatars)
         {

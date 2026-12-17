@@ -68,6 +68,11 @@ socket.on(S2C.MissingItem, (ev) => {
 socket.on(S2C.GuestEscaped, (ev) => showBubbleHere(ev.guestId, 'bubble.escaped'));
 socket.on(S2C.TeaBrewed, (ev) => showBubble(ev.hostId, 'bubble.tea'));
 socket.on(S2C.Stare, (ev) => showBubble(ev.hostId, 'bubble.stare'));
+socket.on(S2C.Compliment, (ev) => {
+    showBubble(ev.guestId, 'bubble.compliment');
+    showBubble(ev.hostId, 'bubble.flattered');
+    if (ev.rescuedGuestId) showBubble(ev.rescuedGuestId, 'bubble.rescued');
+});
 socket.on(S2C.TeaBlocked, (ev) => showBubble(ev.guestId, 'bubble.butTheTea'));
 socket.on('disconnect', () => {
     session.me = null;

@@ -1,0 +1,45 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 430 300">
+<defs>
+<pattern id="tilesB" width="30" height="30" patternUnits="userSpaceOnUse"><rect width="30" height="30" fill="#F3EADB"/><rect width="15" height="15" fill="#E7DAC3"/><rect x="15" y="15" width="15" height="15" fill="#E7DAC3"/></pattern>
+<pattern id="kilimB" width="26" height="26" patternUnits="userSpaceOnUse"><rect width="26" height="26" fill="#A8323E"/><path d="M13 3 L23 13 L13 23 L3 13 Z" fill="#E8A33D"/><path d="M13 9 L17 13 L13 17 L9 13 Z" fill="#1F5AA6"/></pattern>
+</defs>
+<rect width="430" height="300" rx="6" fill="url(#tilesB)"/>
+<rect x="150" y="68" width="194" height="132" rx="4" fill="url(#kilimB)" stroke="#5A3A22" stroke-width="2.5"/>
+<rect x="150" y="68" width="194" height="132" rx="4" fill="none" stroke="#FFFDF8" stroke-width="3" stroke-dasharray="2 6"/>
+<rect x="20" y="40" width="70" height="170" rx="12" fill="#6B7F3A" stroke="#5A3A22" stroke-width="2.5"/>
+<circle cx="55" cy="72" r="20" fill="#FFFDF8" stroke="#C9B79A" stroke-width="2" stroke-dasharray="2 3"/>
+<circle cx="55" cy="72" r="9" fill="none" stroke="#C9B79A" stroke-width="1.5"/>
+<rect x="160" y="212" width="66" height="44" rx="6" fill="#5A3A22"/>
+<circle cx="193" cy="234" r="16" fill="#FFFDF8" stroke="#C9B79A" stroke-width="2" stroke-dasharray="2 3"/>
+<g transform="translate(181 213) scale(0.6)">
+<ellipse cx="20" cy="35" rx="14" ry="3.5" fill="#FFFDF8" stroke="#1F5AA6" stroke-width="2.4"/>
+<path d="M14 12 L26 12 Q25.5 15 22 18 Q27 21.5 27 27.5 Q27 32 20 32 Q13 32 13 27.5 Q13 21.5 18 18 Q14.5 15 14 12 Z" fill="#B5462A"/>
+<path d="M13 8 L27 8 Q26.5 14 22.5 18 Q28 22 28 28 Q28 33 20 33 Q12 33 12 28 Q12 22 17.5 18 Q13.5 14 13 8 Z" fill="none" stroke="#5A3A22" stroke-width="2.4" stroke-linejoin="round"/>
+</g>
+<rect x="296" y="288" width="92" height="12" fill="#1F5AA6"/>
+<path d="M310 222 L236 168 A90 90 0 0 0 232 262 Z" fill="#5A3A22" opacity=".12"/>
+<g transform="translate(90 234)">
+<path d="M20 4 Q24 4 24 7 Q24 9.5 20.5 10" fill="none" stroke="#5A3A22" stroke-width="2.2" stroke-linecap="round"/>
+<path d="M9 14 L20 9.5 L31 14" fill="none" stroke="#5A3A22" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M12 13 L16 11.5 L20 17 L24 11.5 L28 13 L34 27 L30 28.5 L28 22 L28 37 L12 37 L12 22 L10 28.5 L6 27 Z" fill="#E8A33D" stroke="#5A3A22" stroke-width="2.5" stroke-linejoin="round"/>
+<path d="M16 11.5 L20 24 L24 11.5" fill="none" stroke="#5A3A22" stroke-width="2" stroke-linejoin="round"/>
+<circle cx="20" cy="28" r="1.6" fill="#5A3A22"/>
+<circle cx="20" cy="33" r="1.6" fill="#5A3A22"/>
+</g>
+<g transform="translate(32 240)">
+<path d="M3 28 L3 18 Q3 15 6 15 L11 15 Q12 20 17 21 L26 23 Q31 24 31 28 L31 30 L3 30 Z" fill="#C98A2E" stroke="#5A3A22" stroke-width="2.5" stroke-linejoin="round"/>
+<path d="M9 34 L9 24 Q9 21 12 21 L17 21 Q18 26 23 27 L32 29 Q37 30 37 34 L37 36 L9 36 Z" fill="#E8A33D" stroke="#5A3A22" stroke-width="2.5" stroke-linejoin="round"/>
+<path d="M11 33.5 L35 33.5" stroke="#FFFDF8" stroke-width="2" stroke-linecap="round"/>
+<path d="M18 24 L21 22 M20 27 L23 25" stroke="#FFFDF8" stroke-width="1.8" stroke-linecap="round"/>
+</g>
+<circle cx="255" cy="196" r="19" fill="#E8A33D" stroke="#5A3A22" stroke-width="2.5"/>
+<text x="255" y="202" text-anchor="middle" font-family="Nunito, sans-serif" font-weight="700" font-size="17" fill="#3B2616">M</text>
+<circle cx="310" cy="222" r="24" fill="#A8323E" stroke="#5A3A22" stroke-width="2.5"/>
+<circle cx="310" cy="222" r="15" fill="#FFFDF8" stroke="#1F5AA6" stroke-width="2" stroke-dasharray="3 3"/>
+<circle cx="283" cy="206" r="12" fill="#FFFDF8" stroke="#1F5AA6" stroke-width="2.5"/>
+<ellipse cx="283" cy="206" rx="6" ry="3.5" fill="#6B7F3A"/>
+<rect x="148" y="122" width="160" height="44" rx="6" fill="#FFFDF8" stroke="#1F5AA6" stroke-width="2.5"/>
+<path d="M232 164 L244 182 L250 164" fill="#FFFDF8" stroke="#1F5AA6" stroke-width="2.5" stroke-linejoin="round"/>
+<rect x="234" y="160" width="14" height="5" fill="#FFFDF8"/>
+<text x="228" y="150" text-anchor="middle" font-family="Gluten, cursive" font-weight="600" font-size="17" fill="#A8323E">No, thank you!</text>
+</svg>

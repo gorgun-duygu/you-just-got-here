@@ -1,5 +1,5 @@
 // Shared types for client and server. All positions are in metres.
-import type { FunStat, GuestResult } from './results';
+import type { BestFriendStat, FunStat, GuestResult } from './results';
 
 export interface Vec2 {
   x: number;
@@ -90,8 +90,8 @@ export interface InputMsg {
   spaceTimes?: number[];
 }
 
-/** Animation state. `offered`: rooted by a plate offer; `eating`: accepted a plate; `frozen`: held by the stare (FR-13). */
-export type Anim = 'idle' | 'walking' | 'offered' | 'eating' | 'frozen';
+/** Animation state. `offered`: rooted by a plate offer; `eating`: accepted a plate; `frozen`: held by the stare (FR-13); `flattered`: Host after a compliment (FR-19). */
+export type Anim = 'idle' | 'walking' | 'offered' | 'eating' | 'frozen' | 'flattered';
 
 export interface AvatarState {
   id: string;
@@ -111,6 +111,12 @@ export interface AvatarState {
   teaReadyAt?: number;
   /** Host only: server ms when R (stare) is ready again, for the HUD cooldown ring (FR-13). */
   stareReadyAt?: number;
+  /** Host only: server ms until which she is Flattered (no abilities, slower), for the HUD banner (FR-19). */
+  flatteredUntil?: number;
+  /** Guests only: server ms when F (compliment) is ready again, for the HUD (FR-19). */
+  complimentReadyAt?: number;
+  /** Guests only, while holding F: how long (ms) the hold has run so far, for the HUD (FR-19). */
+  complimentHoldMs?: number;
 }
 
 /** Server → client world state, broadcast every tick. */
@@ -186,6 +192,17 @@ export interface StareMsg {
   frozenMs: number;
 }
 
+/** `ev:compliment` — a Guest's compliment landed: the Host is Flattered; maybe a friend was rescued from a plate (FR-19). */
+export interface ComplimentMsg {
+  guestId: string;
+  hostId: string;
+  /** How long (ms) the Host is Flattered. */
+  flatteredMs: number;
+  /** The Guest whose plate offer was cancelled (a rescue), or null. */
+  rescuedGuestId: string | null;
+  offerId: string | null;
+}
+
 /** `ev:teaBlocked` — a Guest with both items pressed E at the locked door ("…but the tea!"). */
 export interface TeaBlockedMsg {
   guestId: string;
@@ -228,6 +245,8 @@ export interface RoundEndMsg extends RoundResult {
   guests: GuestResult[];
   /** "Most polite" fun stat, or null (nobody refused, or a tie). */
   mostPolite: FunStat | null;
+  /** "Best friend" fun stat (most rescues, FR-19), or null (nobody rescued, or a tie). */
+  bestFriend: BestFriendStat | null;
   /** The results screen stays up at least this long (ms) before "One more round!" works. A duration, so clock skew doesn't matter. */
   resultsMinMs: number;
 }

@@ -57,6 +57,29 @@ $env:DEV_MIN_PLAYERS=1; npm run dev:server
 DEV_MIN_PLAYERS=1 npm run dev:server
 ```
 
+### One URL, like production
+
+```sh
+npm run build   # builds the client to client/dist
+npm start       # one process: the game page and the server on http://localhost:3001
+```
+
+The server listens on `PORT` (default 3001). Without a build it serves only the game server, and you use `npm run dev:client` instead.
+
+## Deploy
+
+The game runs on [Fly.io](https://fly.io) as one small machine in Frankfurt, built from the `Dockerfile` with the settings in `fly.toml`. Live URL: *(added after the first deploy)*.
+
+```sh
+fly deploy      # build the image and roll it out
+fly status      # should list exactly 1 machine
+fly logs        # server log
+```
+
+- **One machine only.** Rooms live in the server's memory, so a second machine would split players into separate sets of rooms. If `fly status` ever shows 2, run `fly scale count 1`.
+- **A deploy ends every open room** (the machine restarts). Deploy when nobody is playing.
+- No `DEV_*` variables in production: rounds need 4 players and last 180 s.
+
 ## Tests
 
 ```sh

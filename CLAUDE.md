@@ -35,10 +35,17 @@ The client uses **Phaser 4**. Most examples online are for Phaser 3, and some AP
 ## Commands
 - `npm install`: install all workspaces (run from the repo root)
 - `npm test`: Vitest in `shared/`
-- `npm run e2e`: socket-level end-to-end checks in `server/scripts/` (start `npm run dev:server` first, without `DEV_MIN_PLAYERS` or `DEV_ROUND_SECONDS`). The last one, `e2e-round.ts`, plays a whole round with 4 bots and takes about a minute.
+- `npm run e2e`: socket-level end-to-end checks in `server/scripts/` (start `npm run dev:server` first, without `DEV_MIN_PLAYERS` or `DEV_ROUND_SECONDS`). The last one, `e2e-round.ts`, plays two rounds with 4 bots (a full round, then one the Host leaves) and takes about 1.5 minutes.
 - `npm run typecheck`: `tsc` in every workspace
 - `npm run dev:server`: game server with `tsx watch` on http://localhost:3001 (`GET /health` → `ok`)
 - `npm run dev:client`: Vite dev server on http://localhost:8080 (no `log.js`, no telemetry)
-- `npm run build -w @yjgh/client`: production build to `client/dist/`
 - Env overrides: server `PORT`, `CLIENT_ORIGIN`; client `VITE_SERVER_URL`. Defaults live in `shared/src/constants.ts`.
+- `npm run build`: builds the client to `client/dist/`; then `npm start` runs one process on `PORT` (default 3001) that serves the game page and Socket.io from the same origin, as in production.
 - Solo/small testing: `DEV_MIN_PLAYERS` lowers the start minimum (1–4). PowerShell: `$env:DEV_MIN_PLAYERS=1; npm run dev:server`. `DEV_ROUND_SECONDS` shortens the round (default 180 s), e.g. `$env:DEV_ROUND_SECONDS=40`. Never set either in production.
+
+## Deploy (Fly.io)
+- `Dockerfile` (Node 22) builds every workspace and runs `npm start`; `fly.toml` runs it as **one** `shared-cpu-1x` machine in `fra`, `PORT=8080`, health check on `/health`, never auto-stopped.
+- **Keep it to one machine.** Rooms live in memory; a second machine splits players into separate rooms. Never add autoscaling or a second region.
+- `fly deploy` restarts the machine and ends every open room. The user runs every `fly` command; don't run them yourself.
+- Never set `DEV_MIN_PLAYERS` or `DEV_ROUND_SECONDS` in `fly.toml`.
+- In production the client connects to its own origin (`VITE_SERVER_URL` only overrides it). Joins are limited to 10 per minute per IP (PRD §9.8), using Fly's `Fly-Client-IP` header; localhost is exempt so the e2e bots and dev tabs keep working.

@@ -1,0 +1,19 @@
+# Kept out of the Docker build context (and so out of the image).
+node_modules
+**/node_modules
+client/dist
+dist
+.git
+.gitignore
+.gitattributes
+.env
+.env.*
+PRD.md
+docs
+*.log
+.claude
+.vscode
+.idea
+Dockerfile
+.dockerignore
+fly.toml

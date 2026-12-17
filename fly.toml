@@ -1,0 +1,39 @@
+# Fly.io config (Day 3 Block 6). Deploy with `fly deploy`.
+#
+# ONE MACHINE ONLY: rooms live in the server's memory, so a second machine would split players
+# across two separate sets of rooms. Nothing here scales out, and the launch uses --ha=false.
+# A deploy restarts the machine and ends every open room: deploy when nobody is playing.
+# No DEV_* variables here, ever (production needs 4 players and 180 s rounds).
+
+app = "you-just-got-here"
+primary_region = "fra"
+
+[build]
+  dockerfile = "Dockerfile"
+
+[env]
+  PORT = "8080"
+
+[http_service]
+  internal_port = 8080
+  force_https = true
+  # Keep the one machine running: a stopped machine would drop every room.
+  auto_stop_machines = "off"
+  auto_start_machines = true
+  min_machines_running = 1
+
+  [http_service.concurrency]
+    type = "connections"
+    soft_limit = 200
+    hard_limit = 250
+
+  [[http_service.checks]]
+    method = "GET"
+    path = "/health"
+    interval = "15s"
+    timeout = "5s"
+    grace_period = "10s"
+
+[[vm]]
+  size = "shared-cpu-1x"
+  memory = "512mb"

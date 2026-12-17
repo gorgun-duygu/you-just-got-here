@@ -1,7 +1,7 @@
 /// <reference types="vite/client" />
 
 interface ImportMetaEnv {
-    /** Game server URL; defaults to http://localhost:DEFAULT_SERVER_PORT. */
+    /** Game server URL. Default: http://localhost:DEFAULT_SERVER_PORT in dev, the page's own origin in a build. */
     readonly VITE_SERVER_URL?: string;
 }
 

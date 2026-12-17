@@ -11,7 +11,9 @@
     "dev:client": "npm run dev -w @yjgh/client",
     "test": "npm test -w @yjgh/shared",
     "e2e": "npm run e2e -w @yjgh/server",
-    "typecheck": "npm run typecheck --workspaces --if-present"
+    "typecheck": "npm run typecheck --workspaces --if-present",
+    "build": "npm run build -w @yjgh/client",
+    "start": "npm start -w @yjgh/server"
   },
   "overrides": {
     "ws": "^8.23.1"

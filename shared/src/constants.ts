@@ -140,6 +140,8 @@ export const RENDER_COLORS = {
   /** Ring around a Flattered Host (FR-19). */
   flattered: '#ff9ecf',
 } as const;
+/** Opacity of an avatar whose player is reconnecting (FR-17). Client rendering only. */
+export const AWAY_AVATAR_ALPHA = 0.45;
 /** Opacity of the Host's plate cone. Client rendering only. */
 export const HOST_CONE_ALPHA = 0.12;
 /** Radius (m) of the plate drawn next to a Guest who is being offered food. Client rendering only. */
@@ -224,6 +226,22 @@ export const ROUND_MS = 180_000;
 export const ROOM_EMPTY_TTL_MS = 5 * 60_000;
 /** How often the server looks for empty rooms to delete (ms). */
 export const ROOM_SWEEP_INTERVAL_MS = 30_000;
+
+/** FR-17: a Guest who drops out keeps their place this long (ms); after it they leave the round (and the room). */
+export const RECONNECT_GUEST_MS = 30_000;
+/** FR-17: the round is voided once the Host has been gone longer than this (ms). */
+export const RECONNECT_HOST_MS = 15_000;
+/** FR-17: no input for this long (ms) while playing → "Still there?". */
+export const AFK_PROMPT_MS = 60_000;
+/** FR-17: no input for this long (ms) while playing → treated as disconnected. */
+export const AFK_DROP_MS = 90_000;
+/** PRD §9.8: create/join attempts allowed per IP in JOIN_RATE_WINDOW_MS. */
+export const JOIN_RATE_MAX = 10;
+/** PRD §9.8: the join rate-limit window (ms). */
+export const JOIN_RATE_WINDOW_MS = 60_000;
+
+/** FR-17: random bytes in a session token (shown as base64url). */
+export const SESSION_TOKEN_BYTES = 18;
 
 /**
  * Player colours, indexed by PlayerInfo.colorIndex. Okabe–Ito palette (colour-blind safe);

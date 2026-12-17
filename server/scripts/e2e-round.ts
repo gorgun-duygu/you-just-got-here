@@ -1,6 +1,8 @@
 // End-to-end round (Day 2 Block 9): four bot players (the minimum) play a real round over sockets against
 // the dev server: a plate refused, a plate eaten, a plate rescued by a compliment (FR-19), a
-// missing-item try at the door, both Guests pick up their coat and shoes and escape (2 of 3 Guests is a majority) → "guests win", with the right results.
+// missing-item try at the door, a Guest dropping out and coming back with their session token (FR-17),
+// both Guests pick up their coat and shoes and escape (2 of 3 Guests is a majority) → "guests win", with
+// the right results. Then a second round where the Host drops out for good → void (FR-17).
 // Run: npm run e2e (needs `npm run dev:server`, without DEV_MIN_PLAYERS / DEV_ROUND_SECONDS).
 import { io, type Socket } from 'socket.io-client';
 import {
@@ -16,6 +18,8 @@ import {
   INPUT_MIN_INTERVAL_MS,
   PICKUP_HOLD_MS,
   PLATE_COOLDOWN_MS,
+  RECONNECT_HOST_MS,
+  RESULTS_MIN_MS,
   REFUSAL_IMMUNITY_MS,
   REFUSAL_WINDOW_MS,
   S2C,
@@ -28,6 +32,7 @@ import {
   type ClientToServerEvents,
   type ItemKind,
   type JoinResult,
+  type RoomState,
   type RoundEndMsg,
   type ServerToClientEvents,
   type Snapshot,
@@ -52,6 +57,8 @@ interface Ev { name: string; msg: any; at: number }
 /** One fake player: a socket, the newest snapshot, every event it received, and its input state. */
 class Bot {
   id = '';
+  token = '';
+  room: RoomState | null = null;
   snap: Snapshot | null = null;
   events: Ev[] = [];
   seq = 0;
@@ -66,7 +73,7 @@ class Bot {
       S2C.ItemPicked, S2C.GuestEscaped, S2C.MissingItem, S2C.Compliment, S2C.TeaBrewed, S2C.Error] as const) {
       (s as any).on(ev, record(ev));
     }
-    (s as any).on(S2C.RoomState, (st: any) => { this.phase = st.phase; });
+    (s as any).on(S2C.RoomState, (st: any) => { this.phase = st.phase; this.room = st; });
     s.on(S2C.LatencyPing, (ack) => ack());
   }
   phase = '';
@@ -161,23 +168,40 @@ async function pickUp(bot: Bot, kind: ItemKind): Promise<void> {
   check(`${bot.name} picks up their ${kind}`, picked !== null);
 }
 
+const connect = () => new Promise<Sock>((resolve, reject) => {
+  const s: Sock = io(URL, { transports: ['websocket'], forceNew: true });
+  s.on('connect', () => resolve(s));
+  s.on('connect_error', (e) => reject(new Error(`Cannot reach ${URL} — is the dev server running? (${e.message})`)));
+});
+const ackJoin = (s: Sock, ev: typeof C2S.RoomCreate | typeof C2S.RoomJoin, payload: any) =>
+  (s.timeout(3000) as any).emitWithAck(ev, payload) as Promise<JoinResult>;
+
+/** FR-17: a bot drops its connection, then comes back on a new socket with its token. */
+async function dropAndReturn(old: Bot, code: string, awayMs: number, check: (away: Bot) => Promise<void>): Promise<{ bot: Bot; res: JoinResult }> {
+  old.s.disconnect();
+  await wait(300);
+  await check(old);
+  await wait(awayMs);
+  const bot = new Bot(old.name, await connect());
+  const res = await ackJoin(bot.s, C2S.RoomJoin, { code, nickname: old.name, token: old.token });
+  if (res.ok) { bot.id = res.playerId; bot.token = res.token; }
+  return { bot, res };
+}
+
 async function main(): Promise<void> {
   // --- Room with 4 players ---------------------------------------------------------------
-  const socks = await Promise.all([0, 1, 2, 3].map(() => new Promise<Sock>((resolve, reject) => {
-    const s: Sock = io(URL, { transports: ['websocket'], forceNew: true });
-    s.on('connect', () => resolve(s));
-    s.on('connect_error', (e) => reject(new Error(`Cannot reach ${URL} — is the dev server running? (${e.message})`)));
-  })));
+  const socks = await Promise.all([0, 1, 2, 3].map(() => connect()));
   const bots = socks.map((s, i) => new Bot(['Ana', 'Bo', 'Cem', 'Dee'][i]!, s));
-  const ackJoin = (s: Sock, ev: typeof C2S.RoomCreate | typeof C2S.RoomJoin, payload: any) =>
-    (s.timeout(3000) as any).emitWithAck(ev, payload) as Promise<JoinResult>;
   const created = await ackJoin(bots[0]!.s, C2S.RoomCreate, { nickname: 'Ana' });
   if (!created.ok) throw new Error('create failed');
   bots[0]!.id = created.playerId;
+  bots[0]!.token = created.token;
+  const code = created.state.code;
   for (const b of bots.slice(1)) {
-    const r = await ackJoin(b.s, C2S.RoomJoin, { code: created.state.code, nickname: b.name });
+    const r = await ackJoin(b.s, C2S.RoomJoin, { code, nickname: b.name });
     if (!r.ok) throw new Error(`join failed: ${r.error.code}`);
     b.id = r.playerId;
+    b.token = r.token;
     b.s.emit(C2S.RoomReady, { ready: true });
   }
   await wait(200);
@@ -185,7 +209,10 @@ async function main(): Promise<void> {
   const start = await bots[0]!.waitFor(S2C.RoundStart);
   check('round starts', start !== null);
   const host = bots.find((b) => b.id === start.hostId)!;
-  const [A, B, C] = bots.filter((b) => b !== host) as [Bot, Bot, Bot];
+  let [A, B, C] = bots.filter((b) => b !== host) as [Bot, Bot, Bot];
+  // C stays put all round; a real idle player would get "Still there?" at 60 s (FR-17), so C sends
+  // an unchanged input now and then.
+  const keepAlive = setInterval(() => void C.send(), 20_000);
   console.log(`      Host: ${host.name}, Guests: ${A.name} (plates), ${B.name}, ${C.name} (stays)`);
   await wait(COUNTDOWN_MS + 400);
   check('phase playing with snapshots', bots.every((b) => b.phase === 'playing' && b.me()));
@@ -259,6 +286,33 @@ async function main(): Promise<void> {
   await B.stop();
   check(`${B.name} at the door without shoes → "Where are my shoes?!"`, JSON.stringify(missing?.missing) === '["shoes"]', JSON.stringify(missing));
   await pickUp(B, 'shoes');
+
+  // --- 4b. A drops out and comes back with the session token (FR-17) ----------------------------
+  const aBefore = { ...A.pos() };
+  const aIdx = bots.indexOf(A);
+  const back = await dropAndReturn(A, code, 1500, async (away) => {
+    const seen = B.snap?.avatars.find((a) => a.id === away.id);
+    check(`${away.name} drops out: frozen in place with "reconnecting…"`,
+      seen?.away === true && dist(seen, aBefore) < 0.05, JSON.stringify(seen && { away: seen.away, x: seen.x, y: seen.y }));
+    check(`the lobby list shows ${away.name} as not connected`,
+      B.room?.players.find((p) => p.id === away.id)?.connected === false);
+    const stranger = await connect();
+    const noToken = await ackJoin(stranger, C2S.RoomJoin, { code, nickname: 'Eve' });
+    const badToken = await ackJoin(stranger, C2S.RoomJoin, { code, nickname: away.name, token: 'x'.repeat(24) });
+    check('mid-round joins without the right token are still refused',
+      !noToken.ok && noToken.error.code === 'ROUND_IN_PROGRESS' && !badToken.ok && badToken.error.code === 'ROUND_IN_PROGRESS');
+    stranger.disconnect();
+  });
+  check(`${A.name} comes back with the token: same player id`,
+    back.res.ok && back.res.resumed && back.res.playerId === A.id, JSON.stringify(back.res.ok ? { resumed: back.res.resumed } : back.res.error));
+  A = back.bot;
+  bots[aIdx] = A;
+  await wait(300);
+  check(`${A.name} is back where they were, no longer away`,
+    A.me() !== undefined && !A.me()!.away && dist(A.pos(), aBefore) < 0.05, JSON.stringify(A.me()));
+  check(`${A.name} still carries coat and shoes`,
+    A.snap!.items.filter((i) => i.ownerId === A.id && i.carried).length === 2);
+  check(`${A.name} shows as connected again`, B.room?.players.find((p) => p.id === A.id)?.connected === true);
   check(`the snapshot shows ${A.name}'s and ${B.name}'s 4 items carried, nobody else's`,
     A.snap!.items.filter((i) => i.carried).every((i) => i.ownerId === A.id || i.ownerId === B.id)
       && A.snap!.items.filter((i) => i.carried).length === 4);
@@ -290,6 +344,31 @@ async function main(): Promise<void> {
   check('both escape times on the results', ra?.escapedAtMs != null && rb?.escapedAtMs != null && ra.escapedAtMs < rb.escapedAtMs);
   check(`most polite: ${A.name} with 3`, end?.mostPolite?.id === A.id && end.mostPolite.noThankYous === 3);
   check('no errors from the server', bots.every((b) => !b.events.some((e) => e.name === S2C.Error)));
+
+  clearInterval(keepAlive);
+
+  // --- 7. Round 2: the Host drops out for good → void after 15 s (FR-17) ----------------------
+  await wait(RESULTS_MIN_MS + 200);
+  since = Date.now();
+  bots[0]!.s.emit(C2S.RoomAgain);
+  const start2 = await bots[0]!.waitFor(S2C.RoundStart, () => true, 2000, since);
+  check('round 2 starts', start2 !== null);
+  const host2 = bots.find((b) => b.id === start2?.hostId);
+  if (!host2) throw new Error('no Host in round 2');
+  const watcher = bots.find((b) => b !== host2)!;
+  await wait(COUNTDOWN_MS + 400);
+  const leftAt = Date.now();
+  host2.s.disconnect();
+  await wait(500);
+  check(`round 2: the Host (${host2.name}) drops out → shown as away`,
+    watcher.snap?.avatars.find((a) => a.id === host2.id)?.away === true);
+  const end2: RoundEndMsg | null = await watcher.waitFor(S2C.RoundEnd, () => true, RECONNECT_HOST_MS + 3000, since);
+  const after = (Date.now() - leftAt) / 1000;
+  check('round 2 is void: "The Host left — no winner"', end2?.winner === 'none' && end2.reason === 'hostLeft',
+    JSON.stringify(end2 && { w: end2.winner, r: end2.reason }));
+  check('…after the Host was gone more than 15 s', after > RECONNECT_HOST_MS / 1000 && after < RECONNECT_HOST_MS / 1000 + 2, `${after.toFixed(1)} s`);
+  await wait(200);
+  check('round 2: phase results', bots.filter((b) => b !== host2).every((b) => b.phase === 'results'));
 
   for (const b of bots) b.s.disconnect();
 }

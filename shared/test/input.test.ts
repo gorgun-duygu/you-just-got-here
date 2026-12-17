@@ -8,6 +8,9 @@ import {
   INPUT_MIN_INTERVAL_MS,
   INPUT_RATE_WINDOW_MS,
   allowInput,
+  allowJoin,
+  JOIN_RATE_MAX,
+  JOIN_RATE_WINDOW_MS,
   assignSpawns,
   risingEdges,
   roundForSnapshot,
@@ -98,5 +101,25 @@ describe('roundForSnapshot', () => {
   it('rounds to millimetres', () => {
     expect(roundForSnapshot(1.23456)).toBe(1.235);
     expect(roundForSnapshot(-0.0004)).toBe(-0);
+  });
+});
+
+describe('allowJoin (10 per minute per IP, PRD §9.8)', () => {
+  it('allows 10 attempts, refuses the 11th', () => {
+    const stamps: number[] = [];
+    for (let i = 0; i < JOIN_RATE_MAX; i++) expect(allowJoin(stamps, i * 1000)).toBe(true);
+    expect(allowJoin(stamps, 10_000)).toBe(false);
+  });
+  it('frees up one window after the first counted attempt', () => {
+    const stamps: number[] = [];
+    for (let i = 0; i < JOIN_RATE_MAX; i++) allowJoin(stamps, i * 1000);
+    expect(allowJoin(stamps, JOIN_RATE_WINDOW_MS - 1)).toBe(false);
+    expect(allowJoin(stamps, JOIN_RATE_WINDOW_MS)).toBe(true);
+    expect(allowJoin(stamps, JOIN_RATE_WINDOW_MS + 1)).toBe(false); // the 2nd attempt (at 1 s) is still counted
+  });
+  it('does not count refused attempts', () => {
+    const stamps: number[] = [];
+    for (let i = 0; i < 30; i++) allowJoin(stamps, 0);
+    expect(stamps).toHaveLength(JOIN_RATE_MAX);
   });
 });

@@ -1,7 +1,14 @@
 import type { Server, Socket } from 'socket.io';
 import {
+  AFK_DROP_MS,
   C2S,
   COUNTDOWN_MS,
+  RECONNECT_GUEST_MS,
+  afkStage,
+  allowJoin,
+  JOIN_RATE_WINDOW_MS,
+  ROOM_SWEEP_INTERVAL_MS,
+  isSessionToken,
   PING_INTERVAL_MS,
   PING_TIMEOUT_MS,
   POSITION_LOG_INTERVAL_MS,
@@ -27,8 +34,10 @@ import {
   type RoundResult,
   type ServerToClientEvents,
 } from '@yjgh/shared';
-import { createSim, drainEvents, roundResult, roundSummary, startClock, stepSim, stopSim } from '../game/RoundSim';
-import { RoomStore, toRoomState, type Room } from '../rooms/RoomStore';
+import {
+  createSim, drainEvents, markAway, markBack, roundResult, roundSummary, startClock, stepSim, stopSim,
+} from '../game/RoundSim';
+import { RoomStore, toRoomState, type Player, type Room } from '../rooms/RoomStore';
 
 interface SocketData {
   playerId?: string;
@@ -47,11 +56,35 @@ const MESSAGES: Record<ErrorCode, string> = {
   INVALID_CODE: 'Room codes are 4 letters',
   NOT_CREATOR: 'Only the room creator can do that',
   CANNOT_START: 'Not everyone is ready yet',
+  RATE_LIMITED: 'Too many tries — wait a minute',
 };
+
+/** Same machine: local dev and the e2e bots open many rooms quickly, so they skip the join limit. */
+const LOOPBACK = new Set(['127.0.0.1', '::1', '::ffff:127.0.0.1']);
+
+/**
+ * The player's IP for the join limit (PRD §9.8). On Fly.io every connection comes through its proxy,
+ * which puts the real address in `Fly-Client-IP`; that header is only trusted there (FLY_APP_NAME is set).
+ */
+function clientIp(socket: GameSocket): string {
+  const fly = socket.handshake.headers['fly-client-ip'];
+  if (process.env.FLY_APP_NAME && typeof fly === 'string' && fly) return fly;
+  return socket.handshake.address;
+}
 
 const err = (code: ErrorCode): ErrorMsg => ({ code, message: MESSAGES[code] });
 const nameOf = (room: Room, id: string): string => room.players.find((p) => p.id === id)?.nickname ?? id;
 const fail = (code: ErrorCode): JoinResult => ({ ok: false, error: err(code) });
+
+/** FR-17: a dropped socket keeps its place only once roles are dealt (the countdown and the round). */
+const keepsPlace = (room: Room): boolean => room.phase === 'countdown' || room.phase === 'playing';
+
+const OUTCOME: Record<RoundResult['reason'], string> = {
+  escapes: 'enough Guests escaped',
+  timeout: 'time ran out',
+  hostLeft: 'void: the Host left',
+  tooFewGuests: 'void: fewer than 2 Guests left',
+};
 
 export function registerLobbyHandlers(
   io: GameServer,
@@ -59,6 +92,21 @@ export function registerLobbyHandlers(
   minPlayers: number,
   roundMs: number,
 ): void {
+  /** PRD §9.8: recent create/join attempt times per IP. Never logged or stored anywhere else. */
+  const joinStamps = new Map<string, number[]>();
+  setInterval(() => {
+    const now = Date.now();
+    for (const [ip, stamps] of joinStamps) if (now - (stamps.at(-1) ?? 0) >= JOIN_RATE_WINDOW_MS) joinStamps.delete(ip);
+  }, ROOM_SWEEP_INTERVAL_MS).unref();
+  /** Counts one create/join attempt; false if this IP is over the limit. */
+  const joinAllowed = (socket: GameSocket): boolean => {
+    const ip = clientIp(socket);
+    if (LOOPBACK.has(ip)) return true;
+    let stamps = joinStamps.get(ip);
+    if (!stamps) joinStamps.set(ip, (stamps = []));
+    return allowJoin(stamps, Date.now());
+  };
+
   const broadcast = (room: Room) => {
     io.to(room.code).emit(S2C.RoomState, toRoomState(room, minPlayers));
   };
@@ -81,13 +129,15 @@ export function registerLobbyHandlers(
     room.phase = 'results';
     room.resultsAt = Date.now();
     stopSim(room.sim);
-    console.log(`[room ${room.code}] round ${room.roundNo}: ${result.winner} wins (${result.reason})`);
+    const who = result.winner === 'none' ? 'no winner' : `${result.winner} win${result.winner === 'host' ? 's' : ''}`;
+    console.log(`[room ${room.code}] round ${room.roundNo}: ${who} (${OUTCOME[result.reason]})`);
     if (room.sim) {
       const summary = roundSummary(room.sim, result, room.hostId ?? '', (id) => room.roundNames?.get(id) ?? nameOf(room, id));
       for (const g of summary.guests) {
         const out = g.escapedAtMs === null ? 'stayed' : `escaped at ${(g.escapedAtMs / 1000).toFixed(1)} s`;
         console.log(`[room ${room.code}]   ${g.nickname}: ${out}, ${g.offers} offers: ${g.platesAccepted} eaten, ${g.platesRefused} refused, ${g.platesRescued} rescued; ${g.noThankYous}× 'No, thank you!', ${g.rescues} rescues`);
       }
+      room.lastResult = summary;
       io.to(room.code).emit(S2C.RoundEnd, summary);
     }
     broadcast(room);
@@ -152,6 +202,7 @@ export function registerLobbyHandlers(
       }
       const result = roundResult(sim, now);
       if (result) return endRound(room, result);
+      checkAfk(room, now);
       const moving = [...sim.avatars.values()].some((a) => isMoving(a.input));
       if (moving && now - lastLog >= POSITION_LOG_INTERVAL_MS) {
         lastLog = now;
@@ -162,18 +213,95 @@ export function registerLobbyHandlers(
     }, 1000 / TICK_HZ);
   };
 
+  /**
+   * FR-17: a player's socket dropped mid-round. They keep their place (avatar frozen, "reconnecting…")
+   * for RECONNECT_GUEST_MS; the Host's 15 s limit is checked by the tick (roundResult).
+   */
+  const goAway = (room: Room, player: Player) => {
+    const now = Date.now();
+    player.awaySince = now;
+    if (room.sim) markAway(room.sim, player.id, now);
+    clearTimeout(player.awayTimer);
+    player.awayTimer = setTimeout(() => {
+      if (player.awaySince === undefined || !room.players.includes(player)) return;
+      store.removePlayer(room, player.id);
+      console.log(`[room ${room.code}] ${player.nickname} did not come back: removed (${room.players.length} players)`);
+      if (room.players.length > 0) broadcast(room);
+    }, RECONNECT_GUEST_MS);
+    console.log(`[room ${room.code}] ${player.nickname} dropped out: reconnecting…`);
+    broadcast(room);
+  };
+
+  /** FR-17: the player came back with their token: same id, role, position and items. */
+  const resume = (socket: GameSocket, room: Room, player: Player): JoinResult => {
+    if (socket.data.playerId !== player.id) {
+      // The old socket (if the server hasn't noticed it's dead yet) loses the seat quietly.
+      const old = io.sockets.sockets.get(player.socketId);
+      if (old && old.id !== socket.id) {
+        old.leave(room.code);
+        old.data = {};
+        old.disconnect(true);
+      }
+      leaveCurrentRoom(socket);
+    }
+    clearTimeout(player.awayTimer);
+    const wasAway = player.awaySince !== undefined;
+    delete player.awayTimer;
+    delete player.awaySince;
+    player.socketId = socket.id;
+    if (room.sim) markBack(room.sim, player.id, Date.now());
+    socket.data = { playerId: player.id, roomCode: room.code };
+    socket.join(room.code);
+    console.log(`[room ${room.code}] ${player.nickname} is back${wasAway ? '' : ' (new connection)'}`);
+    broadcast(room);
+    return { ok: true, playerId: player.id, state: toRoomState(room, minPlayers), token: player.token, resumed: true };
+  };
+
+  /** What a returning player missed that the snapshots don't repeat: their own escape, the results. */
+  const catchUp = (socket: GameSocket, room: Room, playerId: string) => {
+    const at = room.sim?.escaped.get(playerId);
+    if (room.sim && at !== undefined && room.phase === 'playing') {
+      socket.emit(S2C.GuestEscaped, { guestId: playerId, elapsedMs: at - room.sim.startedAt });
+    }
+    if (room.phase === 'results' && room.lastResult) socket.emit(S2C.RoundEnd, room.lastResult);
+  };
+
+  /** FR-17 AFK: no input for 60 s → "Still there?"; 90 s → dropped like a lost connection. */
+  const checkAfk = (room: Room, now: number) => {
+    for (const a of room.sim?.avatars.values() ?? []) {
+      if (a.awaySince !== null) continue;
+      const stage = afkStage(a.lastInputAt, now);
+      if (stage === 'active') continue;
+      const player = room.players.find((p) => p.id === a.id);
+      const sock = player ? io.sockets.sockets.get(player.socketId) : undefined;
+      if (!player || !sock) continue;
+      if (stage === 'drop') {
+        console.log(`[room ${room.code}] ${player.nickname} idle for ${AFK_DROP_MS / 1000} s`);
+        sock.disconnect(true); // → the disconnect handler marks them away
+      } else if (!a.afkPrompted) {
+        a.afkPrompted = true;
+        sock.emit(S2C.AfkPrompt, { dropInMs: AFK_DROP_MS - (now - a.lastInputAt) });
+      }
+    }
+  };
+
   /** FR-04: pick the Host, send round:start (role card), switch to playing after the countdown. */
   const startRound = (room: Room) => {
     const ids = room.players.map((p) => p.id);
+    // FR-04: "skipping disconnected players" (FR-17: someone still reconnecting can't be the Host).
+    const live = room.players.filter((p) => p.awaySince === undefined).map((p) => p.id);
+    const candidates = live.length > 0 ? live : ids;
     // Join order for rotation; players who joined since (via "Back to lobby") go at the end.
     for (const id of ids) if (!room.hostOrder.includes(id)) room.hostOrder.push(id);
     // FR-04: random first Host, then the next player in join order, skipping anyone who left.
-    room.hostId = room.roundNo === 0 ? pickFirstHost(ids) : nextHost(room.hostOrder, room.hostId, ids);
+    room.hostId = room.roundNo === 0 ? pickFirstHost(candidates) : nextHost(room.hostOrder, room.hostId, candidates);
     room.roundNames = new Map(room.players.map((p) => [p.id, p.nickname]));
     room.roundNo += 1;
     room.phase = 'countdown';
     stopSim(room.sim);
     room.sim = createSim(ids, room.hostId, room.roundNo); // everyone at their spawn before the countdown
+    delete room.lastResult;
+    for (const p of room.players) if (p.awaySince !== undefined) markAway(room.sim, p.id, p.awaySince);
     const host = room.players.find((p) => p.id === room.hostId);
     console.log(`[room ${room.code}] round ${room.roundNo}: ${room.players.length} players, Host = ${host?.nickname}`);
 
@@ -202,12 +330,13 @@ export function registerLobbyHandlers(
     socket.join(room.code);
     console.log(`[room ${room.code}] ${player.nickname} joined (${room.players.length} players)`);
     broadcast(room);
-    return { ok: true, playerId: player.id, state: toRoomState(room, minPlayers) };
+    return { ok: true, playerId: player.id, state: toRoomState(room, minPlayers), token: player.token, resumed: false };
   };
 
   io.on('connection', (socket) => {
     socket.on(C2S.RoomCreate, (req, ack) => {
       if (typeof ack !== 'function') return;
+      if (!joinAllowed(socket)) return ack(fail('RATE_LIMITED'));
       const nickname = sanitizeNickname(req?.nickname);
       if (!nickname) return ack(fail('INVALID_NICKNAME'));
       leaveCurrentRoom(socket);
@@ -218,12 +347,19 @@ export function registerLobbyHandlers(
 
     socket.on(C2S.RoomJoin, (req, ack) => {
       if (typeof ack !== 'function') return;
+      if (!joinAllowed(socket)) return ack(fail('RATE_LIMITED'));
       const nickname = sanitizeNickname(req?.nickname);
       if (!nickname) return ack(fail('INVALID_NICKNAME'));
       const code = normalizeRoomCode(req?.code);
       if (!code) return ack(fail('INVALID_CODE'));
       const room = store.get(code);
       if (!room) return ack(fail('ROOM_NOT_FOUND'));
+      // FR-17: a known token takes the player's place back, in any phase.
+      const returning = isSessionToken(req?.token) ? room.players.find((p) => p.token === req.token) : undefined;
+      if (returning) {
+        ack(resume(socket, room, returning));
+        return catchUp(socket, room, returning.id);
+      }
       if (room.phase !== 'lobby') return ack(fail('ROUND_IN_PROGRESS'));
       if (room.players.length >= MAX_PLAYERS) return ack(fail('ROOM_FULL'));
       leaveCurrentRoom(socket);
@@ -274,11 +410,15 @@ export function registerLobbyHandlers(
     socket.on(C2S.Input, (raw) => {
       const room = socket.data.roomCode ? store.get(socket.data.roomCode) : undefined;
       const avatar = room?.sim?.avatars.get(socket.data.playerId ?? '');
-      if (!room || !avatar || room.phase !== 'playing') return;
+      if (!room || !avatar || room.phase !== 'playing' || avatar.awaySince !== null) return;
       const input = sanitizeInput(raw);
       if (!input || input.seq <= avatar.input.seq) return;
       const now = Date.now();
       if (!allowInput(avatar.inputStamps, now)) return;
+      avatar.lastInputAt = now; // FR-17 AFK
+      avatar.afkPrompted = false;
+      // Back from a reconnect (FR-17): the new page's Space counter is the new baseline.
+      if (avatar.spaceSeen < 0) avatar.spaceSeen = input.spaceDowns ?? 0;
       // Keys that went down (Q, R…) are kept until the next tick, even if already let go.
       avatar.actionEdges |= risingEdges(avatar.input.actions, input.actions);
       avatar.input = input;
@@ -307,6 +447,12 @@ export function registerLobbyHandlers(
 
     socket.on('disconnect', () => {
       clearInterval(pinger);
+      const room = socket.data.roomCode ? store.get(socket.data.roomCode) : undefined;
+      const player = room?.players.find((p) => p.id === socket.data.playerId);
+      if (room && player && keepsPlace(room)) {
+        socket.data = {};
+        return goAway(room, player); // FR-17: keep the place for a while
+      }
       leaveCurrentRoom(socket);
     });
   });

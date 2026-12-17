@@ -229,6 +229,18 @@ input:focus { outline: 2px solid var(--accent); outline-offset: 1px; }
 }
 .ring text { fill: var(--text); font-weight: 800; font-size: 15px; }
 
+/* FR-17: "Reconnecting…" / "Still there?" over everything. */
+.overlay {
+    position: fixed;
+    inset: 0;
+    display: flex;
+    justify-content: center;
+    align-items: center;
+    background: rgba(30, 29, 36, 0.7);
+    z-index: 30;
+}
+.overlay .panel { text-align: center; }
+
 /* Results screen (FR-15), over the last frame of the round. */
 .results-overlay {
     position: fixed;
@@ -243,6 +255,7 @@ input:focus { outline: 2px solid var(--accent); outline-offset: 1px; }
 .results h1 { text-align: center; margin: 0; }
 .results h1.win-guests { color: #56b4e9; }
 .results h1.win-host { color: var(--accent); }
+.results h1.win-none { color: var(--muted); }
 .results table { width: 100%; border-collapse: collapse; font-variant-numeric: tabular-nums; }
 .results th { color: var(--muted); font-weight: 600; font-size: 0.85rem; text-align: right; padding: 6px 8px; }
 .results td { text-align: right; padding: 6px 8px; border-top: 1px solid var(--line); }

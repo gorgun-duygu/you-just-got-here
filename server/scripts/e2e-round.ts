@@ -4,6 +4,8 @@
 // both Guests pick up their coat and shoes and escape (2 of 3 Guests is a majority) → "guests win", with
 // the right results. Then a second round where the Host drops out for good → void (FR-17).
 // Run: npm run e2e (needs `npm run dev:server`, without DEV_MIN_PLAYERS / DEV_ROUND_SECONDS).
+import { readFileSync } from 'node:fs';
+import { fileURLToPath } from 'node:url';
 import { io, type Socket } from 'socket.io-client';
 import {
   ACTION,
@@ -23,6 +25,8 @@ import {
   REFUSAL_IMMUNITY_MS,
   REFUSAL_WINDOW_MS,
   S2C,
+  TELEMETRY_FILE_NAME,
+  TELEMETRY_KEYS,
   boxAround,
   inPlateCone,
   lineOfSight,
@@ -33,6 +37,7 @@ import {
   type ItemKind,
   type JoinResult,
   type RoomState,
+  type RoundTelemetry,
   type RoundEndMsg,
   type ServerToClientEvents,
   type Snapshot,
@@ -106,6 +111,23 @@ class Bot {
 }
 
 const grid = makeGrid(HOUSE_MAP);
+
+// FR-18: the server's telemetry log (default place: telemetry/ at the repo root, i.e. no TELEMETRY_DIR set).
+const TELEMETRY = fileURLToPath(new globalThis.URL(`../../telemetry/${TELEMETRY_FILE_NAME}`, import.meta.url));
+/** The last telemetry line, read after the server had a moment to write it. */
+async function lastTelemetry(): Promise<{ line: RoundTelemetry | null; raw: string }> {
+  await wait(300);
+  try {
+    const raw = readFileSync(TELEMETRY, 'utf8').trim().split('\n').at(-1) ?? '';
+    return { line: JSON.parse(raw) as RoundTelemetry, raw };
+  } catch {
+    return { line: null, raw: '' };
+  }
+}
+/** Nothing personal in a line: no nickname, player id or room code (FR-18). */
+function anonymous(raw: string, bots: Bot[], code: string): boolean {
+  return raw !== '' && !raw.includes(code) && bots.every((b) => !raw.includes(b.id) && !raw.includes(`"${b.name}"`) && !raw.includes(b.token));
+}
 
 /** Walks a bot along a path until it is within `within` m of `target`. Re-plans if stuck. */
 async function walkTo(bot: Bot, target: Vec2, within: number, label: string, timeoutMs = 25_000): Promise<void> {
@@ -345,6 +367,17 @@ async function main(): Promise<void> {
   check(`most polite: ${A.name} with 3`, end?.mostPolite?.id === A.id && end.mostPolite.noThankYous === 3);
   check('no errors from the server', bots.every((b) => !b.events.some((e) => e.name === S2C.Error)));
 
+  // --- 6b. Telemetry line for round 1 (FR-18) -------------------------------------------------------
+  const t1 = await lastTelemetry();
+  check('telemetry: a line for round 1 with exactly the §13 keys',
+    t1.line !== null && t1.line.roundNo === 1 && JSON.stringify(Object.keys(t1.line)) === JSON.stringify([...TELEMETRY_KEYS]), t1.raw || TELEMETRY);
+  check('telemetry: round 1 numbers match the results',
+    t1.line?.winner === 'guests' && t1.line.reason === 'escapes' && t1.line.guestsAtStart === 3 && t1.line.escapes === 2
+      && t1.line.offers === 3 && t1.line.platesAccepted === 1 && t1.line.refusals === 1
+      && t1.line.compliments === 1 && t1.line.rescues === 1 && t1.line.teaUses === 0 && t1.line.stareUses === 0
+      && t1.line.durationS > 0 && typeof t1.line.avgRttMs === 'number');
+  check('telemetry: no nickname, player id, token or room code in it', anonymous(t1.raw, bots, code));
+
   clearInterval(keepAlive);
 
   // --- 7. Round 2: the Host drops out for good → void after 15 s (FR-17) ----------------------
@@ -369,6 +402,10 @@ async function main(): Promise<void> {
   check('…after the Host was gone more than 15 s', after > RECONNECT_HOST_MS / 1000 && after < RECONNECT_HOST_MS / 1000 + 2, `${after.toFixed(1)} s`);
   await wait(200);
   check('round 2: phase results', bots.filter((b) => b !== host2).every((b) => b.phase === 'results'));
+  const t2 = await lastTelemetry();
+  check('telemetry: round 2 is logged as void / hostLeft, same room id',
+    t2.line?.roundNo === 2 && t2.line.winner === 'void' && t2.line.reason === 'hostLeft' && t2.line.roomId === t1.line?.roomId, t2.raw);
+  check('telemetry: round 2 has nothing personal either', anonymous(t2.raw, bots, code));
 
   for (const b of bots) b.s.disconnect();
 }

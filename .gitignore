@@ -3,6 +3,8 @@ dist/
 coverage/
 *.log
 .env
+# FR-18 round telemetry written by a local server (anonymous, but not for the repo)
+telemetry/
 .env.*
 .DS_Store
 

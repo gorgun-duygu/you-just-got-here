@@ -32,9 +32,12 @@ COPY --from=build /app/server server/
 COPY --from=build /app/client/package.json client/
 COPY --from=build /app/client/dist client/dist/
 
-# Don't run as root.
-USER node
+# FR-18 round telemetry goes to /data (a Fly volume, see fly.toml).
+ENV TELEMETRY_DIR=/data
 
 # The port comes from PORT (fly.toml sets it to 8080).
 EXPOSE 8080
-CMD ["npm", "start"]
+
+# Fly mounts the volume owned by root, so start as root only to hand /data to the `node` user,
+# then run the server as `node` (setpriv is part of util-linux in the Debian image).
+CMD ["sh", "-c", "mkdir -p \"$TELEMETRY_DIR\" && chown node:node \"$TELEMETRY_DIR\" && exec setpriv --reuid=node --regid=node --init-groups env HOME=/home/node npm start"]

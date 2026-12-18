@@ -18,6 +18,7 @@ import {
     HOST_RENDER_SCALE,
     HOUSE_MAP,
     ITEM_RENDER_SIZE_M,
+    MY_ITEM_RING,
     PLATE_CONE_HALF_ANGLE_RAD,
     PLATE_RANGE_M,
     PLATE_RENDER_RADIUS_M,
@@ -58,6 +59,12 @@ interface AvatarSprite {
     radius: number; // px
 }
 
+/** A coat or pair of shoes on the floor; your own items also get a pulsing ring. */
+interface ItemSprite {
+    img: GameObjects.Image;
+    ring: GameObjects.Graphics | null;
+}
+
 /** A text on a rounded box (speech bubble or prompt). */
 interface Label {
     bg: GameObjects.Graphics;
@@ -76,7 +83,7 @@ export class Game extends Scene
 {
     private keys: MoveKeys | null = null;
     private avatars = new Map<string, AvatarSprite>();
-    private items = new Map<string, GameObjects.Image>();
+    private items = new Map<string, ItemSprite>();
     /** The Host's own plate cone (120°, PLATE_RANGE_M), drawn only on the Host's screen. */
     private cone: GameObjects.Graphics | null = null;
     /** One speech bubble per player, reused. */
@@ -150,8 +157,8 @@ export class Game extends Scene
                 | (k.stare.isDown ? ACTION.stare : 0) | (k.compliment.isDown ? ACTION.compliment : 0);
             sendInput(x, y, actions);
         }
-        this.drawItems(session.snapshots.latest()?.items ?? []);
         const now = performance.now();
+        this.drawItems(session.snapshots.latest()?.items ?? [], now);
         const poses = session.snapshots.sample(now);
         // State that isn't interpolated (refusals, fullness) comes from the newest snapshot, so
         // e.g. the refusing player's dots fill without the interpolation delay.
@@ -385,20 +392,32 @@ export class Game extends Scene
         return (player?.colorIndex ?? 0) % PLAYER_COLORS.length;
     }
 
-    /** The kit's coat on a hanger or pair of trainers, in the owner's colour (FR-31). */
-    private makeItem (item: ItemState): GameObjects.Image
+    /**
+     * The kit's coat on a hanger or pair of trainers, in the owner's colour (FR-31). Your own
+     * items also get a ring in your colour, drawn once and pulsed by scaling (no per-frame redraw).
+     */
+    private makeItem (item: ItemState): ItemSprite
     {
         const s = this.px(ITEM_RENDER_SIZE_M);
         const i = this.colourIndexOf(item.ownerId);
-        return this.add.image(0, 0, item.kind === 'coat' ? TEX.coat(i) : TEX.shoes(i))
+        const img = this.add.image(0, 0, item.kind === 'coat' ? TEX.coat(i) : TEX.shoes(i))
             .setDisplaySize(s, s)
             .setDepth(RENDER_DEPTH.item); // above the floor, under every avatar
+        let ring: GameObjects.Graphics | null = null;
+        if (item.ownerId === session.me)
+        {
+            ring = this.add.graphics().setDepth(RENDER_DEPTH.item);
+            ring.lineStyle(MY_ITEM_RING.linePx, hex(PLAYER_COLORS[i] ?? RENDER_COLORS.outline), MY_ITEM_RING.alpha);
+            ring.strokeCircle(0, 0, s * MY_ITEM_RING.radius);
+        }
+        return { img, ring };
     }
 
     /** Items on the floor; carried ones are hidden. Items don't move, so the newest snapshot is enough. */
-    private drawItems (items: readonly ItemState[])
+    private drawItems (items: readonly ItemState[], now: number)
     {
         const seen = new Set<string>();
+        const pulse = 1 + MY_ITEM_RING.pulse * Math.sin((now / MY_ITEM_RING.periodMs) * Math.PI * 2);
         for (const item of items)
         {
             seen.add(item.id);
@@ -408,14 +427,16 @@ export class Game extends Scene
                 g = this.makeItem(item);
                 this.items.set(item.id, g);
             }
-            g.setPosition(this.ox + this.px(item.x), this.oy + this.px(item.y));
-            g.setVisible(!item.carried);
+            const x = this.ox + this.px(item.x), y = this.oy + this.px(item.y);
+            g.img.setPosition(x, y).setVisible(!item.carried);
+            g.ring?.setPosition(x, y).setScale(pulse).setVisible(!item.carried);
         }
         for (const [id, g] of this.items)
         {
             if (!seen.has(id))
             {
-                g.destroy();
+                g.img.destroy();
+                g.ring?.destroy();
                 this.items.delete(id);
             }
         }

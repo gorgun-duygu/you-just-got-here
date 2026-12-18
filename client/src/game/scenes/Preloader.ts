@@ -54,7 +54,7 @@ export class Preloader extends Scene
         }));
         if (!this.textures.exists(TEX.house))
         {
-            this.textures.addCanvas(TEX.house, paintHouse({ kilim, doily, teaGlass }, HOUSE_RENDER_SCALE));
+            this.textures.addCanvas(TEX.house, paintHouse({ kilim, doily }, HOUSE_RENDER_SCALE));
         }
     }
 }

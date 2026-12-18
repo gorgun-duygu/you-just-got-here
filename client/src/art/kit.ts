@@ -48,7 +48,7 @@ export function kitSvg(name: KitName, colour?: string, size?: { w: number; h: nu
             svg = swap(svg, KIT_PLACEHOLDER.knitStripe, dark);
             svg = swap(svg, KIT_PLACEHOLDER.knit, colour);
         }
-        // Coat, shoes, and the trainers the front-view Guest holds.
+        // Coat and shoes.
         svg = swap(svg, KIT_PLACEHOLDER.ownerDark, dark);
         svg = swap(svg, KIT_PLACEHOLDER.owner, colour);
     }

@@ -1,6 +1,8 @@
 import {
     DOILY_M,
+    DOOR_GLOW_ALPHA,
     FLOOR_PATTERN_M,
+    HALL_DECOR_M,
     HOUSE_LINE_PX,
     HOUSE_MAP,
     KILIM_CELL_M,
@@ -22,7 +24,6 @@ type RoomName = keyof typeof RENDER_COLORS.floor;
 export interface HouseArt {
     kilim: HTMLImageElement;
     doily: HTMLImageElement;
-    teaGlass: HTMLImageElement;
 }
 
 const px = (m: number) => m * PX_PER_M;
@@ -71,6 +72,63 @@ function disc(c: Ctx, x: number, y: number, r: number, fill: string, outline = t
 function image(c: Ctx, img: HTMLImageElement, cx: number, cy: number, size: number)
 {
     c.drawImage(img, cx - size / 2, cy - size / 2, size, size);
+}
+
+/**
+ * A çini-rimmed dish of lokum and cookies (tables, counter). Purely decoration: the tea glass is
+ * kept for the Host's Q, so it never appears as furniture.
+ */
+function treats(c: Ctx, cx: number, cy: number, size: number)
+{
+    const r = size / 2;
+    disc(c, cx, cy, r, PALETTE.lace);
+    c.beginPath();
+    c.arc(cx, cy, r * 0.8, 0, Math.PI * 2);
+    c.lineWidth = Math.max(1.5, r * 0.12);
+    c.strokeStyle = RENDER_COLORS.dishRim;
+    c.stroke();
+    // Two round cookies with a few walnut "chips", three lokum cubes dusted with sugar.
+    for (const [dx, dy] of [[-0.3, -0.22], [0.28, 0.26]] as const)
+    {
+        disc(c, cx + dx * r, cy + dy * r, r * 0.3, RENDER_COLORS.cookie);
+        disc(c, cx + dx * r - r * 0.07, cy + dy * r - r * 0.05, r * 0.04, PALETTE.walnut, false);
+        disc(c, cx + dx * r + r * 0.08, cy + dy * r + r * 0.06, r * 0.04, PALETTE.walnut, false);
+    }
+    for (const [dx, dy] of [[0.22, -0.28], [-0.3, 0.25], [0.0, 0.02]] as const)
+    {
+        const s = r * 0.36;
+        shape(c, RENDER_COLORS.lokum, cx + dx * r - s / 2, cy + dy * r - s / 2, s, s, s * 0.25);
+        disc(c, cx + dx * r - s * 0.15, cy + dy * r - s * 0.15, s * 0.1, PALETTE.lace, false);
+    }
+}
+
+/** The warm light at the front door and the doormat inside it: the way out reads at a glance. */
+function doorway(c: Ctx, d: Rect)
+{
+    const cx = px(d.x + d.w / 2), cy = px(d.y + d.h / 2);
+    const g = c.createRadialGradient(cx, cy, 0, cx, cy, px(HALL_DECOR_M.doorGlowR));
+    g.addColorStop(0, RENDER_COLORS.doorGlow);
+    g.addColorStop(1, RENDER_COLORS.doorGlow + '00');
+    c.save();
+    c.globalAlpha = DOOR_GLOW_ALPHA;
+    c.fillStyle = g;
+    c.beginPath();
+    c.arc(cx, cy, px(HALL_DECOR_M.doorGlowR), Math.PI, Math.PI * 2);
+    c.fill();
+    c.restore();
+    const m = HALL_DECOR_M.doormat;
+    const x = px(m.x), y = px(m.y), w = px(m.w), h = px(m.h);
+    shape(c, RENDER_COLORS.doormat, x, y, w, h, 6);
+    c.save();
+    roundRect(c, x + 5, y + 5, w - 10, h - 10, 4);
+    c.lineWidth = 2;
+    c.strokeStyle = RENDER_COLORS.doormatStripe;
+    c.setLineDash([5, 4]);
+    c.stroke();
+    c.setLineDash([]);
+    c.globalAlpha = 0.25;
+    for (let lx = x + 10; lx < x + w - 8; lx += 5) line(c, lx, y + 9, lx, y + h - 9, 1);
+    c.restore();
 }
 
 /** Each room gets its own floor, so it reads without a label. */
@@ -183,6 +241,25 @@ function rug(c: Ctx, r: { x: number; y: number; w: number; h: number }, kilim: H
     c.setLineDash([]);
 }
 
+/** Pairs of slippers lined up down a column (x = centre), from y over span px. */
+function slippers(c: Ctx, x: number, y: number, span: number)
+{
+    const len = px(HALL_DECOR_M.slipperLen);
+    const n = HALL_DECOR_M.slipperPairs;
+    const step = Math.min(px(HALL_DECOR_M.slipperGap), span / Math.max(1, n - 1));
+    for (let i = 0; i < n; i++)
+    {
+        const colour = RENDER_COLORS.slippers[i % RENDER_COLORS.slippers.length] ?? PALETTE.kilim;
+        const cy = y + i * step;
+        for (const dy of [-len * 0.22, len * 0.22])
+        {
+            // Toe to the left (pointing into the hall), a lace band over the toe.
+            shape(c, colour, x - len / 2, cy + dy - len * 0.16, len, len * 0.32, len * 0.16);
+            line(c, x - len * 0.18, cy + dy - len * 0.14, x - len * 0.18, cy + dy + len * 0.14, 2.5);
+        }
+    }
+}
+
 /** One drawing per piece of furniture, by its map name; anything unknown is a plain wooden block. */
 function furniture(c: Ctx, f: Wall, art: HouseArt)
 {
@@ -241,15 +318,15 @@ function furniture(c: Ctx, f: Wall, art: HouseArt)
                 c.stroke();
             }
             shape(c, RENDER_COLORS.water, x + w * 0.65, y + 6, h * 1.2, h - 12, 6);
-            // A tea glass waiting on the counter.
-            image(c, art.teaGlass, x + w * 0.88, y + h / 2, h * 0.9);
+            // A dish of treats waiting on the counter.
+            treats(c, x + w * 0.9, y + h / 2, h * 0.9);
             break;
         }
         case 'kitchen_table':
         case 'coffee_table': {
             shape(c, f.name === 'coffee_table' ? RENDER_COLORS.woodDark : RENDER_COLORS.wood, x, y, w, h, r * 1.5);
-            image(c, art.doily, x + w / 2, y + h / 2, Math.min(doily * 1.3, h * 0.9));
-            image(c, art.teaGlass, x + w / 2, y + h / 2 - 2, Math.min(doily * 0.8, h * 0.6));
+            image(c, art.doily, x + w / 2, y + h / 2, Math.max(doily * 1.3, h * 0.95));
+            treats(c, x + w / 2, y + h / 2, h * 0.7);
             break;
         }
         case 'sofa':
@@ -293,21 +370,65 @@ function furniture(c: Ctx, f: Wall, art: HouseArt)
             disc(c, x + w / 2, y + h / 2, 3, PALETTE.saffron);
             break;
         }
+        case 'shoe_cabinet': {
+            // Ayakkabılık against the wall: two doors with saffron knobs, a doily on top,
+            // and slippers lined up on the floor beside it.
+            shape(c, RENDER_COLORS.wood, x, y, w, h, r);
+            line(c, x + 3, y + h / 2, x + w - 3, y + h / 2);
+            disc(c, x + w * 0.3, y + h * 0.25, 2.5, PALETTE.saffron);
+            disc(c, x + w * 0.3, y + h * 0.75, 2.5, PALETTE.saffron);
+            image(c, art.doily, x + w / 2, y + h * 0.12, w * 0.8);
+            slippers(c, x - px(HALL_DECOR_M.slipperLen) / 2 - 6, y + h * 0.2, h * 0.6);
+            break;
+        }
+        case 'mirror': {
+            // Full-length mirror: walnut frame, pale glass, two shine streaks.
+            shape(c, RENDER_COLORS.woodDark, x, y, w, h, w / 2);
+            shape(c, RENDER_COLORS.mirror, x + 3, y + 4, w - 6, h - 8, (w - 6) / 2);
+            c.save();
+            c.globalAlpha = 0.9;
+            c.strokeStyle = PALETTE.lace;
+            c.lineWidth = 1.5;
+            c.beginPath();
+            c.moveTo(x + 4, y + h * 0.3);
+            c.lineTo(x + w - 4, y + h * 0.22);
+            c.moveTo(x + 4, y + h * 0.4);
+            c.lineTo(x + w - 4, y + h * 0.33);
+            c.stroke();
+            c.restore();
+            break;
+        }
         default:
             shape(c, RENDER_COLORS.wood, x, y, w, h, r);
     }
 }
 
+/**
+ * The front door, drawn over the outer wall and larger than its map rect (the rect still decides
+ * where the door is in the rules): a walnut frame with a rounded top, a çini double door with
+ * panels and saffron handles, and a blue nazar bead hanging in the middle.
+ */
 function door(c: Ctx, d: Rect)
 {
-    const x = px(d.x), y = px(d.y), w = px(d.w), h = px(d.h);
-    shape(c, RENDER_COLORS.door, x, y, w, h, 3);
-    // Two panels and a brass handle.
+    const f = px(HALL_DECOR_M.doorFrame);
+    const x = px(d.x) - f, w = px(d.w) + 2 * f;
+    const y = px(d.y) - px(HALL_DECOR_M.doorRise), h = px(d.y + d.h) - y;
+    shape(c, RENDER_COLORS.woodDark, x, y, w, h, f * 2);
+    const ix = x + f * 0.6, iy = y + f * 0.6, iw = w - f * 1.2, ih = h - f * 0.6;
+    shape(c, RENDER_COLORS.door, ix, iy, iw, ih, f * 1.4);
+    line(c, ix + iw / 2, iy + 2, ix + iw / 2, iy + ih);
     c.strokeStyle = PALETTE.lace;
     c.lineWidth = 1.5;
-    c.strokeRect(x + 5, y + 4, w / 2 - 8, h - 8);
-    c.strokeRect(x + w / 2 + 3, y + 4, w / 2 - 8, h - 8);
-    disc(c, x + w / 2, y + h / 2, 3, PALETTE.saffron);
+    c.strokeRect(ix + 5, iy + 5, iw / 2 - 10, ih - 9);
+    c.strokeRect(ix + iw / 2 + 5, iy + 5, iw / 2 - 10, ih - 9);
+    disc(c, ix + iw / 2 - 6, iy + ih * 0.55, 3, PALETTE.saffron);
+    disc(c, ix + iw / 2 + 6, iy + ih * 0.55, 3, PALETTE.saffron);
+    // Nazar: çini, lace, cini, ink rings.
+    const nx = ix + iw / 2, ny = iy + ih * 0.28;
+    disc(c, nx, ny, 6, RENDER_COLORS.door);
+    disc(c, nx, ny, 4, PALETTE.lace, false);
+    disc(c, nx, ny, 2.6, RENDER_COLORS.dishRim, false);
+    disc(c, nx, ny, 1.2, PALETTE.ink, false);
 }
 
 /** The house at `scale` × PX_PER_M (scale 2 stays sharp when the canvas is scaled up later). */
@@ -322,7 +443,7 @@ export function paintHouse(art: HouseArt, scale: number): HTMLCanvasElement
     c.lineCap = 'round';
     for (const room of HOUSE_MAP.rooms) floor(c, room);
     for (const r of RUGS_M) rug(c, r, art.kilim);
-    door(c, HOUSE_MAP.door);
+    doorway(c, HOUSE_MAP.door);
     for (const w of HOUSE_MAP.walls)
     {
         if (w.kind === 'furniture') furniture(c, w, art);
@@ -333,5 +454,6 @@ export function paintHouse(art: HouseArt, scale: number): HTMLCanvasElement
             c.fill();
         }
     }
+    door(c, HOUSE_MAP.door);
     return canvas;
 }

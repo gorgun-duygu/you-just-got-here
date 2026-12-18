@@ -121,33 +121,95 @@ export const HOST_RENDER_SCALE = 1.15;
 export const AVATAR_NOSE_RADIUS_M = 0.1;
 /** Corner radius (m) of drawn walls and furniture. */
 export const WALL_CORNER_RADIUS_M = 0.06;
-/** Muted Day 1 palette (start of the FR-28 look). Client rendering only. */
-export const RENDER_COLORS = {
-  floor: { bedroom: '#3a3646', bathroom: '#34404a', kitchen: '#403a34', living: '#383d36', hall: '#45403a' },
-  wall: '#6b6577',
-  furniture: '#5a5463',
-  door: '#a0785a',
-  avatarOutline: '#1c1b22',
-  meOutline: '#f4f1ea',
-  initial: '#1c1b22',
-  itemOutline: '#1c1b22',
-  plate: '#f4f1ea',
-  plateRim: '#9a8f7e',
-  /** The Host's own plate cone, drawn faintly in front of them. */
-  hostCone: '#f4f1ea',
-  /** Icy ring around a Guest frozen by the stare (FR-13). */
-  frozen: '#bfe6ff',
-  /** Ring around a Flattered Host (FR-19). */
-  flattered: '#ff9ecf',
-  /** Ring around a player who is talking (FR-16). */
-  speaking: '#7ee081',
+/**
+ * Direction-B "Auntie's Tablecloth" palette (FR-31, client/public/art/direction-b/README.md).
+ * Client rendering only.
+ */
+export const PALETTE = {
+  cini: '#1F5AA6',
+  kilim: '#A8323E',
+  saffron: '#E8A33D',
+  olive: '#6B7F3A',
+  lace: '#FFFDF8',
+  walnut: '#5A3A22',
+  linen: '#EFE6D6',
+  /** Darker walnut for text on light fills (the token initials). */
+  ink: '#3B2616',
+  /** Doily stitching. */
+  thread: '#C9B79A',
 } as const;
+/** In-round colours, built from PALETTE. Client rendering only. */
+export const RENDER_COLORS = {
+  /** Behind the house (the canvas margin). */
+  page: PALETTE.linen,
+  /** Base tone of each room's floor; the pattern on top is drawn by client/src/art/house.ts. */
+  floor: { bedroom: '#E9D3C0', bathroom: '#DCE6EF', kitchen: '#F3EADB', living: '#F3EADB', hall: '#D9B98F' },
+  /** Second tone of each floor pattern (carpet speckle, tile grout, checkers, planks). */
+  floorAlt: { bedroom: '#DFC3AD', bathroom: '#1F5AA6', kitchen: '#C8664A', living: '#E7DAC3', hall: '#C79F72' },
+  wall: PALETTE.walnut,
+  /** Wooden furniture; soft furniture uses its own colour below. */
+  wood: '#8A5A36',
+  woodDark: PALETTE.walnut,
+  sofa: PALETTE.olive,
+  /** Sofa back and arms. */
+  sofaDark: '#5E7033',
+  bedSheet: PALETTE.lace,
+  blanket: PALETTE.kilim,
+  porcelain: PALETTE.lace,
+  water: '#9CC3E6',
+  stove: '#4A4A4F',
+  books: ['#A8323E', '#1F5AA6', '#E8A33D', '#6B7F3A'],
+  door: PALETTE.cini,
+  outline: PALETTE.walnut,
+  avatarOutline: PALETTE.walnut,
+  /** Halo round your own token, so you can find yourself. */
+  meHalo: PALETTE.lace,
+  initial: PALETTE.ink,
+  /** The Auntie's token and her lace headscarf ring. */
+  host: PALETTE.kilim,
+  hostScarf: PALETTE.lace,
+  hostScarfStitch: PALETTE.cini,
+  /** The Host's own plate cone, drawn faintly in front of them. */
+  hostCone: PALETTE.walnut,
+  /** Icy ring around a Guest frozen by the stare (FR-13). */
+  frozen: '#4FA3E0',
+  /** Ring around a Flattered Host (FR-19). */
+  flattered: '#E0679B',
+  /** Ring around a player who is talking (FR-16). */
+  speaking: PALETTE.olive,
+} as const;
+/** Line widths (px) of the house drawing. Client rendering only. */
+export const HOUSE_LINE_PX = { outline: 2.5, detail: 1.5 } as const;
+/** Floor pattern cell sizes (m): bathroom tiles, kitchen checkers, hall planks, bedroom carpet speckle. Client rendering only. */
+export const FLOOR_PATTERN_M = { bathroom: 0.5, kitchen: 0.75, hallPlank: 0.4, carpet: 0.25, tile: 0.625 } as const;
+/** Kilim rugs (m): bedroom, then living room (under the coffee table). x, y, w, h. Client rendering only. */
+export const RUGS_M = [
+  { x: 2.75, y: 1.25, w: 2.5, h: 2.5 },
+  { x: 1.5, y: 8.25, w: 5, h: 2.75 },
+] as const;
+/** Size (m) of a kilim motif on a rug. Client rendering only. */
+export const KILIM_CELL_M = 0.55;
+/** Diameter (m) of a doily on furniture. Client rendering only. */
+export const DOILY_M = 0.55;
+/**
+ * Placeholder colours in the art kit SVGs that are swapped for a player's colour (coat, shoes,
+ * the Guest's jumper). Client rendering only.
+ */
+export const KIT_PLACEHOLDER = { owner: '#E8A33D', ownerDark: '#C98A2E', knit: '#6B7F3A', knitStripe: '#86994F' } as const;
+/** The darker shade of a player colour (back shoe, knit stripes) is the colour times this. Client rendering only. */
+export const KIT_SHADE = 0.78;
+/** Kit icons are rasterised this many times their viewBox size, so they stay sharp. Client rendering only. */
+export const KIT_RASTER_SCALE = 3;
+/** The house image is painted at this many times its on-screen size, so it stays sharp when scaled up. Client rendering only. */
+export const HOUSE_RENDER_SCALE = 2;
+/** Fonts (FR-31): Gluten for titles and bubbles, Nunito for the rest. Self-hosted, no font CDN. */
+export const FONTS = { display: 'Gluten', body: 'Nunito' } as const;
 /** Opacity of an avatar whose player is reconnecting (FR-17). Client rendering only. */
 export const AWAY_AVATAR_ALPHA = 0.45;
 /** Opacity of the Host's plate cone. Client rendering only. */
 export const HOST_CONE_ALPHA = 0.12;
 /** Radius (m) of the plate drawn next to a Guest who is being offered food. Client rendering only. */
-export const PLATE_RENDER_RADIUS_M = 0.2;
+export const PLATE_RENDER_RADIUS_M = 0.24;
 /** A Guest is drawn this much bigger per fullness level (1 + step × F; collision box unchanged). Client rendering only. */
 export const FULLNESS_RENDER_STEP = 0.12;
 /** How long (ms) a speech bubble from a one-off event stays up. Client rendering only. */
@@ -163,7 +225,9 @@ export const HUD_RING_PX = 52;
 export const HUD_RING_STROKE_PX = 4;
 /** Speech bubble / prompt look. Client rendering only. */
 export const BUBBLE_STYLE = {
-  fontPx: 14,
+  fontPx: 15,
+  /** Bubble border width (px). */
+  borderPx: 2.5,
   paddingPx: 6,
   cornerPx: 8,
   /** Gap (m) between the top of an avatar and the bubble. */
@@ -174,38 +238,44 @@ export const BUBBLE_STYLE = {
 } as const;
 /** Colours of bubbles and the refusal prompt. Client rendering only. */
 export const BUBBLE_COLORS = {
-  fill: '#f4f1ea',
-  text: '#1c1b22',
-  promptFill: '#1c1b22',
-  promptText: '#f4f1ea',
-  dotEmpty: '#6b6577',
-  dotFull: '#7fd68b',
+  fill: PALETTE.lace,
+  border: PALETTE.cini,
+  text: PALETTE.kilim,
+  promptFill: PALETTE.walnut,
+  promptBorder: PALETTE.walnut,
+  promptText: PALETTE.lace,
+  dotEmpty: PALETTE.lace,
+  dotFull: PALETTE.saffron,
 } as const;
 /**
  * Phaser draw order, bottom to top. Client rendering only. Phaser's default depth is 0,
  * so the house sits there and everything that must show on top of it is above 0.
  */
 export const RENDER_DEPTH = { house: 0, item: 1, cone: 2, guest: 3, host: 4, me: 5, teapot: 6, bubble: 7 } as const;
-/** Teapot drawn over the locked door (FR-12): body width (m), and gap (m) between the door and the pot. Client rendering only. */
+/** Tea glass drawn over the locked door (FR-12): size (m), and gap (m) between the door and the glass. Client rendering only. */
 export const TEAPOT_RENDER = {
-  sizeM: 0.6,
-  gapM: 0.25,
-  /** Steam wisps above the lid, how far each one bobs (px), and one bob's period (ms). */
-  wisps: 3,
+  sizeM: 0.7,
+  gapM: 0.2,
+  /** Steam wisps above the glass, how far each one bobs (px), and one bob's period (ms). */
+  wisps: 2,
   wispBobPx: 3,
   wispPeriodMs: 900,
   steamLinePx: 2,
-  outlinePx: 2,
-  /** Shape, as fractions of the body width: body height, lid w/h, knob radius, spout reach, handle w/h, wisp length and spacing. */
-  shape: { bodyH: 0.7, lidW: 0.45, lidH: 0.14, knobR: 0.07, spoutX: 0.8, spoutY: -0.35, spoutBaseX: 0.3, spoutBaseY: 0.14, handleW: 0.3, handleH: 0.4, wispLen: 0.35, wispGap: 0.2 },
+  /** Wisp length and spacing, as fractions of the glass size. */
+  wispLen: 0.3,
+  wispGap: 0.22,
 } as const;
-export const TEAPOT_COLORS = { body: '#c9714e', outline: '#1c1b22', lid: '#e8b27a', steam: '#f4f1ea' } as const;
+export const TEAPOT_COLORS = { steam: PALETTE.thread } as const;
 /** Opacity of the steam wisps. Client rendering only. */
-export const TEAPOT_STEAM_ALPHA = 0.8;
+export const TEAPOT_STEAM_ALPHA = 0.9;
 /** Drawn size (m) of a coat or a pair of shoes on the floor. Client rendering only. */
-export const ITEM_RENDER_SIZE_M = 0.45;
+export const ITEM_RENDER_SIZE_M = 0.6;
 /** Outline widths (px) for avatars; your own avatar gets a thicker light ring. */
-export const RENDER_LINE_PX = { avatar: 2, me: 3, frozen: 4, speaking: 3 } as const;
+export const RENDER_LINE_PX = { avatar: 2.5, me: 3, frozen: 4, speaking: 3, scarf: 3 } as const;
+/** Your own token's lace halo is drawn this far (px) outside its edge. Client rendering only. */
+export const ME_HALO_GAP_PX = 3;
+/** The Auntie's lace headscarf ring sits this far inside her token's edge (fraction of the radius). Client rendering only. */
+export const HOST_SCARF_INSET = 0.62;
 /** The frozen ring is drawn this far (px) outside the avatar's edge. Client rendering only. */
 export const FROZEN_RING_GAP_PX = 3;
 /** The speaking ring (FR-16) is drawn this far (px) outside the avatar's edge, outside the frozen ring. Client rendering only. */

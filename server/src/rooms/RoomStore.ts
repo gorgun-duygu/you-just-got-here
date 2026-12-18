@@ -30,6 +30,8 @@ export interface Player {
 }
 
 export interface Room {
+  /** FR-18: random id for telemetry, so the log never holds the room code. Never sent to clients. */
+  id: string;
   code: string;
   creatorId: string;
   phase: Phase;
@@ -69,7 +71,7 @@ export class RoomStore {
 
   create(): Room {
     const code = generateRoomCode((c) => this.rooms.has(c));
-    const room: Room = { code, creatorId: '', phase: 'lobby', players: [], roundNo: 0, hostOrder: [] };
+    const room: Room = { id: randomUUID(), code, creatorId: '', phase: 'lobby', players: [], roundNo: 0, hostOrder: [] };
     this.rooms.set(code, room);
     return room;
   }

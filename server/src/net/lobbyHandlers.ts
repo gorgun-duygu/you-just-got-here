@@ -9,6 +9,7 @@ import {
   JOIN_RATE_WINDOW_MS,
   ROOM_SWEEP_INTERVAL_MS,
   isSessionToken,
+  roundTelemetry,
   iceServers,
   sanitizeVoiceSignal,
   VOICE_SIGNAL_MAX_HZ,
@@ -41,6 +42,7 @@ import {
   createSim, drainEvents, markAway, markBack, roundResult, roundSummary, startClock, stepSim, stopSim,
 } from '../game/RoundSim';
 import { RoomStore, toRoomState, type Player, type Room } from '../rooms/RoomStore';
+import type { Telemetry } from '../telemetry';
 
 interface SocketData {
   playerId?: string;
@@ -94,6 +96,7 @@ export function registerLobbyHandlers(
   store: RoomStore,
   minPlayers: number,
   roundMs: number,
+  telemetry?: Telemetry,
 ): void {
   /** PRD §9.8: recent create/join attempt times per IP. Never logged or stored anywhere else. */
   const joinStamps = new Map<string, number[]>();
@@ -141,6 +144,15 @@ export function registerLobbyHandlers(
         console.log(`[room ${room.code}]   ${g.nickname}: ${out}, ${g.offers} offers: ${g.platesAccepted} eaten, ${g.platesRefused} refused, ${g.platesRescued} rescued; ${g.noThankYous}× 'No, thank you!', ${g.rescues} rescues`);
       }
       room.lastResult = summary;
+      // FR-18: one anonymous line for the round (totals only; see shared/src/telemetry.ts).
+      const now = Date.now();
+      telemetry?.record(roundTelemetry(summary, {
+        roomId: room.id,
+        playedMs: room.sim.startedAt > 0 ? now - room.sim.startedAt : 0,
+        counts: room.sim.counts,
+        rttsMs: room.players.flatMap((p) => (p.rttMs === undefined ? [] : [p.rttMs])),
+        now,
+      }));
       io.to(room.code).emit(S2C.RoundEnd, summary);
     }
     broadcast(room);

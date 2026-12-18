@@ -14,6 +14,7 @@ import {
 } from '@yjgh/shared';
 import { registerLobbyHandlers, type GameServer } from './net/lobbyHandlers';
 import { RoomStore } from './rooms/RoomStore';
+import { createTelemetry } from './telemetry';
 
 // Local settings from the repo root's .env, if there is one (TURN for voice, FR-16). Never committed and
 // kept out of the Docker image; on Fly.io the same names are set as secrets.
@@ -54,7 +55,9 @@ const io: GameServer = new Server(httpServer, {
 });
 
 const store = new RoomStore();
-registerLobbyHandlers(io, store, minPlayers, roundMs);
+// FR-18: round telemetry in TELEMETRY_DIR (a Fly volume in production), else telemetry/ at the repo root.
+const telemetry = createTelemetry(process.env.TELEMETRY_DIR ?? fileURLToPath(new URL('../../telemetry/', import.meta.url)));
+registerLobbyHandlers(io, store, minPlayers, roundMs, telemetry);
 
 io.on('connection', (socket) => {
   console.log(`[io] connected    ${socket.id}`);
@@ -72,6 +75,7 @@ httpServer.listen(port, () => {
   console.log(servesClient
     ? `[server] serving the built client from ${clientDist}`
     : '[server] no client build: use the Vite dev client (npm run dev:client)');
+  console.log(`[server] round telemetry: ${telemetry.file}`);
   // Whether TURN is set up, never the values.
   console.log(`[server] voice: STUN${iceServers(process.env).length > 1 ? ' + TURN' : ' only (no TURN_* settings)'}`);
   if (minPlayers !== MIN_PLAYERS) console.log(`[server] DEV_MIN_PLAYERS: start needs ${minPlayers} player(s)`);

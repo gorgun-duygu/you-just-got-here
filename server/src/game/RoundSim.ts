@@ -52,6 +52,7 @@ import {
   stepGoodbye,
   stepMovement,
   stepPickup,
+  type AbilityCounts,
   type Anim,
   type CleanInput,
   type DoorState,
@@ -215,6 +216,8 @@ export interface RoundSim {
   offersMade: number;
   /** FR-15: per-Guest numbers for the results screen, in join order. Kept even after a Guest escapes or leaves. */
   stats: Map<string, GuestStats>;
+  /** FR-18: the Host's ability uses this round, for telemetry. */
+  counts: AbilityCounts;
   events: SimEvents;
   avatars: Map<string, SimAvatar>;
   timer?: NodeJS.Timeout;
@@ -278,6 +281,7 @@ export function createSim(
     door: { rect: map.door, lockedUntil: 0 },
     offersMade: 0,
     stats: new Map(guests.map((g) => [g.id, noStats()])),
+    counts: { teaUses: 0, stareUses: 0, stareFreezes: 0 },
     events: noEvents(),
     avatars,
   };
@@ -389,6 +393,7 @@ function stepHostTea(sim: RoundSim, a: SimAvatar, h: HostState, now: number): vo
   if (!brewed) return;
   sim.door.lockedUntil = brewed.lockedUntil;
   h.teaReadyAt = brewed.teaReadyAt;
+  sim.counts.teaUses += 1;
   sim.events.teaBrewed.push({ hostId: a.id, lockedUntil: brewed.lockedUntil, lockMs: brewed.lockedUntil - now });
 }
 
@@ -415,6 +420,8 @@ function stepHostStare(sim: RoundSim, a: SimAvatar, h: HostState, now: number): 
     g.compliment = null;
   }
   h.stareReadyAt = now + STARE_COOLDOWN_MS;
+  sim.counts.stareUses += 1; // a miss counts too
+  sim.counts.stareFreezes += frozenIds.length;
   sim.events.stare.push({ hostId: a.id, frozenIds, frozenMs: STARE_FREEZE_MS });
 }
 

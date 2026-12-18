@@ -12,6 +12,12 @@ primary_region = 'fra'
 [env]
   PORT = '8080'
 
+# FR-18: the round telemetry log lives on this volume (TELEMETRY_DIR=/data in the Dockerfile), so it
+# survives deploys. Create it once before deploying: fly volumes create telemetry --size 1 --region fra
+[mounts]
+  source = 'telemetry'
+  destination = '/data'
+
 [http_service]
   internal_port = 8080
   force_https = true

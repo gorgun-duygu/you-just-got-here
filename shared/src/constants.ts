@@ -268,6 +268,14 @@ export const VOICE_SPEAKING_HOLD_MS = 300;
 /** How often (ms) the client measures audio levels. Client only. */
 export const VOICE_LEVEL_INTERVAL_MS = 100;
 
+// FR-18 round telemetry: one anonymous JSON line per round, kept on the server for 90 days.
+/** Days a telemetry line is kept; older lines are dropped (PRD §11). */
+export const TELEMETRY_KEEP_DAYS = 90;
+/** How often (ms) the server drops old telemetry lines (also once at start-up). */
+export const TELEMETRY_PRUNE_INTERVAL_MS = 24 * 60 * 60_000;
+/** The telemetry file's name, inside TELEMETRY_DIR (server env) or `telemetry/` at the repo root. */
+export const TELEMETRY_FILE_NAME = 'rounds.jsonl';
+
 /** FR-17: random bytes in a session token (shown as base64url). */
 export const SESSION_TOKEN_BYTES = 18;
 

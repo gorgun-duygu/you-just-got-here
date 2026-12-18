@@ -8,6 +8,7 @@ import {
     BUBBLE_COLORS,
     BUBBLE_STYLE,
     FROZEN_RING_GAP_PX,
+    SPEAKING_RING_GAP_PX,
     FULLNESS_RENDER_STEP,
     HOST_CONE_ALPHA,
     HOST_RENDER_SCALE,
@@ -35,6 +36,7 @@ import {
 import { t } from '../../i18n/t';
 import { pressSpace, resetMove, sendInput, stopMoving } from '../../net/input';
 import { session } from '../../net/session';
+import { isSpeaking } from '../../net/voice';
 
 type MoveKeys = Record<'up' | 'down' | 'left' | 'right' | 'w' | 'a' | 's' | 'd' | 'use' | 'tea' | 'stare' | 'compliment', Input.Keyboard.Key>;
 
@@ -47,6 +49,8 @@ interface AvatarSprite {
     ring: GameObjects.Arc;
     /** The anim that shows the ring: 'flattered' for the Host, 'frozen' for Guests. */
     ringAnim: 'frozen' | 'flattered';
+    /** FR-16: shown while this player is talking on voice chat. */
+    talk: GameObjects.Arc;
     radius: number; // px
 }
 
@@ -505,10 +509,15 @@ export class Game extends Scene
             .setStrokeStyle(RENDER_LINE_PX.frozen, hex(RENDER_COLORS[ringAnim]))
             .setVisible(false);
 
-        const root = this.add.container(0, 0, [body, label, nose, plate, ring]);
+        // FR-16: a green ring further out while this player is talking.
+        const talk = this.add.circle(0, 0, radius + SPEAKING_RING_GAP_PX)
+            .setStrokeStyle(RENDER_LINE_PX.speaking, hex(RENDER_COLORS.speaking))
+            .setVisible(false);
+
+        const root = this.add.container(0, 0, [talk, body, label, nose, plate, ring]);
         // Your own avatar always on top.
         root.setDepth(isMe ? RENDER_DEPTH.me : isHost ? RENDER_DEPTH.host : RENDER_DEPTH.guest);
-        return { root, nose, plate, ring, ringAnim, radius };
+        return { root, nose, plate, ring, ringAnim, talk, radius };
     }
 
     private drawAvatars (poses: Map<string, Pose>, latest: Map<string, AvatarState>)
@@ -530,6 +539,7 @@ export class Game extends Scene
             // From the newest snapshot, so the state shows without the interpolation delay.
             a.ring.setVisible(latest.get(id)?.anim === a.ringAnim);
             a.root.setAlpha(latest.get(id)?.away ? AWAY_AVATAR_ALPHA : 1); // FR-17: reconnecting
+            a.talk.setVisible(isSpeaking(id)); // FR-16, from the local audio level (no game rule)
         }
         for (const [id, a] of this.avatars)
         {

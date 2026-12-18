@@ -5,6 +5,9 @@ import type {
   CreateRoomReq,
   ErrorMsg,
   GuestEscapedMsg,
+  IceServersMsg,
+  VoiceSignalIn,
+  VoiceSignalOut,
   InputMsg,
   ItemPickedMsg,
   MissingItemMsg,
@@ -33,7 +36,10 @@ export const C2S = {
   RoomToLobby: 'room:toLobby',
   RoomKick: 'room:kick',
   Input: 'input',
-  VoicePeerId: 'voice:peerId',
+  /** Not in PRD §12.5 (which has PeerJS's voice:peerId): a WebRTC offer/answer/ICE candidate for one player (FR-16). */
+  VoiceSignal: 'voice:signal',
+  /** Not in PRD §12.5: asks for the ICE servers (STUN, TURN if configured) for voice (FR-16). */
+  VoiceIce: 'voice:ice',
 } as const;
 
 /** Server → client. */
@@ -56,6 +62,8 @@ export const S2C = {
   MissingItem: 'ev:missingItem',
   /** Not in PRD §12.5: round-trip measurement (FR-10 latency fairness). The client acks at once. */
   LatencyPing: 'net:ping',
+  /** Not in PRD §12.5: a relayed WebRTC offer/answer/ICE candidate from another player (FR-16). */
+  VoiceSignal: 'voice:signal',
   /** Not in PRD §12.5: FR-17's "Still there?" prompt, to one idle player. */
   AfkPrompt: 'net:afk',
   RoundEnd: 'round:end',
@@ -78,6 +86,8 @@ export interface ClientToServerEvents {
   /** Creator, on the results screen: everyone back to the lobby (FR-15). */
   [C2S.RoomToLobby]: () => void;
   [C2S.Input]: (msg: InputMsg) => void;
+  [C2S.VoiceSignal]: (msg: VoiceSignalOut) => void;
+  [C2S.VoiceIce]: (ack: (msg: IceServersMsg) => void) => void;
 }
 
 export interface ServerToClientEvents {
@@ -95,6 +105,7 @@ export interface ServerToClientEvents {
   [S2C.Stare]: (msg: StareMsg) => void;
   [S2C.Compliment]: (msg: ComplimentMsg) => void;
   [S2C.LatencyPing]: (ack: () => void) => void;
+  [S2C.VoiceSignal]: (msg: VoiceSignalIn) => void;
   [S2C.AfkPrompt]: (msg: AfkPromptMsg) => void;
   [S2C.RoundEnd]: (msg: RoundEndMsg) => void;
   [S2C.Error]: (err: ErrorMsg) => void;

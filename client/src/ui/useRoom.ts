@@ -11,6 +11,7 @@ import {
 } from '@yjgh/shared';
 import { rejoinSaved, socket } from '../net/socket';
 import { setMe } from '../net/session';
+import { syncVoice } from '../net/voice';
 import { clearResume, loadResume } from '../net/resume';
 
 export interface RoomView {
@@ -58,7 +59,10 @@ export function useRoom() {
 
     /** Applies a create/join answer. */
     const applyJoin = useCallback((res: JoinResult) => {
-        if (res.ok) setMe(res.playerId);
+        if (res.ok) {
+            setMe(res.playerId);
+            syncVoice(res.state, res.playerId); // the room state may have come before our id (FR-16)
+        }
         setView((v) =>
             res.ok
                 ? { ...v, ...LEFT, me: res.playerId, room: res.state, error: null }

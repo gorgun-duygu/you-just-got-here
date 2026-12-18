@@ -10,9 +10,15 @@ import {
   MIN_PLAYERS,
   ROOM_SWEEP_INTERVAL_MS,
   ROUND_MS,
+  iceServers,
 } from '@yjgh/shared';
 import { registerLobbyHandlers, type GameServer } from './net/lobbyHandlers';
 import { RoomStore } from './rooms/RoomStore';
+
+// Local settings from the repo root's .env, if there is one (TURN for voice, FR-16). Never committed and
+// kept out of the Docker image; on Fly.io the same names are set as secrets.
+const envFile = fileURLToPath(new URL('../../.env', import.meta.url));
+if (existsSync(envFile)) process.loadEnvFile(envFile);
 
 const port = Number(process.env.PORT ?? DEFAULT_SERVER_PORT);
 const clientOrigin = process.env.CLIENT_ORIGIN ?? DEFAULT_CLIENT_ORIGIN;
@@ -66,6 +72,8 @@ httpServer.listen(port, () => {
   console.log(servesClient
     ? `[server] serving the built client from ${clientDist}`
     : '[server] no client build: use the Vite dev client (npm run dev:client)');
+  // Whether TURN is set up, never the values.
+  console.log(`[server] voice: STUN${iceServers(process.env).length > 1 ? ' + TURN' : ' only (no TURN_* settings)'}`);
   if (minPlayers !== MIN_PLAYERS) console.log(`[server] DEV_MIN_PLAYERS: start needs ${minPlayers} player(s)`);
   if (roundMs !== ROUND_MS) console.log(`[server] DEV_ROUND_SECONDS: rounds last ${roundMs / 1000} s`);
 });

@@ -14,6 +14,7 @@ export * from './plate';
 export * from './stare';
 export * from './compliment';
 export * from './presence';
+export * from './voice';
 export * from './interp';
 export * from './hud';
 export * from './results';

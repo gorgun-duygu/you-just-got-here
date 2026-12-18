@@ -9,6 +9,7 @@ import {
 } from '@yjgh/shared';
 import { setReady, startRound } from '../net/socket';
 import { t } from '../i18n/t';
+import { PlayerVoice, SelfMic } from './Voice';
 
 interface Props {
     room: RoomState;
@@ -70,6 +71,7 @@ export function Lobby({ room, me, error, onLeave }: Props) {
                                     {p.isReady ? `✓ ${t('lobby.ready')}` : t('lobby.notReady')}
                                 </span>
                             )}
+                            {p.id === me ? <SelfMic /> : <PlayerVoice id={p.id} name={p.nickname} withVolume />}
                         </li>
                     );
                 })}

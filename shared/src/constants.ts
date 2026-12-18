@@ -139,6 +139,8 @@ export const RENDER_COLORS = {
   frozen: '#bfe6ff',
   /** Ring around a Flattered Host (FR-19). */
   flattered: '#ff9ecf',
+  /** Ring around a player who is talking (FR-16). */
+  speaking: '#7ee081',
 } as const;
 /** Opacity of an avatar whose player is reconnecting (FR-17). Client rendering only. */
 export const AWAY_AVATAR_ALPHA = 0.45;
@@ -203,9 +205,11 @@ export const TEAPOT_STEAM_ALPHA = 0.8;
 /** Drawn size (m) of a coat or a pair of shoes on the floor. Client rendering only. */
 export const ITEM_RENDER_SIZE_M = 0.45;
 /** Outline widths (px) for avatars; your own avatar gets a thicker light ring. */
-export const RENDER_LINE_PX = { avatar: 2, me: 3, frozen: 4 } as const;
+export const RENDER_LINE_PX = { avatar: 2, me: 3, frozen: 4, speaking: 3 } as const;
 /** The frozen ring is drawn this far (px) outside the avatar's edge. Client rendering only. */
 export const FROZEN_RING_GAP_PX = 3;
+/** The speaking ring (FR-16) is drawn this far (px) outside the avatar's edge, outside the frozen ring. Client rendering only. */
+export const SPEAKING_RING_GAP_PX = 8;
 
 export const MIN_PLAYERS = 4;
 export const MAX_PLAYERS = 6;
@@ -239,6 +243,30 @@ export const AFK_DROP_MS = 90_000;
 export const JOIN_RATE_MAX = 10;
 /** PRD §9.8: the join rate-limit window (ms). */
 export const JOIN_RATE_WINDOW_MS = 60_000;
+
+// FR-16 voice chat. Audio goes player to player (WebRTC); the server only relays the set-up messages.
+/** Public STUN server(s): lets each browser find its public address. It sees players' IPs, as STUN does. */
+export const VOICE_STUN_URLS = ['stun:stun.l.google.com:19302'] as const;
+/** Voice peers per player: everyone else in a full room (full mesh). */
+export const VOICE_MAX_PEERS = 5;
+/** Longest session description (SDP) the server relays, in characters. */
+export const VOICE_SDP_MAX_CHARS = 20_000;
+/** Longest ICE candidate line the server relays, in characters. */
+export const VOICE_CANDIDATE_MAX_CHARS = 1_000;
+/** Voice set-up messages one socket may send per second; more are dropped. */
+export const VOICE_SIGNAL_MAX_HZ = 100;
+/** Microphone processing asked of the browser. */
+export const VOICE_MIC_SETTINGS = { echoCancellation: true, noiseSuppression: true, autoGainControl: true } as const;
+/** Volume of a player you haven't changed (0–1). */
+export const VOICE_DEFAULT_VOLUME = 1;
+/** Step of the per-player volume slider (0–1). Client only. */
+export const VOICE_VOLUME_STEP = 0.05;
+/** Audio level (RMS, 0–1) above which a player counts as talking, for the speaking ring. Client only. */
+export const VOICE_SPEAKING_LEVEL = 0.03;
+/** The speaking ring stays this long (ms) after the level drops, so it doesn't flicker. Client only. */
+export const VOICE_SPEAKING_HOLD_MS = 300;
+/** How often (ms) the client measures audio levels. Client only. */
+export const VOICE_LEVEL_INTERVAL_MS = 100;
 
 /** FR-17: random bytes in a session token (shown as base64url). */
 export const SESSION_TOKEN_BYTES = 18;

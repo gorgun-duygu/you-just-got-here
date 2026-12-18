@@ -65,6 +65,48 @@ export interface JoinRoomReq {
   token?: string;
 }
 
+/** FR-16: a WebRTC session description, as the browser makes it. */
+export interface VoiceDescription {
+  type: 'offer' | 'answer';
+  sdp: string;
+}
+
+/** FR-16: one WebRTC ICE candidate, as the browser makes it. */
+export interface VoiceCandidate {
+  candidate: string;
+  sdpMid: string | null;
+  sdpMLineIndex: number | null;
+  usernameFragment: string | null;
+}
+
+/** FR-16: one voice set-up message: a description, or a candidate. The server relays it unread. */
+export interface VoiceSignal {
+  description?: VoiceDescription;
+  candidate?: VoiceCandidate;
+}
+
+/** `voice:signal` client → server: for player `to` (same room only). */
+export interface VoiceSignalOut extends VoiceSignal {
+  to: string;
+}
+
+/** `voice:signal` server → client: from player `from`. */
+export interface VoiceSignalIn extends VoiceSignal {
+  from: string;
+}
+
+/** FR-16: one ICE server, in the browser's RTCIceServer shape. */
+export interface IceServer {
+  urls: string | string[];
+  username?: string;
+  credential?: string;
+}
+
+/** Answer to `voice:ice`: STUN, plus TURN when the server has credentials. */
+export interface IceServersMsg {
+  iceServers: IceServer[];
+}
+
 /** `net:afk` — no input for a while: "Still there?" (FR-17). Any input answers it. */
 export interface AfkPromptMsg {
   /** How long (ms) until the player is treated as disconnected. A duration, so clock skew doesn't matter. */

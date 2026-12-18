@@ -8,6 +8,8 @@ import { Hud } from './ui/Hud';
 import { Results } from './ui/Results';
 import { useRoom } from './ui/useRoom';
 import { Reconnecting, StillThere } from './ui/Reconnecting';
+import { MicPrompt, VoiceHud } from './ui/Voice';
+import { toggleSelfMute } from './net/voice';
 import { socket } from './net/socket';
 import { nudge } from './net/input';
 import { clearResume } from './net/resume';
@@ -39,6 +41,17 @@ function App()
     // Exposes the Phaser game and the active scene to React (used from Block 8 on).
     const phaserRef = useRef<IRefPhaserGame | null>(null);
 
+    // FR-16: M mutes/unmutes my mic anywhere, except while typing in a text field.
+    useEffect(() => {
+        const onKey = (e: KeyboardEvent) => {
+            const el = e.target as HTMLElement | null;
+            if (e.code !== 'KeyM' || e.repeat || el?.closest('input, textarea, [contenteditable]')) return;
+            toggleSelfMute();
+        };
+        window.addEventListener('keydown', onKey);
+        return () => window.removeEventListener('keydown', onKey);
+    }, []);
+
     // Leaving = dropping the connection; the server removes us on disconnect (in the lobby).
     // The saved token goes first, so we don't rejoin on our own (FR-17).
     const leave = () => {
@@ -65,6 +78,7 @@ function App()
                 {room.phase === 'playing' && (round?.hostId ?? room.hostId) && (
                     <Hud me={me} hostId={(round?.hostId ?? room.hostId)!} escapedMe={escapedMe} />
                 )}
+                {room.phase === 'playing' && <VoiceHud room={room} me={me} />}
                 {escapedMe && room.phase === 'playing' && <div className="banner">{t('game.youEscaped')}</div>}
                 {room.phase === 'results' && result && (
                     <Results room={room} me={me} result={result} resultAt={resultAt} error={error} />
@@ -78,6 +92,7 @@ function App()
     return (
         <div id="app">
             {screen}
+            {room && me && <MicPrompt />}
             {reconnectingSince !== null && !connected && (
                 <Reconnecting since={reconnectingSince} keepMs={keepMs} idle={idleDropped} />
             )}

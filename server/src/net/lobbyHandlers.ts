@@ -9,6 +9,9 @@ import {
   JOIN_RATE_WINDOW_MS,
   ROOM_SWEEP_INTERVAL_MS,
   isSessionToken,
+  iceServers,
+  sanitizeVoiceSignal,
+  VOICE_SIGNAL_MAX_HZ,
   PING_INTERVAL_MS,
   PING_TIMEOUT_MS,
   POSITION_LOG_INTERVAL_MS,
@@ -234,10 +237,15 @@ export function registerLobbyHandlers(
 
   /** FR-17: the player came back with their token: same id, role, position and items. */
   const resume = (socket: GameSocket, room: Room, player: Player): JoinResult => {
+    const wasAway = player.awaySince !== undefined;
     if (socket.data.playerId !== player.id) {
       // The old socket (if the server hasn't noticed it's dead yet) loses the seat quietly.
       const old = io.sockets.sockets.get(player.socketId);
       if (old && old.id !== socket.id) {
+        // Show them away for a moment, so the others drop their stale voice connection (FR-16) and
+        // make a new one; the server hadn't noticed the old socket was gone.
+        player.awaySince = Date.now();
+        broadcast(room);
         old.leave(room.code);
         old.data = {};
         old.disconnect(true);
@@ -245,7 +253,6 @@ export function registerLobbyHandlers(
       leaveCurrentRoom(socket);
     }
     clearTimeout(player.awayTimer);
-    const wasAway = player.awaySince !== undefined;
     delete player.awayTimer;
     delete player.awaySince;
     player.socketId = socket.id;
@@ -432,6 +439,26 @@ export function registerLobbyHandlers(
         const clientAt = times.length === fresh ? times[i] : undefined;
         avatar.pendingPresses.push(clientAt === undefined ? { at: now } : { at: now, clientAt });
       }
+    });
+
+    // FR-16 voice: relay WebRTC set-up messages (offer/answer/ICE candidate) to one player in the
+    // same room. The contents are never read beyond validation, never logged; audio never comes here.
+    const voiceStamps: number[] = [];
+    socket.on(C2S.VoiceSignal, (raw) => {
+      if (!allowInput(voiceStamps, Date.now(), VOICE_SIGNAL_MAX_HZ)) return;
+      const msg = sanitizeVoiceSignal(raw);
+      const room = socket.data.roomCode ? store.get(socket.data.roomCode) : undefined;
+      const from = socket.data.playerId;
+      const target = room?.players.find((p) => p.id === msg?.to);
+      if (!msg || !from || !target || target.id === from || target.awaySince !== undefined) return;
+      const { to: _to, ...signal } = msg;
+      io.to(target.socketId).emit(S2C.VoiceSignal, { ...signal, from });
+    });
+
+    // FR-16: the ICE servers for voice. TURN credentials (from the server's env) only go to players in a room.
+    socket.on(C2S.VoiceIce, (ack) => {
+      if (typeof ack !== 'function') return;
+      ack({ iceServers: iceServers(socket.data.roomCode ? process.env : {}) });
     });
 
     // FR-10 latency fairness: measure the round trip every PING_INTERVAL_MS and keep it smoothed.

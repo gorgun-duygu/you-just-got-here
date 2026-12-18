@@ -160,6 +160,17 @@ export const RENDER_COLORS = {
   stove: '#4A4A4F',
   books: ['#A8323E', '#1F5AA6', '#E8A33D', '#6B7F3A'],
   door: PALETTE.cini,
+  /** Hall: the doormat (coir + stripe), the mirror glass, the warm light spilling in by the door. */
+  doormat: '#B98A57',
+  doormatStripe: PALETTE.walnut,
+  mirror: '#CFE3EE',
+  doorGlow: PALETTE.saffron,
+  /** Slippers lined up by the shoe cabinet, one colour per pair. */
+  slippers: ['#A8323E', '#1F5AA6', '#6B7F3A'],
+  /** Treats on the tables and the counter: lokum and round cookies on a çini-rimmed dish. */
+  lokum: '#E58FA6',
+  cookie: '#D9963A',
+  dishRim: PALETTE.cini,
   outline: PALETTE.walnut,
   avatarOutline: PALETTE.walnut,
   /** Halo round your own token, so you can find yourself. */
@@ -191,6 +202,23 @@ export const RUGS_M = [
 export const KILIM_CELL_M = 0.55;
 /** Diameter (m) of a doily on furniture. Client rendering only. */
 export const DOILY_M = 0.55;
+/**
+ * Hall decoration (m), drawing only (the cabinet and mirror are solid furniture in house.json):
+ * the doormat inside the front door, the door's frame width around its map rect and how far it
+ * reaches up into the room, the radius of the warm light at the door, and the slippers by the
+ * shoe cabinet (pairs, gap between pairs, one slipper's length).
+ */
+export const HALL_DECOR_M = {
+  doormat: { x: 15.35, y: 12.15, w: 2.3, h: 0.85 },
+  doorFrame: 0.3,
+  doorRise: 0.5,
+  doorGlowR: 2.8,
+  slipperPairs: 3,
+  slipperGap: 0.6,
+  slipperLen: 0.36,
+} as const;
+/** Opacity of the warm light at the front door. Client rendering only. */
+export const DOOR_GLOW_ALPHA = 0.55;
 /**
  * Placeholder colours in the art kit SVGs that are swapped for a player's colour (coat, shoes,
  * the Guest's jumper). Client rendering only.
@@ -269,7 +297,12 @@ export const TEAPOT_COLORS = { steam: PALETTE.thread } as const;
 /** Opacity of the steam wisps. Client rendering only. */
 export const TEAPOT_STEAM_ALPHA = 0.9;
 /** Drawn size (m) of a coat or a pair of shoes on the floor. Client rendering only. */
-export const ITEM_RENDER_SIZE_M = 0.6;
+export const ITEM_RENDER_SIZE_M = 0.9;
+/**
+ * Your own coat and shoes get a pulsing ring in your colour: its radius (fraction of the item
+ * size) swings ±pulse, one cycle per periodMs, at this line width (px) and opacity. Client rendering only.
+ */
+export const MY_ITEM_RING = { radius: 0.62, pulse: 0.08, periodMs: 1400, linePx: 3, alpha: 0.85 } as const;
 /** Outline widths (px) for avatars; your own avatar gets a thicker light ring. */
 export const RENDER_LINE_PX = { avatar: 2.5, me: 3, frozen: 4, speaking: 3, scarf: 3 } as const;
 /** Your own token's lace halo is drawn this far (px) outside its edge. Client rendering only. */

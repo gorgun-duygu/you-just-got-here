@@ -10,6 +10,9 @@
     --linen: #EFE6D6;
     --cream: #F3EADB;
     --ink: #3B2616;
+    --thread: #C9B79A;
+    --kilim-soft: #F6E1DF;
+    --kilim-line: #E3B3AE;
 
     --bg: var(--linen);
     --panel: var(--lace);
@@ -178,7 +181,32 @@ input:focus { outline: 3px solid var(--saffron); outline-offset: 1px; }
 .role-card.guest h1 { color: var(--cini); }
 .role-card .goal { margin: 0; font-size: 1.2rem; font-weight: 800; }
 .role-card .host-is { margin: 0; display: flex; align-items: center; gap: 8px; color: var(--muted); }
-.role-card .controls { margin: 0; padding: 6px 12px; border-radius: 10px; background: var(--cream); font-size: 0.9rem; }
+.role-card .goal { display: flex; align-items: center; justify-content: center; gap: 6px; flex-wrap: wrap; }
+.goal-icon { width: 34px; height: 34px; display: inline-block; vertical-align: middle; }
+/* One compact key legend: keycaps left, action + small hint right, dashed dividers. */
+.key-legend { margin: 4px 0 0; width: 100%; max-width: 400px; text-align: left; }
+.key-row { display: grid; grid-template-columns: 136px 1fr; align-items: center; gap: 12px; padding: 7px 2px; }
+.key-row + .key-row { border-top: 2px dashed var(--thread); }
+.keycaps { display: flex; align-items: center; gap: 3px; justify-content: flex-end; }
+.keycaps kbd {
+    min-width: 26px; height: 26px; padding: 0 6px;
+    display: inline-grid; place-items: center;
+    font-family: var(--body); font-weight: 800; font-size: 0.8rem; color: var(--ink);
+    background: var(--lace); border: 2px solid var(--walnut); border-radius: 7px;
+    box-shadow: 0 3px 0 var(--walnut);
+    transform: translateY(-1px);
+}
+.keycaps kbd.wide { min-width: 64px; }
+.keycaps .times { margin-left: 3px; font-weight: 800; color: var(--kilim); }
+.key-row dd { margin: 0; display: flex; flex-direction: column; line-height: 1.2; }
+.key-action { font-weight: 800; }
+.key-hint { font-size: 0.8rem; color: var(--muted); }
+.warn-strip {
+    margin: 2px 0 0; width: 100%; max-width: 400px; box-sizing: border-box;
+    padding: 7px 12px; border-radius: 10px; text-align: center;
+    font-weight: 800; color: var(--kilim);
+    background: var(--kilim-soft); border: 2px solid var(--kilim-line);
+}
 .hint { margin: 0; font-size: 0.9rem; color: var(--muted); text-align: center; }
 .error { margin: 0; color: var(--error); text-align: center; font-weight: 700; }
 

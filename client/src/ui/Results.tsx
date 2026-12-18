@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react';
 import { C2S, HUD_REFRESH_MS, PLAYER_COLORS, formatClock, type ErrorMsg, type RoomState, type RoundEndMsg, type RoundEndReason, type Winner } from '@yjgh/shared';
 import { socket } from '../net/socket';
 import { t } from '../i18n/t';
+import { KitArt } from './KitArt';
 
 // Results screen (FR-15): shown over the last frame of the round. Renders round:end; no rules here.
 
@@ -40,7 +41,7 @@ export function Results({ room, me, result, resultAt, error }: ResultsProps) {
     const player = (id: string) => room.players.find((p) => p.id === id);
     const color = (id: string) => {
         const p = player(id);
-        return p ? PLAYER_COLORS[p.colorIndex] : 'transparent';
+        return p ? PLAYER_COLORS[p.colorIndex] : undefined;
     };
     const nameOf = (id: string) => player(id)?.nickname ?? result.guests.find((g) => g.id === id)?.nickname ?? '…';
     const isCreator = room.creatorId === me;
@@ -49,11 +50,20 @@ export function Results({ room, me, result, resultAt, error }: ResultsProps) {
     return (
         <div className="results-overlay">
             <div className="panel results">
+                {/* FR-31: the Auntie and every Guest, front view; the losing side fades. */}
+                <div className={`results-cast ${HEADING_CLASS[result.winner]}`} aria-hidden>
+                    <KitArt name="auntie" className="cast-host" />
+                    <span className="cast-guests">
+                        {result.guests.map((g) => (
+                            <KitArt key={g.id} name="guest" colour={color(g.id)} className="cast-guest" />
+                        ))}
+                    </span>
+                </div>
                 <h1 className={HEADING_CLASS[result.winner]}>{t(HEADING[result.winner])}</h1>
                 <p className="hint">
                     {t(REASON[result.reason])}
                     {' · '}
-                    <span className="dot" style={{ background: color(result.hostId) }} aria-hidden />
+                    <span className="dot host-dot" aria-hidden />
                     {' '}{t('results.host', { name: nameOf(result.hostId) })}
                 </p>
                 <table>

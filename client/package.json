@@ -10,6 +10,8 @@
     "typecheck": "tsc -p ."
   },
   "dependencies": {
+    "@fontsource/gluten": "^5.3.1",
+    "@fontsource/nunito": "^5.3.1",
     "@yjgh/shared": "*",
     "phaser": "4.0.0",
     "react": "^19.0.0",

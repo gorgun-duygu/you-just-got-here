@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import { PLAYER_COLORS, initialOf, roleOf, type RoomState } from '@yjgh/shared';
 import { t } from '../i18n/t';
+import { KitArt } from './KitArt';
 
 interface Props {
     room: RoomState;
@@ -26,16 +27,21 @@ export function RoleCard({ room, me, hostId, countdownMs }: Props) {
 
     const isHost = roleOf(me, hostId) === 'host';
     const host = room.players.find((p) => p.id === hostId);
+    const self = room.players.find((p) => p.id === me);
 
     return (
         <div className={`panel role-card ${isHost ? 'host' : 'guest'}`}>
+            {/* FR-31: the front-view drawing of your role; a Guest wears their own colour. */}
+            {isHost
+                ? <KitArt name="auntie" className="role-art" />
+                : <KitArt name="guest" colour={self ? PLAYER_COLORS[self.colorIndex] : undefined} className="role-art" />}
             <p className="you-are">{t('role.youAre')}</p>
             <h1>{isHost ? t('role.host') : t('role.guest')}</h1>
             <p className="goal">{isHost ? t('role.hostGoal') : t('role.guestGoal')}</p>
 
             {!isHost && host && (
                 <p className="host-is">
-                    <span className="dot" style={{ background: PLAYER_COLORS[host.colorIndex] }} aria-hidden>
+                    <span className="dot host-dot" aria-hidden>
                         {initialOf(host.nickname)}
                     </span>
                     {t('role.hostIs', { name: host.nickname })}

@@ -1,4 +1,4 @@
-import { useSyncExternalStore } from 'react';
+import { useSyncExternalStore, type CSSProperties } from 'react';
 import { PLAYER_COLORS, VOICE_DEFAULT_VOLUME, VOICE_VOLUME_STEP, initialOf, type RoomState } from '@yjgh/shared';
 import {
     allowMic,
@@ -33,49 +33,84 @@ export function MicPrompt() {
     );
 }
 
+/** Speaker (or mic) icon, drawn in currentColor; crossed out when muted. */
+function VoiceIcon({ kind, off }: { kind: 'speaker' | 'mic'; off: boolean }) {
+    return (
+        <svg viewBox="0 0 24 24" width="18" height="18" aria-hidden fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round">
+            {kind === 'speaker' ? (
+                <>
+                    <path d="M4 9.5h3.5L12 5.5v13l-4.5-4H4z" fill="currentColor" />
+                    {!off && <path d="M15.5 9a4 4 0 0 1 0 6M18 6.5a7.5 7.5 0 0 1 0 11" />}
+                </>
+            ) : (
+                <>
+                    <rect x="9" y="3.5" width="6" height="11" rx="3" fill="currentColor" />
+                    <path d="M6 11.5a6 6 0 0 0 12 0M12 17.5v3" />
+                </>
+            )}
+            {off && <path d="M16 9.5l5 5M21 9.5l-5 5" />}
+        </svg>
+    );
+}
+
 /** My own mic: state and the self-mute toggle (also M). */
 export function SelfMic() {
     const v = useVoice();
     if (v.mic === 'on') {
         return (
-            <button className={v.selfMuted ? 'button small voice-btn off' : 'button small voice-btn'} onClick={toggleSelfMute}>
-                {t(v.selfMuted ? 'voice.unmuteSelf' : 'voice.muteSelf')}
-            </button>
+            <span className="voice-ctl">
+                <button
+                    className={v.selfMuted ? 'speaker-btn muted' : 'speaker-btn'}
+                    aria-pressed={v.selfMuted}
+                    aria-label={t(v.selfMuted ? 'voice.unmuteSelf' : 'voice.muteSelf')}
+                    title={t(v.selfMuted ? 'voice.unmuteSelf' : 'voice.muteSelf')}
+                    onClick={toggleSelfMute}
+                >
+                    <VoiceIcon kind="mic" off={v.selfMuted} />
+                </button>
+                <span className={v.selfMuted ? 'voice-state muted' : 'voice-state'}>{t(v.selfMuted ? 'voice.muted' : 'voice.micOn')}</span>
+            </span>
         );
     }
     if (v.mic === 'blocked') return <span className="voice-note">{t('voice.blocked')}</span>;
     if (v.mic === 'declined') {
-        return <button className="button small voice-btn" onClick={() => void allowMic()}>{t('voice.turnOn')}</button>;
+        return <button className="button small" onClick={() => void allowMic()}>{t('voice.turnOn')}</button>;
     }
     return null;
 }
 
-/** Another player: mute (for me only) and, when `withVolume`, a volume slider. */
+/** Another player: mute (for me only) and, when `withVolume`, a volume slider with its %. */
 export function PlayerVoice({ id, name, withVolume }: { id: string; name: string; withVolume: boolean }) {
     const v = useVoice();
     const muted = v.muted.has(id);
+    const volume = v.volume.get(id) ?? VOICE_DEFAULT_VOLUME;
     return (
-        <span className="player-voice">
+        <span className="voice-ctl">
             <button
-                className={muted ? 'button small voice-btn off' : 'button small voice-btn'}
+                className={muted ? 'speaker-btn muted' : v.connected.has(id) ? 'speaker-btn' : 'speaker-btn waiting'}
                 aria-pressed={muted}
                 aria-label={t(muted ? 'voice.unmutePlayer' : 'voice.mutePlayer', { name })}
                 title={t(v.connected.has(id) ? 'voice.connected' : 'voice.notConnected')}
                 onClick={() => togglePlayerMute(id)}
             >
-                {muted ? '🔇' : v.connected.has(id) ? '🔊' : '…'}
+                <VoiceIcon kind="speaker" off={muted} />
             </button>
-            {withVolume && (
-                <input
-                    type="range"
-                    min={0}
-                    max={1}
-                    step={VOICE_VOLUME_STEP}
-                    value={v.volume.get(id) ?? VOICE_DEFAULT_VOLUME}
-                    aria-label={t('voice.volume', { name })}
-                    disabled={muted}
-                    onChange={(e) => setPlayerVolume(id, Number(e.target.value))}
-                />
+            {muted && <span className="voice-state muted">{t('voice.muted')}</span>}
+            {withVolume && !muted && (
+                <>
+                    <input
+                        className="vol"
+                        type="range"
+                        min={0}
+                        max={1}
+                        step={VOICE_VOLUME_STEP}
+                        value={volume}
+                        style={{ '--fill': `${Math.round(volume * 100)}%` } as CSSProperties}
+                        aria-label={t('voice.volume', { name })}
+                        onChange={(e) => setPlayerVolume(id, Number(e.target.value))}
+                    />
+                    <span className="vol-pct">{Math.round(volume * 100)}%</span>
+                </>
             )}
         </span>
     );
@@ -89,7 +124,7 @@ export function VoiceHud({ room, me }: { room: RoomState; me: string }) {
             <SelfMic />
             {others.map((p) => (
                 <span key={p.id} className="voice-hud-row">
-                    <span className="dot" style={{ background: PLAYER_COLORS[p.colorIndex] }} aria-hidden>{initialOf(p.nickname)}</span>
+                    <span className={p.id === room.hostId ? "dot host-dot" : "dot"} style={p.id === room.hostId ? undefined : { background: PLAYER_COLORS[p.colorIndex] }} aria-hidden>{initialOf(p.nickname)}</span>
                     <PlayerVoice id={p.id} name={p.nickname} withVolume={false} />
                 </span>
             ))}

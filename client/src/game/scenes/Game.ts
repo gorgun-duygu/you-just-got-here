@@ -7,7 +7,11 @@ import {
     AVATAR_SIZE,
     BUBBLE_COLORS,
     BUBBLE_STYLE,
+    FONTS,
     FROZEN_RING_GAP_PX,
+    HOST_SCARF_INSET,
+    HOUSE_RENDER_SCALE,
+    ME_HALO_GAP_PX,
     SPEAKING_RING_GAP_PX,
     FULLNESS_RENDER_STEP,
     HOST_CONE_ALPHA,
@@ -26,7 +30,6 @@ import {
     TEAPOT_RENDER,
     TEAPOT_STEAM_ALPHA,
     RENDER_LINE_PX,
-    WALL_CORNER_RADIUS_M,
     initialOf,
     type AvatarState,
     type ItemState,
@@ -37,6 +40,7 @@ import { t } from '../../i18n/t';
 import { pressSpace, resetMove, sendInput, stopMoving } from '../../net/input';
 import { session } from '../../net/session';
 import { isSpeaking } from '../../net/voice';
+import { TEX } from './Preloader';
 
 type MoveKeys = Record<'up' | 'down' | 'left' | 'right' | 'w' | 'a' | 's' | 'd' | 'use' | 'tea' | 'stare' | 'compliment', Input.Keyboard.Key>;
 
@@ -44,7 +48,7 @@ interface AvatarSprite {
     root: GameObjects.Container;
     nose: GameObjects.Arc;
     /** Shown while a plate is being offered to this Guest (anim 'offered'). */
-    plate: GameObjects.Graphics;
+    plate: GameObjects.Image;
     /** State ring: icy while a Guest is frozen (FR-13), pink while the Host is Flattered (FR-19). */
     ring: GameObjects.Arc;
     /** The anim that shows the ring: 'flattered' for the Host, 'frozen' for Guests. */
@@ -72,15 +76,15 @@ export class Game extends Scene
 {
     private keys: MoveKeys | null = null;
     private avatars = new Map<string, AvatarSprite>();
-    private items = new Map<string, GameObjects.Graphics>();
+    private items = new Map<string, GameObjects.Image>();
     /** The Host's own plate cone (120°, PLATE_RANGE_M), drawn only on the Host's screen. */
     private cone: GameObjects.Graphics | null = null;
     /** One speech bubble per player, reused. */
     private bubbles = new Map<string, Label>();
     /** "Press SPACE ×3!" under my own avatar while I'm offered a plate. */
     private prompt: { label: Label; dots: GameObjects.Graphics } | null = null;
-    /** FR-12: steaming teapot over the front door while it is locked. */
-    private teapot: { pot: GameObjects.Graphics; steam: GameObjects.Graphics } | null = null;
+    /** FR-12: a steaming tea glass over the front door while it is locked. */
+    private teapot: { pot: GameObjects.Image; steam: GameObjects.Graphics } | null = null;
     /** Pixel offset that centres the map in the canvas. */
     private ox = 0;
     private oy = 0;
@@ -166,20 +170,20 @@ export class Game extends Scene
     }
 
     /** The box is drawn (in its fill colour) by placeLabel, once the text is known. */
-    private makeLabel (color: string): Label
+    private makeLabel (color: string, font: string = FONTS.display): Label
     {
         const bg = this.add.graphics().setDepth(RENDER_DEPTH.bubble);
         const text = this.add.text(0, 0, '', {
-            fontFamily: 'system-ui, sans-serif',
+            fontFamily: `"${font}", sans-serif`,
             fontSize: `${BUBBLE_STYLE.fontPx}px`,
-            fontStyle: 'bold',
+            fontStyle: font === FONTS.display ? '600' : '800',
             color,
         }).setOrigin(0.5).setDepth(RENDER_DEPTH.bubble);
         return { bg, text, shown: '' };
     }
 
     /** Shows `str` centred at (x, y) px, or hides the label when `str` is null. */
-    private placeLabel (label: Label, str: string | null, x: number, y: number, fill: string)
+    private placeLabel (label: Label, str: string | null, x: number, y: number, fill: string, border: string = BUBBLE_COLORS.border)
     {
         label.bg.setVisible(str !== null);
         label.text.setVisible(str !== null);
@@ -192,6 +196,8 @@ export class Game extends Scene
             label.bg.clear();
             label.bg.fillStyle(hex(fill));
             label.bg.fillRoundedRect(-w / 2, -h / 2, w, h, BUBBLE_STYLE.cornerPx);
+            label.bg.lineStyle(BUBBLE_STYLE.borderPx, hex(border));
+            label.bg.strokeRoundedRect(-w / 2, -h / 2, w, h, BUBBLE_STYLE.cornerPx);
             label.shown = str;
         }
         label.bg.setPosition(x, y);
@@ -257,7 +263,7 @@ export class Game extends Scene
         if (!active && !this.prompt) return;
         if (!this.prompt)
         {
-            const label = this.makeLabel(BUBBLE_COLORS.promptText);
+            const label = this.makeLabel(BUBBLE_COLORS.promptText, FONTS.body);
             const dots = this.add.graphics().setDepth(RENDER_DEPTH.bubble);
             this.prompt = { label, dots };
         }
@@ -265,12 +271,12 @@ export class Game extends Scene
         dots.setVisible(active);
         if (!active || !pose)
         {
-            this.placeLabel(label, null, 0, 0, BUBBLE_COLORS.promptFill);
+            this.placeLabel(label, null, 0, 0, BUBBLE_COLORS.promptFill, BUBBLE_COLORS.promptBorder);
             return;
         }
         const x = this.ox + this.px(pose.x);
         const y = this.oy + this.px(pose.y) + this.labelOffset(this.fullnessScale(st));
-        this.placeLabel(label, t('prompt.refuse'), x, y, BUBBLE_COLORS.promptFill);
+        this.placeLabel(label, t('prompt.refuse'), x, y, BUBBLE_COLORS.promptFill, BUBBLE_COLORS.promptBorder);
         // Dots under the prompt: filled for each press the server has counted.
         const filled = st?.refusals ?? 0;
         const r = BUBBLE_STYLE.dotPx;
@@ -280,14 +286,16 @@ export class Game extends Scene
         {
             dots.fillStyle(hex(i < filled ? BUBBLE_COLORS.dotFull : BUBBLE_COLORS.dotEmpty));
             dots.fillCircle((i - (REFUSAL_PRESSES_NEEDED - 1) / 2) * step, 0, r);
+            dots.lineStyle(RENDER_LINE_PX.avatar, hex(RENDER_COLORS.outline));
+            dots.strokeCircle((i - (REFUSAL_PRESSES_NEEDED - 1) / 2) * step, 0, r);
         }
         dots.setPosition(x, y + label.text.height / 2 + BUBBLE_STYLE.paddingPx + r + BUBBLE_STYLE.dotGapPx);
     }
 
     /**
-     * FR-12: a steaming teapot just inside the front door while it is locked (snapshot's
-     * door.lockedUntil vs its own server time, so clock skew doesn't matter). The pot is drawn
-     * once; the steam wisps bob with local time and are redrawn each frame.
+     * FR-12: a steaming tea glass just inside the front door while it is locked (snapshot's
+     * door.lockedUntil vs its own server time, so clock skew doesn't matter). The glass is the
+     * kit icon; the steam wisps bob with local time and are redrawn each frame.
      */
     private drawTeapot (snap: Snapshot | undefined, now: number)
     {
@@ -300,50 +308,31 @@ export class Game extends Scene
         if (!locked) return;
 
         const s = this.px(TEAPOT_RENDER.sizeM);
-        const sh = TEAPOT_RENDER.shape;
-        const top = -s * (sh.bodyH / 2 + sh.lidH / 2 + sh.knobR * 2); // just above the knob
+        const top = -s / 2; // the rim of the glass
         steam.clear();
         steam.lineStyle(TEAPOT_RENDER.steamLinePx, hex(TEAPOT_COLORS.steam), TEAPOT_STEAM_ALPHA);
         for (let i = 0; i < TEAPOT_RENDER.wisps; i++)
         {
-            const x = (i - (TEAPOT_RENDER.wisps - 1) / 2) * s * sh.wispGap;
+            const x = (i - (TEAPOT_RENDER.wisps - 1) / 2) * s * TEAPOT_RENDER.wispGap;
             const phase = (now / TEAPOT_RENDER.wispPeriodMs + i / TEAPOT_RENDER.wisps) * Math.PI * 2;
             const bob = Math.sin(phase) * TEAPOT_RENDER.wispBobPx;
             // A wisp: two short strokes leaning opposite ways, so it reads as a wavy line.
             const y0 = top + bob;
-            const yMid = y0 - (s * sh.wispLen) / 2;
-            const y1 = y0 - s * sh.wispLen;
+            const yMid = y0 - (s * TEAPOT_RENDER.wispLen) / 2;
+            const y1 = y0 - s * TEAPOT_RENDER.wispLen;
             steam.lineBetween(x, y0, x + TEAPOT_RENDER.wispBobPx, yMid);
             steam.lineBetween(x + TEAPOT_RENDER.wispBobPx, yMid, x, y1);
         }
     }
 
-    /** The pot (body, lid, knob, spout, handle), centred on its own origin, placed above the door. */
-    private makeTeapot (): { pot: GameObjects.Graphics; steam: GameObjects.Graphics }
+    /** The kit's tulip tea glass, placed just above the door. */
+    private makeTeapot (): { pot: GameObjects.Image; steam: GameObjects.Graphics }
     {
         const s = this.px(TEAPOT_RENDER.sizeM);
-        const sh = TEAPOT_RENDER.shape;
         const d = HOUSE_MAP.door;
         const x = this.ox + this.px(d.x + d.w / 2);
-        const y = this.oy + this.px(d.y - TEAPOT_RENDER.gapM) - (s * sh.bodyH) / 2;
-        const pot = this.add.graphics({ x, y }).setDepth(RENDER_DEPTH.teapot);
-        const body = hex(TEAPOT_COLORS.body);
-        const outline = hex(TEAPOT_COLORS.outline);
-        const bodyTop = -(s * sh.bodyH) / 2;
-        // Handle (behind the body) and spout.
-        pot.lineStyle(TEAPOT_RENDER.outlinePx * 2, body);
-        pot.strokeEllipse(-s / 2, 0, s * sh.handleW, s * sh.handleH);
-        pot.fillStyle(body);
-        pot.fillTriangle(s * sh.spoutBaseX, 0, s * sh.spoutX, s * sh.spoutY, s * sh.spoutBaseX, s * sh.spoutBaseY);
-        // Body with outline.
-        pot.fillEllipse(0, 0, s, s * sh.bodyH);
-        pot.lineStyle(TEAPOT_RENDER.outlinePx, outline);
-        pot.strokeEllipse(0, 0, s, s * sh.bodyH);
-        // Lid (half sunk into the body) and knob on top of it.
-        const lidTop = bodyTop - (s * sh.lidH) / 2;
-        pot.fillStyle(hex(TEAPOT_COLORS.lid));
-        pot.fillRoundedRect(-(s * sh.lidW) / 2, lidTop, s * sh.lidW, s * sh.lidH, (s * sh.lidH) / 2);
-        pot.fillCircle(0, lidTop - s * sh.knobR, s * sh.knobR);
+        const y = this.oy + this.px(d.y - TEAPOT_RENDER.gapM) - s / 2;
+        const pot = this.add.image(x, y, TEX.teaGlass).setDisplaySize(s, s).setDepth(RENDER_DEPTH.teapot);
         const steam = this.add.graphics({ x, y }).setDepth(RENDER_DEPTH.teapot);
         return { pot, steam };
     }
@@ -381,66 +370,29 @@ export class Game extends Scene
 
     private px (m: number) { return m * PX_PER_M; }
 
-    /** Floors, walls, furniture and the door: drawn once, they never move. */
+    /** Floors, rugs, walls, furniture and the door: painted once by art/house.ts (Preloader). */
     private drawHouse ()
     {
-        const g = this.add.graphics({ x: this.ox, y: this.oy }).setDepth(RENDER_DEPTH.house);
-        const floors: Record<string, string> = RENDER_COLORS.floor;
-        for (const r of HOUSE_MAP.rooms)
-        {
-            g.fillStyle(hex(floors[r.name] ?? RENDER_COLORS.floor.living));
-            g.fillRect(this.px(r.x), this.px(r.y), this.px(r.w), this.px(r.h));
-        }
-        const d = HOUSE_MAP.door;
-        g.fillStyle(hex(RENDER_COLORS.door));
-        g.fillRect(this.px(d.x), this.px(d.y), this.px(d.w), this.px(d.h));
-        for (const w of HOUSE_MAP.walls)
-        {
-            const radius = Math.min(this.px(WALL_CORNER_RADIUS_M), this.px(Math.min(w.w, w.h)) / 2);
-            g.fillStyle(hex(w.kind === 'furniture' ? RENDER_COLORS.furniture : RENDER_COLORS.wall));
-            g.fillRoundedRect(this.px(w.x), this.px(w.y), this.px(w.w), this.px(w.h), radius);
-        }
+        this.add.image(this.ox, this.oy, TEX.house)
+            .setOrigin(0)
+            .setScale(1 / HOUSE_RENDER_SCALE)
+            .setDepth(RENDER_DEPTH.house);
     }
 
-    private colourOf (playerId: string): number
+    private colourIndexOf (playerId: string): number
     {
         const player = session.room?.players.find((p) => p.id === playerId);
-        return hex(PLAYER_COLORS[(player?.colorIndex ?? 0) % PLAYER_COLORS.length] ?? PLAYER_COLORS[0]);
+        return (player?.colorIndex ?? 0) % PLAYER_COLORS.length;
     }
 
-    /** A coat on a hanger or a pair of shoes, centred on (0, 0), in the owner's colour. */
-    private makeItem (item: ItemState): GameObjects.Graphics
+    /** The kit's coat on a hanger or pair of trainers, in the owner's colour (FR-31). */
+    private makeItem (item: ItemState): GameObjects.Image
     {
         const s = this.px(ITEM_RENDER_SIZE_M);
-        const g = this.add.graphics();
-        g.fillStyle(this.colourOf(item.ownerId));
-        g.lineStyle(RENDER_LINE_PX.avatar, hex(RENDER_COLORS.itemOutline));
-        if (item.kind === 'coat')
-        {
-            // Hanger hook + bar, then the coat as a trapezoid widening downwards.
-            g.strokeCircle(0, -s * 0.45, s * 0.08);
-            g.lineBetween(-s * 0.3, -s * 0.3, s * 0.3, -s * 0.3);
-            g.beginPath();
-            g.moveTo(-s * 0.3, -s * 0.3);
-            g.lineTo(s * 0.3, -s * 0.3);
-            g.lineTo(s * 0.45, s * 0.5);
-            g.lineTo(-s * 0.45, s * 0.5);
-            g.closePath();
-            g.fillPath();
-            g.strokePath();
-        }
-        else
-        {
-            // Two shoes side by side, slightly offset like a pair left by the door.
-            const w = s * 0.38, h = s * 0.7, r = w * 0.4;
-            for (const [dx, dy] of [[-s * 0.22, -s * 0.05], [s * 0.22, s * 0.05]] as const)
-            {
-                g.fillRoundedRect(dx - w / 2, dy - h / 2, w, h, r);
-                g.strokeRoundedRect(dx - w / 2, dy - h / 2, w, h, r);
-            }
-        }
-        g.setDepth(RENDER_DEPTH.item); // above the floor, under every avatar
-        return g;
+        const i = this.colourIndexOf(item.ownerId);
+        return this.add.image(0, 0, item.kind === 'coat' ? TEX.coat(i) : TEX.shoes(i))
+            .setDisplaySize(s, s)
+            .setDepth(RENDER_DEPTH.item); // above the floor, under every avatar
     }
 
     /** Items on the floor; carried ones are hidden. Items don't move, so the newest snapshot is enough. */
@@ -477,30 +429,37 @@ export class Game extends Scene
         const isHost = room.hostId === id;
         const isMe = session.me === id;
         const radius = this.px(AVATAR_SIZE / 2) * (isHost ? HOST_RENDER_SCALE : 1);
-        const colour = hex(PLAYER_COLORS[player.colorIndex % PLAYER_COLORS.length] ?? PLAYER_COLORS[0]);
+        // Guests keep their player colour (FR-28); the Auntie is kilim red with a lace headscarf ring.
+        const colour = hex(isHost ? RENDER_COLORS.host : PLAYER_COLORS[player.colorIndex % PLAYER_COLORS.length] ?? PLAYER_COLORS[0]);
+        const outline = hex(RENDER_COLORS.avatarOutline);
 
-        const body = this.add.circle(0, 0, radius, colour)
-            .setStrokeStyle(
-                isMe ? RENDER_LINE_PX.me : RENDER_LINE_PX.avatar,
-                hex(isMe ? RENDER_COLORS.meOutline : RENDER_COLORS.avatarOutline),
-            );
+        const parts: GameObjects.GameObject[] = [];
+        // Your own token: a lace halo with a walnut edge, so you can find yourself.
+        if (isMe)
+        {
+            parts.push(this.add.circle(0, 0, radius + ME_HALO_GAP_PX + RENDER_LINE_PX.me)
+                .setStrokeStyle(RENDER_LINE_PX.avatar, outline));
+            parts.push(this.add.circle(0, 0, radius + ME_HALO_GAP_PX)
+                .setStrokeStyle(RENDER_LINE_PX.me, hex(RENDER_COLORS.meHalo)));
+        }
+        const body = this.add.circle(0, 0, radius, colour).setStrokeStyle(RENDER_LINE_PX.avatar, outline);
+        parts.push(body);
+        if (isHost)
+        {
+            parts.push(this.add.circle(0, 0, radius * HOST_SCARF_INSET, hex(RENDER_COLORS.hostScarf))
+                .setStrokeStyle(RENDER_LINE_PX.scarf, hex(RENDER_COLORS.hostScarfStitch)));
+        }
         const label = this.add.text(0, 0, initialOf(player.nickname), {
-            fontFamily: 'system-ui, sans-serif',
-            fontSize: `${Math.round(radius)}px`,
-            fontStyle: 'bold',
+            fontFamily: `"${FONTS.body}", sans-serif`,
+            fontSize: `${Math.round(radius * (isHost ? 0.9 : 1))}px`,
+            fontStyle: '800',
             color: RENDER_COLORS.initial,
         }).setOrigin(0.5);
-        const nose = this.add.circle(radius, 0, this.px(AVATAR_NOSE_RADIUS_M), hex(RENDER_COLORS.avatarOutline));
+        const nose = this.add.circle(radius, 0, this.px(AVATAR_NOSE_RADIUS_M), outline);
 
-        // A plate held out at the top-right while this Guest is being offered food.
-        const pr = this.px(PLATE_RENDER_RADIUS_M);
-        const plate = this.add.graphics({ x: radius, y: -radius });
-        plate.fillStyle(hex(RENDER_COLORS.plate));
-        plate.lineStyle(RENDER_LINE_PX.avatar, hex(RENDER_COLORS.plateRim));
-        plate.fillCircle(0, 0, pr);
-        plate.strokeCircle(0, 0, pr);
-        plate.strokeCircle(0, 0, pr * 0.6);
-        plate.setVisible(false);
+        // The kit's lace plate, held out at the top-right while this Guest is being offered food.
+        const pd = this.px(PLATE_RENDER_RADIUS_M) * 2;
+        const plate = this.add.image(radius, -radius, TEX.plate).setDisplaySize(pd, pd).setVisible(false);
 
         // A ring just outside the body (stroke only): icy while a Guest is frozen (FR-13),
         // pink while the Host is Flattered (FR-19).
@@ -509,12 +468,12 @@ export class Game extends Scene
             .setStrokeStyle(RENDER_LINE_PX.frozen, hex(RENDER_COLORS[ringAnim]))
             .setVisible(false);
 
-        // FR-16: a green ring further out while this player is talking.
+        // FR-16: an olive ring further out while this player is talking.
         const talk = this.add.circle(0, 0, radius + SPEAKING_RING_GAP_PX)
             .setStrokeStyle(RENDER_LINE_PX.speaking, hex(RENDER_COLORS.speaking))
             .setVisible(false);
 
-        const root = this.add.container(0, 0, [talk, body, label, nose, plate, ring]);
+        const root = this.add.container(0, 0, [talk, ...parts, label, nose, plate, ring]);
         // Your own avatar always on top.
         root.setDepth(isMe ? RENDER_DEPTH.me : isHost ? RENDER_DEPTH.host : RENDER_DEPTH.guest);
         return { root, nose, plate, ring, ringAnim, talk, radius };

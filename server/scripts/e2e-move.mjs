@@ -19,7 +19,7 @@ await wait(300);
 
 // Input during the countdown is ignored.
 A.emit('input', { seq: 1, moveX: 1, moveY: 0, actions: 0 });
-await wait(3000);
+await wait(5000); // past the 5 s countdown (COUNTDOWN_MS)
 check('phase is playing', A.last.phase === 'playing');
 await wait(500);
 check('snapshots arrive (~20 Hz)', snaps.length >= 7 && snaps.length <= 13, `${snaps.length} in 0.5 s`);

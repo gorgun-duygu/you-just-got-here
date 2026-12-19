@@ -10,6 +10,7 @@ import {
     type VoiceView,
 } from '../net/voice';
 import { t } from '../i18n/t';
+import { withNodes } from './withNodes';
 
 // FR-16 voice chat UI: the mic prompt, my mute button, and per-player mute/volume. Local only.
 
@@ -68,7 +69,9 @@ export function SelfMic() {
                 >
                     <VoiceIcon kind="mic" off={v.selfMuted} />
                 </button>
-                <span className={v.selfMuted ? 'voice-state muted' : 'voice-state'}>{t(v.selfMuted ? 'voice.muted' : 'voice.micOn')}</span>
+                <span className={v.selfMuted ? 'voice-state muted' : 'voice-state'}>
+                    {withNodes(t(v.selfMuted ? 'voice.mutedKey' : 'voice.micOnKey'), { key: <kbd className="keycap">M</kbd> })}
+                </span>
             </span>
         );
     }

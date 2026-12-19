@@ -8,6 +8,7 @@ import {
 } from '@yjgh/shared';
 import { socket } from './socket';
 import { loadResume } from './resume';
+import { playKettle, playPlateOffer, playSfx, playStare } from '../audio/sfx';
 
 // Latest server state, kept outside React so the Phaser scene can read it every frame.
 // Listeners are registered at module load, so nothing is missed while the scene mounts.
@@ -20,6 +21,18 @@ export interface Bubble {
     at?: { x: number; y: number };
 }
 
+/**
+ * FR-28: a one-off visual cue for the Game scene, queued by an event and drained every frame.
+ * Purely cosmetic: every rule already happened on the server.
+ */
+export type Cue =
+    | { kind: 'offer' | 'refused' | 'accepted' | 'press'; id: string }
+    | { kind: 'tea' }
+    | { kind: 'stare'; id: string; frozen: string[] }
+    | { kind: 'compliment'; id: string; rescued: string | null }
+    | { kind: 'item'; id: string; itemId: string }
+    | { kind: 'escape'; at: { x: number; y: number } | null };
+
 export const session = {
     /** My player id, set from the create/join answer. */
     me: null as string | null,
@@ -27,7 +40,13 @@ export const session = {
     snapshots: new SnapshotBuffer(SNAPSHOT_BUFFER_SIZE, INTERP_DELAY_MS),
     /** Bubbles from discrete events, by player id. (Bubbles that follow state, like the refusal lines, come from the snapshot.) */
     bubbles: new Map<string, Bubble>(),
+    cues: [] as Cue[],
 };
+
+/** Queue a visual cue (dropped if nothing draws them, so the queue can't grow without a scene). */
+export function cue(c: Cue): void {
+    if (session.cues.length < 64) session.cues.push(c);
+}
 
 export function setMe(id: string | null): void {
     session.me = id;
@@ -51,29 +70,63 @@ function showBubbleHere(playerId: string, key: string): void {
 const MISSING_KEY = { coat: 'bubble.missingCoat', shoes: 'bubble.missingShoes' } as const;
 
 socket.on(S2C.RoomState, (room) => { session.room = room; });
-socket.on(S2C.RoundStart, () => { // new round: forget old positions and bubbles
+socket.on(S2C.RoundStart, () => { // new round: forget old positions, bubbles and cues
     session.snapshots.clear();
     session.bubbles.clear();
+    session.cues.length = 0;
 });
 socket.on(S2C.Snapshot, (snap) => session.snapshots.push(snap, performance.now()));
 // Latency ping (FR-10 fairness): answer at once so the server can time the round trip.
 socket.on(S2C.LatencyPing, (ack) => ack());
 // FR-14: a bubble for every rule event so far. (The refusal lines 1–2 follow the snapshot.)
-socket.on(S2C.PlateOffered, (ev) => showBubble(ev.hostId, 'bubble.offer'));
-socket.on(S2C.PlateRefused, (ev) => showBubble(ev.guestId, 'bubble.refuse3'));
-socket.on(S2C.PlateAccepted, (ev) => showBubble(ev.guestId, 'bubble.accepted'));
+// FR-28: each rule event also gets a sound and a visual cue.
+socket.on(S2C.PlateOffered, (ev) => {
+    showBubble(ev.hostId, 'bubble.offer');
+    playPlateOffer();
+    cue({ kind: 'offer', id: ev.guestId });
+});
+socket.on(S2C.PlateRefused, (ev) => {
+    showBubble(ev.guestId, 'bubble.refuse3');
+    playSfx('refused');
+    cue({ kind: 'refused', id: ev.guestId });
+});
+socket.on(S2C.PlateAccepted, (ev) => {
+    showBubble(ev.guestId, 'bubble.accepted');
+    playSfx('accepted');
+    cue({ kind: 'accepted', id: ev.guestId });
+});
+socket.on(S2C.ItemPicked, (ev) => {
+    playSfx('item');
+    cue({ kind: 'item', id: ev.guestId, itemId: ev.itemId });
+});
 socket.on(S2C.MissingItem, (ev) => {
     const [only, ...more] = ev.missing;
     showBubble(ev.guestId, only && more.length === 0 ? MISSING_KEY[only] : 'bubble.missingBoth');
 });
-socket.on(S2C.GuestEscaped, (ev) => showBubbleHere(ev.guestId, 'bubble.escaped'));
-socket.on(S2C.TeaBrewed, (ev) => showBubble(ev.hostId, 'bubble.tea'));
-socket.on(S2C.Stare, (ev) => showBubble(ev.hostId, 'bubble.stare'));
+socket.on(S2C.GuestEscaped, (ev) => {
+    showBubbleHere(ev.guestId, 'bubble.escaped');
+    playSfx('escape');
+    cue({ kind: 'escape', at: session.bubbles.get(ev.guestId)?.at ?? null });
+});
+socket.on(S2C.TeaBrewed, (ev) => {
+    showBubble(ev.hostId, 'bubble.tea');
+    playKettle();
+    playSfx('latch');
+    cue({ kind: 'tea' });
+});
+socket.on(S2C.Stare, (ev) => {
+    showBubble(ev.hostId, 'bubble.stare');
+    playStare(ev.frozenIds.length);
+    cue({ kind: 'stare', id: ev.hostId, frozen: ev.frozenIds });
+});
 socket.on(S2C.Compliment, (ev) => {
     showBubble(ev.guestId, 'bubble.compliment');
     showBubble(ev.hostId, 'bubble.flattered');
     if (ev.rescuedGuestId) showBubble(ev.rescuedGuestId, 'bubble.rescued');
+    playSfx('compliment');
+    cue({ kind: 'compliment', id: ev.hostId, rescued: ev.rescuedGuestId });
 });
+socket.on(S2C.RoundEnd, () => playSfx('roundEnd'));
 socket.on(S2C.TeaBlocked, (ev) => showBubble(ev.guestId, 'bubble.butTheTea'));
 socket.on('disconnect', () => {
     // FR-17: if we expect to rejoin, keep who we are; the server keeps our place for a while.
@@ -83,4 +136,5 @@ socket.on('disconnect', () => {
     }
     session.snapshots.clear();
     session.bubbles.clear();
+    session.cues.length = 0;
 });

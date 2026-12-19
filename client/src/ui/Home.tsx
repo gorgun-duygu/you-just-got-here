@@ -8,6 +8,8 @@ import {
 } from '@yjgh/shared';
 import { createRoom, joinRoom } from '../net/socket';
 import { t } from '../i18n/t';
+import { Credits } from './Credits';
+import { HowToPlay } from './HowToPlay';
 
 interface Props {
     error: ErrorMsg | null;
@@ -19,6 +21,8 @@ export function Home({ error, connected, onResult }: Props) {
     const [nickname, setNickname] = useState('');
     const [code, setCode] = useState('');
     const [busy, setBusy] = useState(false);
+    const [credits, setCredits] = useState(false);
+    const [howTo, setHowTo] = useState(false);
 
     // Same rule as the server, so the buttons only enable for a name it will accept.
     const validNick = sanitizeNickname(nickname) !== null;
@@ -34,6 +38,8 @@ export function Home({ error, connected, onResult }: Props) {
         e.preventDefault();
         if (canAct && code.length === ROOM_CODE_LENGTH) void run(() => joinRoom(code, nickname));
     };
+
+    if (credits) return <Credits onClose={() => setCredits(false)} />;
 
     return (
         <div className="panel home">
@@ -73,6 +79,11 @@ export function Home({ error, connected, onResult }: Props) {
 
             {!connected && <p className="hint">{t('conn.offline')}</p>}
             {error && <p className="error" role="alert">{t(`error.${error.code}`)}</p>}
+            <div className="home-links">
+                <button className="link-btn" onClick={() => setHowTo(true)}>{t('how.open')}</button>
+                <button className="link-btn" onClick={() => setCredits(true)}>{t('home.credits')}</button>
+            </div>
+            {howTo && <HowToPlay onClose={() => setHowTo(false)} />}
         </div>
     );
 }

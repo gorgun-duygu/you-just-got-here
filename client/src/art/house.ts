@@ -404,14 +404,14 @@ function furniture(c: Ctx, f: Wall, art: HouseArt)
 }
 
 /**
- * The front door, drawn over the outer wall and larger than its map rect (the rect still decides
- * where the door is in the rules): a walnut frame with a rounded top, a çini double door with
+ * The front door, drawn over the outer wall as wide as its map rect (the goodbye area) and
+ * reaching up into the hall: a walnut frame with a rounded top, a çini double door with
  * panels and saffron handles, and a blue nazar bead hanging in the middle.
  */
 function door(c: Ctx, d: Rect)
 {
     const f = px(HALL_DECOR_M.doorFrame);
-    const x = px(d.x) - f, w = px(d.w) + 2 * f;
+    const x = px(d.x), w = px(d.w);
     const y = px(d.y) - px(HALL_DECOR_M.doorRise), h = px(d.y + d.h) - y;
     shape(c, RENDER_COLORS.woodDark, x, y, w, h, f * 2);
     const ix = x + f * 0.6, iy = y + f * 0.6, iw = w - f * 1.2, ih = h - f * 0.6;

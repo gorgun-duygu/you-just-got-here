@@ -197,6 +197,9 @@ export const FLOOR_PATTERN_M = { bathroom: 0.5, kitchen: 0.75, hallPlank: 0.4, c
 export const RUGS_M = [
   { x: 2.75, y: 1.25, w: 2.5, h: 2.5 },
   { x: 1.5, y: 8.25, w: 5, h: 2.75 },
+  // Hall runner, an L from the living-room doorway to the doormat (floor only, walkable).
+  { x: 13.2, y: 9.3, w: 3.75, h: 0.9 },
+  { x: 16.05, y: 10.2, w: 0.9, h: 1.85 },
 ] as const;
 /** Size (m) of a kilim motif on a rug. Client rendering only. */
 export const KILIM_CELL_M = 0.55;
@@ -204,7 +207,7 @@ export const KILIM_CELL_M = 0.55;
 export const DOILY_M = 0.55;
 /**
  * Hall decoration (m), drawing only (the cabinet and mirror are solid furniture in house.json):
- * the doormat inside the front door, the door's frame width around its map rect and how far it
+ * the doormat inside the front door, the door's frame width (inside its map rect, which is also the goodbye area) and how far it
  * reaches up into the room, the radius of the warm light at the door, and the slippers by the
  * shoe cabinet (pairs, gap between pairs, one slipper's length).
  */
@@ -299,10 +302,54 @@ export const TEAPOT_STEAM_ALPHA = 0.9;
 /** Drawn size (m) of a coat or a pair of shoes on the floor. Client rendering only. */
 export const ITEM_RENDER_SIZE_M = 0.9;
 /**
- * Your own coat and shoes get a pulsing ring in your colour: its radius (fraction of the item
- * size) swings ±pulse, one cycle per periodMs, at this line width (px) and opacity. Client rendering only.
+ * Your own coat and shoes get a pulsing ring in your colour, centred on the drawing's visible
+ * bounds: it reaches pad (fraction of the item size) past them, swings ±pulse, one cycle per periodMs, at this line width (px) and opacity. Client rendering only.
  */
-export const MY_ITEM_RING = { radius: 0.62, pulse: 0.08, periodMs: 1400, linePx: 3, alpha: 0.85 } as const;
+export const MY_ITEM_RING = { pad: 0.08, pulse: 0.08, periodMs: 1400, linePx: 3, alpha: 0.85 } as const;
+
+// FR-28 cues: client rendering and sound only, no game rule reads these.
+/** Master volume (0–1) of the sound effects, and each sound's own level. */
+export const SFX_VOLUME = 0.6;
+export const SFX_LEVEL = {
+  click: 0.5, press: 0.6, offer: 1.3, refused: 0.8, accepted: 1,
+  compliment: 0.8, item: 1, latch: 0.9, escape: 0.9, roundEnd: 0.9,
+} as const;
+/**
+ * The synthesized kettle whistle for tea (FR-12): length (ms), pitch glide from→to (Hz), a second
+ * voice this many Hz above, vibrato speed (Hz) and depth (Hz), attack and release (ms), level.
+ */
+export const KETTLE = {
+  ms: 1200, fromHz: 1500, toHz: 2100, detuneHz: 9, vibratoHz: 7, vibratoDepthHz: 35,
+  attackMs: 120, releaseMs: 250, level: 0.07,
+} as const;
+/**
+ * One-off visual cues: an expanding ring (ms, how far it grows px, line px), a pop-in (ms),
+ * the plate's wiggle on a refusal press (ms, radians), a thing flying away or to a player (ms, px up).
+ */
+export const CUE_FX = {
+  ringMs: 480, ringGrowPx: 28, ringLinePx: 3,
+  popMs: 240,
+  wiggleMs: 70, wiggleRad: 0.35,
+  flyMs: 380, flyUpPx: 26,
+} as const;
+/** FR-28 gulp: when fullness rises, the token squashes (±amount) and bounces this many times over ms. */
+export const GULP_SQUASH = { ms: 420, amount: 0.22, bounces: 2 } as const;
+/** FR-28: at full fullness a moving token wobbles (±amount of its scale, one cycle per periodMs). */
+export const FULL_WOBBLE = { periodMs: 280, amount: 0.07 } as const;
+/**
+ * The plate offer's porcelain ring, played right after the "tak" of the plate set down: a few
+ * inharmonic partials (Hz) that ring out over ms, starting delayMs after the tak, at this level.
+ */
+export const PLATE_RING = { partialsHz: [2350, 3720, 5480], ms: 650, delayMs: 35, level: 0.16 } as const;
+/**
+ * The stare's cartoon "whoop": a quick rising slide (triangle wave, from→to Hz over ms) with a
+ * little vibrato (Hz, depth Hz), at this level. Bright and comic, never a "you lost" sound.
+ */
+export const STARE_WHOOP = { fromHz: 380, toHz: 1250, ms: 300, vibratoHz: 18, vibratoDepthHz: 25, level: 0.2 } as const;
+/** An icy chime on each frozen Guest: partials (Hz), ring-out ms, ms between Guests, delay after the sting starts, level. */
+export const ICE_CHIME = { partialsHz: [1975, 2960, 3950], ms: 420, staggerMs: 90, delayMs: 300, level: 0.09 } as const;
+/** FR-28: camera shake when the door locks or a Guest escapes (≤ 150 ms; intensity is a fraction of the view). */
+export const CAMERA_SHAKE = { ms: 140, intensity: 0.006 } as const;
 /** Outline widths (px) for avatars; your own avatar gets a thicker light ring. */
 export const RENDER_LINE_PX = { avatar: 2.5, me: 3, frozen: 4, speaking: 3, scarf: 3 } as const;
 /** Your own token's lace halo is drawn this far (px) outside its edge. Client rendering only. */
@@ -325,7 +372,7 @@ export const NICKNAME_MIN_LEN = 2;
 export const NICKNAME_MAX_LEN = 16;
 
 /** Role card + countdown before a round starts (ms) — FR-03 / FR-04. */
-export const COUNTDOWN_MS = 3000;
+export const COUNTDOWN_MS = 5000;
 /** Round length (ms), counted from the end of the countdown — FR-08. DEV_ROUND_SECONDS overrides it on the server. */
 export const ROUND_MS = 180_000;
 

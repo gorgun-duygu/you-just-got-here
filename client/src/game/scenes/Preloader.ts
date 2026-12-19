@@ -20,6 +20,44 @@ export const TEX = {
 /** The kit icons' viewBox is 40 × 40. */
 const ICON_BOX = 40;
 
+/**
+ * Where an item's drawing really sits inside its square box, as fractions of the box size:
+ * the centre of its opaque pixels (offset from the box centre) and the radius that covers them.
+ * The shoes' weight is in the lower half of their box, so their ring centres on this, not the box.
+ */
+export interface VisualBounds { dx: number; dy: number; r: number }
+export const ITEM_VISUAL: Record<'coat' | 'shoes', VisualBounds> = {
+    coat: { dx: 0, dy: 0, r: 0.5 },
+    shoes: { dx: 0, dy: 0, r: 0.5 },
+};
+
+/** Alpha threshold (0–255) for counting a pixel as part of the drawing. */
+const OPAQUE = 24;
+
+function visualBounds (img: HTMLImageElement): VisualBounds
+{
+    const w = img.naturalWidth || img.width, h = img.naturalHeight || img.height;
+    const c = document.createElement('canvas');
+    c.width = w;
+    c.height = h;
+    const g = c.getContext('2d', { willReadFrequently: true })!;
+    g.drawImage(img, 0, 0, w, h);
+    const data = g.getImageData(0, 0, w, h).data;
+    let x0 = w, y0 = h, x1 = -1, y1 = -1;
+    for (let y = 0; y < h; y++)
+        for (let x = 0; x < w; x++)
+            if ((data[(y * w + x) * 4 + 3] ?? 0) > OPAQUE)
+            {
+                if (x < x0) x0 = x;
+                if (x > x1) x1 = x;
+                if (y < y0) y0 = y;
+                if (y > y1) y1 = y;
+            }
+    if (x1 < 0) return { dx: 0, dy: 0, r: 0.5 };
+    const cx = (x0 + x1 + 1) / 2, cy = (y0 + y1 + 1) / 2;
+    return { dx: cx / w - 0.5, dy: cy / h - 0.5, r: Math.hypot(x1 + 1 - x0, y1 + 1 - y0) / 2 / w };
+}
+
 // FR-31: waits for the fonts and the art kit, then builds every texture the Game scene uses
 // (the house is painted once into one image). No game state here.
 export class Preloader extends Scene
@@ -51,6 +89,12 @@ export class Preloader extends Scene
             const [coat, shoes] = await Promise.all([icon('coat', colour), icon('shoes', colour)]);
             add(TEX.coat(i), coat);
             add(TEX.shoes(i), shoes);
+            // Same drawing in every colour: measure it once.
+            if (i === 0)
+            {
+                ITEM_VISUAL.coat = visualBounds(coat);
+                ITEM_VISUAL.shoes = visualBounds(shoes);
+            }
         }));
         if (!this.textures.exists(TEX.house))
         {

@@ -10,6 +10,7 @@ import {
 import { setReady, startRound } from '../net/socket';
 import { t } from '../i18n/t';
 import { PlayerVoice, SelfMic } from './Voice';
+import { HowToPlay } from './HowToPlay';
 
 interface Props {
     room: RoomState;
@@ -20,6 +21,7 @@ interface Props {
 
 export function Lobby({ room, me, error, onLeave }: Props) {
     const [copied, setCopied] = useState(false);
+    const [howTo, setHowTo] = useState(false);
 
     const self = room.players.find((p) => p.id === me);
     const isCreator = room.creatorId === me;
@@ -62,15 +64,18 @@ export function Lobby({ room, me, error, onLeave }: Props) {
                             <span className="dot" style={{ background: PLAYER_COLORS[p.colorIndex] }} aria-hidden>
                                 {initialOf(p.nickname)}
                             </span>
-                            <span className="name">
-                                {p.nickname} {p.id === me && <em>{t('lobby.you')}</em>}
-                                {isRoomCreator && <span className="badge">{t('lobby.creator')}</span>}
+                            {/* Fixed columns: dot | name | ready or creator | voice. A long name ends in "…". */}
+                            <span className="name" title={p.nickname}>
+                                <span className="nick">{p.nickname}</span>
+                                {p.id === me && <em>{t('lobby.you')}</em>}
                             </span>
-                            {!isRoomCreator && (
-                                <span className={p.isReady ? 'status ready' : 'status'}>
-                                    {p.isReady ? `✓ ${t('lobby.ready')}` : t('lobby.notReady')}
-                                </span>
-                            )}
+                            <span className="row-status">
+                                {isRoomCreator
+                                    ? <span className="badge">{t('lobby.creator')}</span>
+                                    : <span className={p.isReady ? 'status ready' : 'status'}>
+                                        {p.isReady ? `✓ ${t('lobby.ready')}` : t('lobby.notReady')}
+                                    </span>}
+                            </span>
                             {p.id === me ? <SelfMic /> : <PlayerVoice id={p.id} name={p.nickname} withVolume />}
                         </li>
                     );
@@ -96,10 +101,12 @@ export function Lobby({ room, me, error, onLeave }: Props) {
                         <p className="hint">{t('lobby.waitingCreator', { name: creator?.nickname ?? '…' })}</p>
                     </>
                 )}
+                <button className="button" onClick={() => setHowTo(true)}>{t('how.open')}</button>
                 <button className="button link" onClick={onLeave}>{t('lobby.leave')}</button>
             </div>
 
             {error && <p className="error" role="alert">{t(`error.${error.code}`)}</p>}
+            {howTo && <HowToPlay onClose={() => setHowTo(false)} />}
         </div>
     );
 }

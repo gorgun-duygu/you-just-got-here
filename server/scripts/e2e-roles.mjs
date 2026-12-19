@@ -25,11 +25,11 @@ check('same hostId for all', cs.every((s) => s.round.hostId === hostId));
 check('host is one of the players', ids.includes(hostId));
 const hosts = ids.filter((id) => id === hostId).length;
 check('exactly 1 HOST, 3 GUESTS', hosts === 1 && ids.length - hosts === 3);
-check('round 1, countdown 3000 ms', cs[0].round.roundNo === 1 && cs[0].round.countdownMs === 3000);
+check('round 1, countdown 5000 ms', cs[0].round.roundNo === 1 && cs[0].round.countdownMs === 5000);
 check('phase is countdown, hostId in room:state', cs[0].last.phase === 'countdown' && cs[0].last.hostId === hostId);
 
-await wait(3000);
-check('phase -> playing after ~3 s', cs.every((s) => s.last.phase === 'playing'));
+await wait(5000);
+check('phase -> playing after ~5 s', cs.every((s) => s.last.phase === 'playing'));
 check('sequence lobby > countdown > playing', cs[0].phases.join('>') === 'lobby>countdown>playing', cs[0].phases.join('>'));
 for (const s of cs) s.disconnect();
 

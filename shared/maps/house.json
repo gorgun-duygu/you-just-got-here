@@ -68,7 +68,7 @@
       "id": 3,
       "name": "door",
       "objects": [
-        { "id": 32, "name": "front_door", "type": "door", "x": 756, "y": 648, "width": 72, "height": 24, "rotation": 0, "visible": true }
+        { "id": 32, "name": "front_door", "type": "door", "x": 741.6, "y": 648, "width": 100.8, "height": 24, "rotation": 0, "visible": true }
       ],
       "opacity": 1,
       "type": "objectgroup",

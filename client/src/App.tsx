@@ -9,6 +9,7 @@ import { Results } from './ui/Results';
 import { useRoom } from './ui/useRoom';
 import { Reconnecting, StillThere } from './ui/Reconnecting';
 import { MicPrompt, VoiceHud } from './ui/Voice';
+import { SettingsButton } from './ui/Settings';
 import { toggleSelfMute } from './net/voice';
 import { socket } from './net/socket';
 import { nudge } from './net/input';
@@ -92,6 +93,7 @@ function App()
     return (
         <div id="app">
             {screen}
+            <SettingsButton />
             {room && me && <MicPrompt />}
             {reconnectingSince !== null && !connected && (
                 <Reconnecting since={reconnectingSince} keepMs={keepMs} idle={idleDropped} />

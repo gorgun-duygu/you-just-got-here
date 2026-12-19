@@ -7,6 +7,12 @@ import {
     AVATAR_SIZE,
     BUBBLE_COLORS,
     BUBBLE_STYLE,
+    CAMERA_SHAKE,
+    CUE_FX,
+    FULL_WOBBLE,
+    FULLNESS_MAX,
+    GULP_SQUASH,
+    PALETTE,
     FONTS,
     FROZEN_RING_GAP_PX,
     HOST_SCARF_INSET,
@@ -39,9 +45,11 @@ import {
 } from '@yjgh/shared';
 import { t } from '../../i18n/t';
 import { pressSpace, resetMove, sendInput, stopMoving } from '../../net/input';
-import { session } from '../../net/session';
+import { session, type Cue } from '../../net/session';
+import { playSfx } from '../../audio/sfx';
+import { getSettings } from '../../settings';
 import { isSpeaking } from '../../net/voice';
-import { TEX } from './Preloader';
+import { ITEM_VISUAL, TEX } from './Preloader';
 
 type MoveKeys = Record<'up' | 'down' | 'left' | 'right' | 'w' | 'a' | 's' | 'd' | 'use' | 'tea' | 'stare' | 'compliment', Input.Keyboard.Key>;
 
@@ -57,12 +65,20 @@ interface AvatarSprite {
     /** FR-16: shown while this player is talking on voice chat. */
     talk: GameObjects.Arc;
     radius: number; // px
+    /** The plate's display scale, so its pop-in tween knows where to end. */
+    plateScale: number;
+    /** FR-28 gulp: last fullness seen, and when (local ms) the squash started. */
+    fullness: number;
+    squashAt: number;
 }
 
 /** A coat or pair of shoes on the floor; your own items also get a pulsing ring. */
 interface ItemSprite {
     img: GameObjects.Image;
     ring: GameObjects.Graphics | null;
+    /** Offset (px) from the item's box centre to the centre of its visible drawing. */
+    dx: number;
+    dy: number;
 }
 
 /** A text on a rounded box (speech bubble or prompt). */
@@ -120,7 +136,17 @@ export class Game extends Scene
             // Space is counted per key-down (not held): Host = offer a plate, Guest = refuse (Block 5).
             // The Key's 'down' event fires once per press (emitOnRepeat defaults to false), and
             // capturing the key stops the page from scrolling.
-            kb.addKey(K.SPACE).on('down', () => pressSpace());
+            kb.addKey(K.SPACE).on('down', () => {
+                pressSpace();
+                // FR-28: a tick and a plate wiggle, but only while a plate is held out to me.
+                const me = session.me;
+                const mine = me ? session.snapshots.latest()?.avatars.find((a) => a.id === me) : undefined;
+                if (me && mine?.anim === 'offered')
+                {
+                    playSfx('press');
+                    session.cues.push({ kind: 'press', id: me });
+                }
+            });
         }
         resetMove();
         this.cone = this.makeHostCone();
@@ -163,14 +189,15 @@ export class Game extends Scene
         // State that isn't interpolated (refusals, fullness) comes from the newest snapshot, so
         // e.g. the refusing player's dots fill without the interpolation delay.
         const latest = new Map((session.snapshots.latest()?.avatars ?? []).map((a) => [a.id, a]));
-        this.drawAvatars(poses, latest);
+        this.drawAvatars(poses, latest, now);
+        this.playCues(poses);
         this.drawHostCone(poses);
         this.drawBubbles(poses, latest, now);
         this.drawRefusePrompt(poses, latest);
         this.drawTeapot(session.snapshots.latest(), now);
     }
 
-    /** FR-11: a fuller Guest is drawn rounder (size only today; the wobble is FR-28). */
+    /** FR-11: a fuller Guest is drawn rounder (the FR-28 squash and wobble are applied on top in drawAvatars). */
     private fullnessScale (st: AvatarState | undefined): number
     {
         return 1 + FULLNESS_RENDER_STEP * (st?.fullness ?? 0);
@@ -404,13 +431,15 @@ export class Game extends Scene
             .setDisplaySize(s, s)
             .setDepth(RENDER_DEPTH.item); // above the floor, under every avatar
         let ring: GameObjects.Graphics | null = null;
+        // The ring centres on the drawing's visible bounds, not its square box.
+        const vb = ITEM_VISUAL[item.kind];
         if (item.ownerId === session.me)
         {
             ring = this.add.graphics().setDepth(RENDER_DEPTH.item);
             ring.lineStyle(MY_ITEM_RING.linePx, hex(PLAYER_COLORS[i] ?? RENDER_COLORS.outline), MY_ITEM_RING.alpha);
-            ring.strokeCircle(0, 0, s * MY_ITEM_RING.radius);
+            ring.strokeCircle(0, 0, s * (vb.r + MY_ITEM_RING.pad));
         }
-        return { img, ring };
+        return { img, ring, dx: vb.dx * s, dy: vb.dy * s };
     }
 
     /** Items on the floor; carried ones are hidden. Items don't move, so the newest snapshot is enough. */
@@ -429,7 +458,7 @@ export class Game extends Scene
             }
             const x = this.ox + this.px(item.x), y = this.oy + this.px(item.y);
             g.img.setPosition(x, y).setVisible(!item.carried);
-            g.ring?.setPosition(x, y).setScale(pulse).setVisible(!item.carried);
+            g.ring?.setPosition(x + g.dx, y + g.dy).setScale(pulse).setVisible(!item.carried);
         }
         for (const [id, g] of this.items)
         {
@@ -438,6 +467,137 @@ export class Game extends Scene
                 g.img.destroy();
                 g.ring?.destroy();
                 this.items.delete(id);
+            }
+        }
+    }
+
+    /** px position of a metre point on the canvas. */
+    private toPx (p: { x: number; y: number }): { x: number; y: number }
+    {
+        return { x: this.ox + this.px(p.x), y: this.oy + this.px(p.y) };
+    }
+
+    /** An expanding, fading ring (one Graphics, one tween, destroyed after): the basic FR-28 "pop". */
+    private burst (x: number, y: number, colour: string, radius: number, grow: number = CUE_FX.ringGrowPx)
+    {
+        const g = this.add.graphics({ x, y }).setDepth(RENDER_DEPTH.bubble);
+        g.lineStyle(CUE_FX.ringLinePx, hex(colour));
+        g.strokeCircle(0, 0, radius);
+        this.tweens.add({
+            targets: g, scale: (radius + grow) / radius, alpha: 0,
+            duration: CUE_FX.ringMs, ease: 'Quad.easeOut', onComplete: () => g.destroy(),
+        });
+    }
+
+    /** A copy of a texture flying to a point (or up and away), shrinking and fading. */
+    private fly (key: string, size: number, from: { x: number; y: number }, to: { x: number; y: number } | null)
+    {
+        const img = this.add.image(from.x, from.y, key).setDisplaySize(size, size).setDepth(RENDER_DEPTH.bubble);
+        this.tweens.add({
+            targets: img,
+            x: to?.x ?? from.x, y: to?.y ?? from.y - CUE_FX.flyUpPx,
+            scale: img.scaleX * 0.4, alpha: 0,
+            duration: CUE_FX.flyMs, ease: 'Quad.easeOut', onComplete: () => img.destroy(),
+        });
+    }
+
+    /** FR-28: a short camera shake, unless it is switched off in the settings. */
+    private shake ()
+    {
+        if (getSettings().shake) this.cameras.main.shake(CAMERA_SHAKE.ms, CAMERA_SHAKE.intensity);
+    }
+
+    /** FR-28: one visual cue per rule event (sounds are played where the event arrives). */
+    private playCues (poses: Map<string, Pose>)
+    {
+        for (const c of session.cues.splice(0)) this.playCue(c, poses);
+    }
+
+    private playCue (c: Cue, poses: Map<string, Pose>)
+    {
+        const at = (id: string) => { const p = poses.get(id); return p ? this.toPx(p) : null; };
+        const r = (id: string) => this.avatars.get(id)?.radius ?? this.px(AVATAR_SIZE / 2);
+        const door = this.toPx({ x: HOUSE_MAP.door.x + HOUSE_MAP.door.w / 2, y: HOUSE_MAP.door.y });
+        switch (c.kind)
+        {
+            case 'offer': {
+                // The plate pops into the Guest's hand.
+                const a = this.avatars.get(c.id);
+                if (!a) break;
+                a.plate.setScale(0);
+                this.tweens.add({ targets: a.plate, scale: a.plateScale, duration: CUE_FX.popMs, ease: 'Back.easeOut' });
+                break;
+            }
+            case 'press': {
+                // My refusal press: the plate wiggles.
+                const a = this.avatars.get(c.id);
+                if (!a) break;
+                this.tweens.add({
+                    targets: a.plate, rotation: CUE_FX.wiggleRad, duration: CUE_FX.wiggleMs,
+                    yoyo: true, onComplete: () => a.plate.setRotation(0),
+                });
+                break;
+            }
+            case 'refused': {
+                // The plate is pushed away: it flies up and fades, with a saffron puff.
+                const p = at(c.id);
+                if (!p) break;
+                const rad = r(c.id);
+                this.fly(TEX.plate, this.px(PLATE_RENDER_RADIUS_M) * 2, { x: p.x + rad, y: p.y - rad }, null);
+                this.burst(p.x, p.y, PALETTE.saffron, rad);
+                break;
+            }
+            case 'accepted': {
+                // The squash comes with the fullness change; this is the kilim "gulp" ring.
+                const p = at(c.id);
+                if (p) this.burst(p.x, p.y, RENDER_COLORS.host, r(c.id));
+                break;
+            }
+            case 'tea': {
+                // The door locks: a çini ring at the door, the tea glass pops in, a small shake.
+                this.burst(door.x, door.y, RENDER_COLORS.door, this.px(HOUSE_MAP.door.w / 2));
+                if (!this.teapot) this.teapot = this.makeTeapot();
+                const pot = this.teapot.pot;
+                const s = pot.scaleX || 1;
+                pot.setScale(0);
+                this.tweens.add({ targets: pot, scale: s, duration: CUE_FX.popMs, ease: 'Back.easeOut' });
+                this.shake();
+                break;
+            }
+            case 'stare': {
+                // A wide kilim ring from the Auntie, an icy one on each frozen Guest.
+                const p = at(c.id);
+                if (p) this.burst(p.x, p.y, RENDER_COLORS.host, r(c.id), CUE_FX.ringGrowPx * 2);
+                for (const id of c.frozen)
+                {
+                    const f = at(id);
+                    if (f) this.burst(f.x, f.y, RENDER_COLORS.frozen, r(id));
+                }
+                break;
+            }
+            case 'compliment': {
+                // A pink ring on the flattered Auntie; an olive one on a rescued Guest.
+                const p = at(c.id);
+                if (p) this.burst(p.x, p.y, RENDER_COLORS.flattered, r(c.id));
+                const rescued = c.rescued;
+                const s = rescued ? at(rescued) : null;
+                if (rescued && s) this.burst(s.x, s.y, RENDER_COLORS.speaking, r(rescued));
+                break;
+            }
+            case 'item': {
+                // The coat or shoes jump from the floor to the Guest.
+                const item = this.items.get(c.itemId);
+                if (!item) break;
+                this.fly(item.img.texture.key, this.px(ITEM_RENDER_SIZE_M), { x: item.img.x, y: item.img.y }, at(c.id));
+                break;
+            }
+            case 'escape': {
+                // Out of the door: saffron and lace rings, and a small shake.
+                const p = c.at ? this.toPx(c.at) : door;
+                this.burst(p.x, p.y, PALETTE.saffron, this.px(AVATAR_SIZE / 2), CUE_FX.ringGrowPx * 1.5);
+                this.burst(door.x, door.y, PALETTE.lace, this.px(HOUSE_MAP.door.w / 2));
+                this.shake();
+                break;
             }
         }
     }
@@ -497,10 +657,11 @@ export class Game extends Scene
         const root = this.add.container(0, 0, [talk, ...parts, label, nose, plate, ring]);
         // Your own avatar always on top.
         root.setDepth(isMe ? RENDER_DEPTH.me : isHost ? RENDER_DEPTH.host : RENDER_DEPTH.guest);
-        return { root, nose, plate, ring, ringAnim, talk, radius };
+        const st = session.snapshots.latest()?.avatars.find((s) => s.id === id);
+        return { root, nose, plate, ring, ringAnim, talk, radius, plateScale: plate.scaleX, fullness: st?.fullness ?? 0, squashAt: -Infinity };
     }
 
-    private drawAvatars (poses: Map<string, Pose>, latest: Map<string, AvatarState>)
+    private drawAvatars (poses: Map<string, Pose>, latest: Map<string, AvatarState>, now: number)
     {
         for (const [id, pose] of poses)
         {
@@ -513,7 +674,18 @@ export class Game extends Scene
                 this.avatars.set(id, a);
             }
             a.root.setPosition(this.ox + this.px(pose.x), this.oy + this.px(pose.y));
-            a.root.setScale(this.fullnessScale(latest.get(id)));
+            const st = latest.get(id);
+            const base = this.fullnessScale(st);
+            // FR-28: a gulp squash when fullness rises, and a wobble while walking when full.
+            const fullness = st?.fullness ?? 0;
+            if (fullness > a.fullness) a.squashAt = now;
+            a.fullness = fullness;
+            let k = 0;
+            const t = (now - a.squashAt) / GULP_SQUASH.ms;
+            if (t < 1) k = GULP_SQUASH.amount * (1 - t) * Math.sin(t * Math.PI * 2 * GULP_SQUASH.bounces);
+            else if (fullness >= FULLNESS_MAX && pose.anim === 'walking')
+                k = FULL_WOBBLE.amount * Math.sin((now / FULL_WOBBLE.periodMs) * Math.PI * 2);
+            a.root.setScale(base * (1 + k), base * (1 - k));
             a.nose.setPosition(Math.cos(pose.facing) * a.radius, Math.sin(pose.facing) * a.radius);
             a.plate.setVisible(pose.anim === 'offered' || pose.anim === 'eating');
             // From the newest snapshot, so the state shows without the interpolation delay.

@@ -3,11 +3,12 @@ import { getSettings, setSetting, subscribeSettings } from '../settings';
 import { t } from '../i18n/t';
 
 // FR-28: a small ⚙ popover with the local sound and camera-shake switches (saved in this browser only).
-export function SettingsButton() {
+/** `inline`: sits in the play screen's right column instead of fixed at the top-right of the page. */
+export function SettingsButton({ inline = false }: { inline?: boolean }) {
     const [open, setOpen] = useState(false);
     const settings = useSyncExternalStore(subscribeSettings, getSettings);
     return (
-        <div className="settings">
+        <div className={inline ? 'settings inline' : 'settings'}>
             <button
                 className="settings-btn"
                 aria-label={t('settings.title')}

@@ -149,5 +149,8 @@
   "how.ruleTime": "A round lasts {min} minutes.",
   "how.ruleGuests": "The Guests win if more than half of them escape.",
   "how.ruleHost": "Auntie wins if time runs out first.",
-  "how.close": "Got it"
+  "how.close": "Got it",
+  "credits.builtWith": "Built with",
+  "credits.template": "Started from",
+  "home.touchOnly": "Best on a computer for now — phone version coming!"
 }

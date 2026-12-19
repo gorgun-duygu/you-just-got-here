@@ -14,6 +14,7 @@ import {
     GULP_SQUASH,
     PALETTE,
     FONTS,
+    GAME_RENDER_SCALE,
     FROZEN_RING_GAP_PX,
     HOST_SCARF_INSET,
     HOUSE_RENDER_SCALE,
@@ -119,8 +120,12 @@ export class Game extends Scene
 
     create ()
     {
-        this.ox = (this.scale.width - HOUSE_MAP.width * PX_PER_M) / 2;
-        this.oy = (this.scale.height - HOUSE_MAP.height * PX_PER_M) / 2;
+        // FR-29: the canvas is the house at GAME_RENDER_SCALE; zoom the camera so the scene keeps
+        // drawing in plain game px (0…960 × 0…672) and the house fills the canvas.
+        this.ox = 0;
+        this.oy = 0;
+        const w = HOUSE_MAP.width * PX_PER_M, h = HOUSE_MAP.height * PX_PER_M;
+        this.cameras.main.setZoom(GAME_RENDER_SCALE).centerOn(w / 2, h / 2);
         this.drawHouse();
 
         const kb = this.input.keyboard; // KeyboardPlugin | null in Phaser 4 types
@@ -212,6 +217,7 @@ export class Game extends Scene
             fontSize: `${BUBBLE_STYLE.fontPx}px`,
             fontStyle: font === FONTS.display ? '600' : '800',
             color,
+            resolution: GAME_RENDER_SCALE, // sharp under the camera zoom
         }).setOrigin(0.5).setDepth(RENDER_DEPTH.bubble);
         return { bg, text, shown: '' };
     }
@@ -635,6 +641,7 @@ export class Game extends Scene
             fontSize: `${Math.round(radius * (isHost ? 0.9 : 1))}px`,
             fontStyle: '800',
             color: RENDER_COLORS.initial,
+            resolution: GAME_RENDER_SCALE,
         }).setOrigin(0.5);
         const nose = this.add.circle(radius, 0, this.px(AVATAR_NOSE_RADIUS_M), outline);
 

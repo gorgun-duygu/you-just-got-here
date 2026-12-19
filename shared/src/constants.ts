@@ -233,6 +233,12 @@ export const KIT_SHADE = 0.78;
 export const KIT_RASTER_SCALE = 3;
 /** The house image is painted at this many times its on-screen size, so it stays sharp when scaled up. Client rendering only. */
 export const HOUSE_RENDER_SCALE = 2;
+/**
+ * FR-29: the Phaser canvas renders the house at this many device pixels per game pixel (camera
+ * zoom), and text at the same resolution, so the map stays sharp when FIT scales it up to a big
+ * window. Client rendering only.
+ */
+export const GAME_RENDER_SCALE = 2;
 /** Fonts (FR-31): Gluten for titles and bubbles, Nunito for the rest. Self-hosted, no font CDN. */
 export const FONTS = { display: 'Gluten', body: 'Nunito' } as const;
 /** Opacity of an avatar whose player is reconnecting (FR-17). Client rendering only. */
@@ -256,7 +262,7 @@ export const HUD_RING_PX = 52;
 export const HUD_RING_STROKE_PX = 4;
 /** Speech bubble / prompt look. Client rendering only. */
 export const BUBBLE_STYLE = {
-  fontPx: 15,
+  fontPx: 16,
   /** Bubble border width (px). */
   borderPx: 2.5,
   paddingPx: 6,

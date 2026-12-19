@@ -72,7 +72,7 @@ h2 { font-size: 1rem; color: var(--muted); font-weight: 700; }
 .or { text-align: center; font-size: 0.9rem; }
 
 .field { display: flex; flex-direction: column; gap: 6px; }
-.field span { font-size: 0.85rem; color: var(--muted); font-weight: 700; }
+.field span { font-size: 0.875rem; color: var(--muted); font-weight: 700; }
 
 input {
     font: inherit;
@@ -109,7 +109,7 @@ input:focus { outline: 3px solid var(--saffron); outline-offset: 1px; }
 .button:disabled { cursor: not-allowed; opacity: 0.45; }
 .button.primary { background: var(--saffron); font-weight: 800; }
 .button.primary:hover:not(:disabled) { background: #F0B455; }
-.button.small { padding: 6px 12px; font-size: 0.85rem; box-shadow: 0 2px 0 var(--walnut); }
+.button.small { padding: 6px 12px; font-size: 0.875rem; box-shadow: 0 2px 0 var(--walnut); }
 .button.link { border: none; box-shadow: none; background: none; color: var(--muted); align-self: center; text-decoration: underline; }
 
 .room-code {
@@ -121,7 +121,7 @@ input:focus { outline: 3px solid var(--saffron); outline-offset: 1px; }
     border: 2px dashed var(--walnut);
     border-radius: 14px;
 }
-.room-code .label { font-size: 0.85rem; color: var(--muted); font-weight: 700; }
+.room-code .label { font-size: 0.875rem; color: var(--muted); font-weight: 700; }
 .room-code .code {
     flex: 1;
     font-family: var(--display);
@@ -159,7 +159,7 @@ input:focus { outline: 3px solid var(--saffron); outline-offset: 1px; }
 /* The Auntie: kilim red with a lace headscarf ring, as on the map. */
 .dot.host-dot { background: var(--kilim); box-shadow: inset 0 0 0 5px var(--kilim), inset 0 0 0 9px var(--lace); color: var(--ink); }
 .name { flex: 1; font-weight: 700; }
-.name em { color: var(--muted); font-style: normal; font-size: 0.85rem; font-weight: 400; }
+.name em { color: var(--muted); font-style: normal; font-size: 0.875rem; font-weight: 400; }
 .players .name { display: flex; align-items: baseline; gap: 5px; min-width: 0; white-space: nowrap; }
 .players .nick { overflow: hidden; text-overflow: ellipsis; min-width: 0; }
 .players .name em { flex: none; }
@@ -168,12 +168,12 @@ input:focus { outline: 3px solid var(--saffron); outline-offset: 1px; }
 .badge {
     margin-left: 6px;
     padding: 2px 6px;
-    font-size: 0.7rem;
+    font-size: 0.875rem;
     border: 1.5px solid var(--cini);
     color: var(--cini);
     border-radius: 6px;
 }
-.status { font-size: 0.85rem; color: var(--muted); }
+.status { font-size: 0.875rem; color: var(--muted); }
 .status.ready { color: var(--olive); font-weight: 800; }
 
 .actions { display: flex; flex-direction: column; gap: 8px; }
@@ -197,7 +197,7 @@ input:focus { outline: 3px solid var(--saffron); outline-offset: 1px; }
 .keycaps kbd {
     min-width: 26px; height: 26px; padding: 0 6px;
     display: inline-grid; place-items: center;
-    font-family: var(--body); font-weight: 800; font-size: 0.8rem; color: var(--ink);
+    font-family: var(--body); font-weight: 800; font-size: 0.875rem; color: var(--ink);
     background: var(--lace); border: 2px solid var(--walnut); border-radius: 7px;
     box-shadow: 0 3px 0 var(--walnut);
     transform: translateY(-1px);
@@ -206,7 +206,7 @@ input:focus { outline: 3px solid var(--saffron); outline-offset: 1px; }
 .keycaps .times { margin-left: 3px; font-weight: 800; color: var(--kilim); }
 .key-row dd { margin: 0; display: flex; flex-direction: column; line-height: 1.2; }
 .key-action { font-weight: 800; }
-.key-hint { font-size: 0.8rem; color: var(--muted); }
+.key-hint { font-size: 0.875rem; color: var(--muted); }
 .warn-strip {
     margin: 2px 0 0; width: 100%; max-width: 400px; box-sizing: border-box;
     padding: 7px 12px; border-radius: 10px; text-align: center;
@@ -216,13 +216,10 @@ input:focus { outline: 3px solid var(--saffron); outline-offset: 1px; }
 .hint { margin: 0; font-size: 0.9rem; color: var(--muted); text-align: center; }
 .error { margin: 0; color: var(--error); text-align: center; font-weight: 700; }
 
-/* In-game banner over the canvas ("You escaped!"). */
+/* In-round banner in the left column ("You escaped!"). */
 .banner {
-    position: fixed;
-    top: 24px;
-    left: 50%;
-    transform: translateX(-50%);
-    padding: 10px 22px;
+    padding: 10px 16px;
+    text-align: center;
     background: var(--lace);
     border: 2.5px solid var(--olive);
     color: var(--olive);
@@ -234,12 +231,8 @@ input:focus { outline: 3px solid var(--saffron); outline-offset: 1px; }
     z-index: 10;
 }
 
-/* In-round HUD (FR-14): top-left panel, ability bar at the bottom. Never catches clicks. */
+/* In-round HUD (FR-14), stacked in the left column (FR-29). Never catches clicks. */
 .hud {
-    position: fixed;
-    top: 16px;
-    left: 16px;
-    min-width: 170px;
     padding: 10px 14px;
     display: flex;
     flex-direction: column;
@@ -260,20 +253,18 @@ input:focus { outline: 3px solid var(--saffron); outline-offset: 1px; }
 .pip.full { background: var(--saffron); }
 
 .hud-abilities {
-    position: fixed;
-    bottom: 16px;
-    left: 50%;
-    transform: translateX(-50%);
     display: flex;
-    gap: 18px;
-    padding: 10px 18px;
+    flex-wrap: wrap;
+    justify-content: center;
+    gap: 12px 18px;
+    padding: 10px 12px;
     background: rgba(255, 253, 248, 0.94);
     border: var(--outline);
     border-radius: 16px;
     pointer-events: none;
     z-index: 10;
 }
-.ability { display: flex; flex-direction: column; align-items: center; gap: 2px; font-size: 0.8rem; }
+.ability { display: flex; flex-direction: column; align-items: center; gap: 2px; font-size: 0.875rem; }
 .ability-key { font-weight: 800; }
 .ability-label { color: var(--muted); font-weight: 700; }
 .ring-wrap { position: relative; display: inline-block; line-height: 0; }
@@ -287,13 +278,10 @@ input:focus { outline: 3px solid var(--saffron); outline-offset: 1px; }
 .ability.filling .ring-fg { stroke: var(--olive); }
 .ring text { fill: var(--ink); font-weight: 800; font-size: 15px; }
 
-/* FR-19: the Host's "Flattered!" banner, top centre while a compliment blocks her abilities. */
+/* FR-19: the Host's "Flattered!" banner, in the left column while a compliment blocks her abilities. */
 .hud-banner {
-    position: fixed;
-    top: 16px;
-    left: 50%;
-    transform: translateX(-50%);
-    padding: 8px 18px;
+    padding: 8px 14px;
+    text-align: center;
     background: #F6C6DA;
     border: var(--outline);
     color: var(--ink);
@@ -338,7 +326,7 @@ input:focus { outline: 3px solid var(--saffron); outline-offset: 1px; }
 .results-cast .cast-guest { width: 58px; height: 74px; transition: opacity 0.3s; }
 .results-cast.win-host .cast-guest, .results-cast.win-guests .cast-host { opacity: 0.4; filter: grayscale(0.6); }
 .results table { width: 100%; border-collapse: collapse; font-variant-numeric: tabular-nums; }
-.results th { color: var(--muted); font-weight: 700; font-size: 0.85rem; text-align: right; padding: 6px 8px; }
+.results th { color: var(--muted); font-weight: 700; font-size: 0.875rem; text-align: right; padding: 6px 8px; }
 .results td { text-align: right; padding: 6px 8px; border-top: 1.5px dashed rgba(90, 58, 34, 0.35); }
 .results th:first-child, .results td:first-child { text-align: left; }
 .results tr.me td { font-weight: 800; }
@@ -386,9 +374,9 @@ input:focus { outline: 3px solid var(--saffron); outline-offset: 1px; }
 .speaker-btn:active { transform: translateY(1px); box-shadow: 0 1px 0 var(--walnut); }
 .speaker-btn.muted { background: var(--kilim); color: var(--lace); }
 .speaker-btn.waiting { opacity: 0.55; }
-.voice-state { font-size: 0.8rem; font-weight: 800; color: var(--muted); }
+.voice-state { font-size: 0.875rem; font-weight: 800; color: var(--muted); }
 .voice-state.muted { color: var(--kilim); }
-.vol-pct { width: 3.2em; font-size: 0.8rem; font-weight: 800; text-align: right; font-variant-numeric: tabular-nums; }
+.vol-pct { width: 3.2em; font-size: 0.875rem; font-weight: 800; text-align: right; font-variant-numeric: tabular-nums; }
 
 /* Volume slider: thick rounded cream track, saffron fill up to --fill, lace thumb with a walnut border. */
 input.vol {
@@ -425,11 +413,8 @@ input.vol::-moz-range-thumb {
 input.vol::-moz-range-track { background: transparent; border: none; }
 input.vol::-moz-range-progress { background: transparent; }
 
-.voice-note { margin-left: auto; font-size: 0.8rem; color: var(--muted); }
+.voice-note { margin-left: auto; font-size: 0.875rem; color: var(--muted); }
 .voice-hud {
-    position: fixed;
-    right: 16px;
-    bottom: 16px;
     padding: 8px 10px;
     display: flex;
     flex-direction: column;
@@ -465,7 +450,7 @@ input.vol::-moz-range-progress { background: transparent; }
 .credit-row + .credit-row { border-top: 2px dashed var(--thread); }
 .credit-row dt { font-weight: 800; }
 .credit-row dd { margin: 0; display: flex; flex-direction: column; }
-.credit-row .licence { font-size: 0.8rem; color: var(--muted); }
+.credit-row .licence { font-size: 0.875rem; color: var(--muted); }
 /* FR-28 round end: the results card pops in. */
 @keyframes pop-in { from { transform: scale(0.85); opacity: 0; } 60% { transform: scale(1.03); opacity: 1; } to { transform: scale(1); } }
 .results { animation: pop-in 360ms ease-out; }
@@ -475,8 +460,8 @@ input.vol::-moz-range-progress { background: transparent; }
 .panel.lobby { width: min(600px, 94vw); }
 /* A small keycap inside text ("Mic on · [M] to mute"). */
 kbd.keycap {
-    display: inline-grid; place-items: center; min-width: 18px; height: 18px; padding: 0 4px; margin: 0 1px;
-    font-family: var(--body); font-weight: 800; font-size: 0.72rem; color: var(--ink);
+    display: inline-grid; place-items: center; min-width: 20px; height: 20px; padding: 0 4px; margin: 0 1px;
+    font-family: var(--body); font-weight: 800; font-size: 0.875rem; color: var(--ink);
     background: var(--lace); border: 1.5px solid var(--walnut); border-radius: 5px; box-shadow: 0 2px 0 var(--walnut);
     vertical-align: 1px;
 }
@@ -487,14 +472,14 @@ kbd.keycap {
     position: fixed; inset: 0; z-index: 40; display: grid; place-items: center; padding: 16px;
     background: rgba(59, 38, 22, 0.35); overflow: auto;
 }
-.panel.how-to { width: min(860px, 96vw); gap: 14px; }
+.panel.how-to { width: min(860px, 96vw); gap: 10px; padding: 20px 24px; max-height: calc(100vh - 32px); overflow-y: auto; box-sizing: border-box; }
 .how-to h1 { text-align: center; margin: 0; }
 .how-roles { display: grid; grid-template-columns: 1fr 1fr; gap: 18px; }
-.how-role { display: flex; flex-direction: column; align-items: center; gap: 6px; padding: 12px; border-radius: 14px; background: var(--cream); }
+.how-role { display: flex; flex-direction: column; align-items: center; gap: 4px; padding: 10px 12px; border-radius: 14px; background: var(--cream); }
 .how-role h2 { margin: 0; font-family: var(--display); font-size: 1.5rem; }
 .how-role.guest h2 { color: var(--cini); }
 .how-role.host h2 { color: var(--kilim); }
-.how-art { width: 76px; height: 96px; }
+.how-art { width: 60px; height: 76px; }
 .how-goal { margin: 0; text-align: center; font-weight: 700; font-size: 0.92rem; }
 .how-role .key-legend { max-width: none; }
 .how-role .key-row { grid-template-columns: 116px 1fr; }
@@ -502,3 +487,40 @@ kbd.keycap {
 .how-to > .button { align-self: center; min-width: 160px; }
 @media (max-width: 640px) { .how-roles { grid-template-columns: 1fr; } }
 .home-links { display: flex; justify-content: center; gap: 16px; }
+
+/* FR-29 play screen: left HUD column | map | right column (⚙ + voice). Nothing covers the map,
+   the page never scrolls, and Phaser FIT scales the map into its cell on every resize. */
+.play {
+    --side: clamp(190px, 15vw, 340px);
+    position: fixed;
+    inset: 0;
+    display: grid;
+    grid-template-columns: var(--side) minmax(0, 1fr) var(--side);
+    gap: 12px;
+    padding: 12px;
+    box-sizing: border-box;
+    overflow: hidden;
+}
+.play-side { display: flex; flex-direction: column; gap: 12px; min-height: 0; }
+.play-right { align-items: stretch; }
+.play-map { position: relative; min-width: 0; min-height: 0; }
+.play-map #game-container { position: absolute; inset: 0; }
+.play-side .voice-hud { align-items: stretch; }
+.play-side .voice-hud .voice-state { white-space: normal; }
+.settings.inline { position: relative; top: auto; right: auto; align-items: flex-end; }
+.settings.inline .settings-pop { width: 100%; box-sizing: border-box; }
+/* Big windows: panels and the HUD columns grow a step with the map (zoom scales px sizes too,
+   like the speaker buttons and ability rings; the map cell itself is never zoomed). */
+@media (min-width: 2200px) and (min-height: 1200px) {
+    #app > .panel, .modal-backdrop > .panel, .results-overlay > .panel, .settings:not(.inline) { zoom: 1.25; }
+    .play-side { zoom: 1.35; }
+}
+.touch-only { text-align: center; align-items: center; }
+.touch-only .goal { margin: 0; font-size: 1.2rem; font-weight: 800; }
+/* FR-29: short windows (720 px): the role card tightens up so it never scrolls. */
+@media (max-height: 820px) {
+    .role-card { padding: 18px 28px; gap: 8px; }
+    .role-art { width: 92px; height: 116px; }
+    .role-card h1 { font-size: 2.2rem; }
+    .key-row { padding: 5px 2px; }
+}

@@ -72,19 +72,28 @@ function App()
             ? <RoleCard room={room} me={me} hostId={hostId} countdownMs={round?.countdownMs ?? COUNTDOWN_MS} />
             : <div className="panel"><h1>{t('starting.title')}</h1></div>;
     } else {
+        // FR-29: three columns, so no HUD panel ever covers the map: the round HUD on the left,
+        // the map in the middle (Phaser FIT), settings and voice on the right.
         // Escaped Guests keep watching the round: same game view plus a banner.
+        const playing = room.phase === 'playing';
+        const roundHost = round?.hostId ?? room.hostId;
         screen = (
-            <>
-                <PhaserGame ref={phaserRef} />
-                {room.phase === 'playing' && (round?.hostId ?? room.hostId) && (
-                    <Hud me={me} hostId={(round?.hostId ?? room.hostId)!} escapedMe={escapedMe} />
-                )}
-                {room.phase === 'playing' && <VoiceHud room={room} me={me} />}
-                {escapedMe && room.phase === 'playing' && <div className="banner">{t('game.youEscaped')}</div>}
+            <div className="play">
+                <aside className="play-side play-left">
+                    {playing && roundHost && <Hud me={me} hostId={roundHost} escapedMe={escapedMe} />}
+                    {escapedMe && playing && <div className="banner">{t('game.youEscaped')}</div>}
+                </aside>
+                <div className="play-map">
+                    <PhaserGame ref={phaserRef} />
+                </div>
+                <aside className="play-side play-right">
+                    <SettingsButton inline />
+                    {playing && <VoiceHud room={room} me={me} />}
+                </aside>
                 {room.phase === 'results' && result && (
                     <Results room={room} me={me} result={result} resultAt={resultAt} error={error} />
                 )}
-            </>
+            </div>
         );
     }
 
@@ -93,7 +102,8 @@ function App()
     return (
         <div id="app">
             {screen}
-            <SettingsButton />
+            {/* In a round, ⚙ sits in the right column instead (see above). */}
+            {!(room && me && (room.phase === 'playing' || room.phase === 'results')) && <SettingsButton />}
             {room && me && <MicPrompt />}
             {reconnectingSince !== null && !connected && (
                 <Reconnecting since={reconnectingSince} keepMs={keepMs} idle={idleDropped} />

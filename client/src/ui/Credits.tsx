@@ -7,6 +7,8 @@ const ROWS: { what: string; who: string; licence: string }[] = [
     { what: 'credits.sounds', who: 'Kenney (kenney.nl): Interface Sounds, Impact Sounds, RPG Audio', licence: 'CC0 1.0' },
     { what: 'credits.kettle', who: 'credits.made', licence: '—' },
     { what: 'credits.art', who: 'credits.made', licence: '—' },
+    { what: 'credits.builtWith', who: 'Phaser, React, Vite, Socket.IO, Express', licence: 'MIT' },
+    { what: 'credits.template', who: 'Phaser Studio: Phaser React TypeScript template', licence: 'MIT' },
 ];
 
 export function Credits({ onClose }: { onClose: () => void }) {

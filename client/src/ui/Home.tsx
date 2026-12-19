@@ -10,6 +10,8 @@ import { createRoom, joinRoom } from '../net/socket';
 import { t } from '../i18n/t';
 import { Credits } from './Credits';
 import { HowToPlay } from './HowToPlay';
+import { KitArt } from './KitArt';
+import { isTouchOnly } from './device';
 
 interface Props {
     error: ErrorMsg | null;
@@ -40,6 +42,28 @@ export function Home({ error, connected, onResult }: Props) {
     };
 
     if (credits) return <Credits onClose={() => setCredits(false)} />;
+
+    const links = (
+        <>
+            <div className="home-links">
+                <button className="link-btn" onClick={() => setHowTo(true)}>{t('how.open')}</button>
+                <button className="link-btn" onClick={() => setCredits(true)}>{t('home.credits')}</button>
+            </div>
+            {howTo && <HowToPlay onClose={() => setHowTo(false)} />}
+        </>
+    );
+
+    // FR-29: no Create/Join on touch-only devices (no touch controls yet).
+    if (isTouchOnly()) {
+        return (
+            <div className="panel home touch-only">
+                <h1>{t('app.title')}</h1>
+                <KitArt name="auntie" className="role-art" />
+                <p className="goal">{t('home.touchOnly')}</p>
+                {links}
+            </div>
+        );
+    }
 
     return (
         <div className="panel home">
@@ -79,11 +103,7 @@ export function Home({ error, connected, onResult }: Props) {
 
             {!connected && <p className="hint">{t('conn.offline')}</p>}
             {error && <p className="error" role="alert">{t(`error.${error.code}`)}</p>}
-            <div className="home-links">
-                <button className="link-btn" onClick={() => setHowTo(true)}>{t('how.open')}</button>
-                <button className="link-btn" onClick={() => setCredits(true)}>{t('home.credits')}</button>
-            </div>
-            {howTo && <HowToPlay onClose={() => setHowTo(false)} />}
+            {links}
         </div>
     );
 }

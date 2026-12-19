@@ -152,5 +152,6 @@
   "how.close": "Got it",
   "credits.builtWith": "Built with",
   "credits.template": "Started from",
-  "home.touchOnly": "Best on a computer for now — phone version coming!"
+  "home.touchOnly": "Best on a computer for now — phone version coming!",
+  "home.continueAnyway": "Continue anyway"
 }

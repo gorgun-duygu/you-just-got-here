@@ -1,4 +1,4 @@
-import { useEffect, useRef } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { COUNTDOWN_MS, RECONNECT_GUEST_MS, RECONNECT_HOST_MS } from '@yjgh/shared';
 import { IRefPhaserGame, PhaserGame } from './PhaserGame';
 import { Home } from './ui/Home';
@@ -10,6 +10,8 @@ import { useRoom } from './ui/useRoom';
 import { Reconnecting, StillThere } from './ui/Reconnecting';
 import { MicPrompt, VoiceHud } from './ui/Voice';
 import { SettingsButton } from './ui/Settings';
+import { PhoneNotice } from './ui/PhoneNotice';
+import { dismissPhoneNotice, isPhoneOrTablet, phoneNoticeDismissed } from './ui/device';
 import { toggleSelfMute } from './net/voice';
 import { socket } from './net/socket';
 import { nudge } from './net/input';
@@ -61,8 +63,13 @@ function App()
         socket.connect();
     };
 
+    // FR-29: phones and tablets see the notice instead of any screen, until "Continue anyway".
+    const [phoneNotice, setPhoneNotice] = useState(() => isPhoneOrTablet() && !phoneNoticeDismissed());
+
     let screen;
-    if (!room || !me) {
+    if (phoneNotice) {
+        screen = <PhoneNotice onContinue={() => { dismissPhoneNotice(); setPhoneNotice(false); }} />;
+    } else if (!room || !me) {
         screen = <Home error={error} connected={connected} onResult={applyJoin} />;
     } else if (room.phase === 'lobby') {
         screen = <Lobby room={room} me={me} error={error} onLeave={leave} />;
@@ -104,7 +111,7 @@ function App()
             {screen}
             {/* In a round, ⚙ sits in the right column instead (see above). */}
             {!(room && me && (room.phase === 'playing' || room.phase === 'results')) && <SettingsButton />}
-            {room && me && <MicPrompt />}
+            {room && me && !phoneNotice && <MicPrompt />}
             {reconnectingSince !== null && !connected && (
                 <Reconnecting since={reconnectingSince} keepMs={keepMs} idle={idleDropped} />
             )}

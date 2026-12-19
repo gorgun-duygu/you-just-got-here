@@ -1,4 +1,4 @@
-import { useEffect } from 'react';
+import { useEffect, useRef } from 'react';
 import { ROUND_MS } from '@yjgh/shared';
 import { t } from '../i18n/t';
 import { KitArt } from './KitArt';
@@ -7,6 +7,9 @@ import { KeyLegend } from './KeyLegend';
 // "How to play": both roles side by side (Guest left, Auntie right) and the three round rules.
 // Local only: opening it changes nothing on the server (Ready stays as it is).
 export function HowToPlay({ onClose }: { onClose: () => void }) {
+    // Focus "Got it" for the keyboard, without scrolling a tall panel (phones) to its bottom.
+    const closeBtn = useRef<HTMLButtonElement>(null);
+    useEffect(() => { closeBtn.current?.focus({ preventScroll: true }); }, []);
     useEffect(() => {
         const onKey = (e: KeyboardEvent) => { if (e.key === 'Escape') onClose(); };
         window.addEventListener('keydown', onKey);
@@ -37,7 +40,7 @@ export function HowToPlay({ onClose }: { onClose: () => void }) {
                     <li>{t('how.ruleGuests')}</li>
                     <li>{t('how.ruleHost')}</li>
                 </ul>
-                <button className="button primary" onClick={onClose} autoFocus>{t('how.close')}</button>
+                <button ref={closeBtn} className="button primary" onClick={onClose}>{t('how.close')}</button>
             </div>
         </div>
     );

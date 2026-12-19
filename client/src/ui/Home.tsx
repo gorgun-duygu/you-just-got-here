@@ -10,8 +10,7 @@ import { createRoom, joinRoom } from '../net/socket';
 import { t } from '../i18n/t';
 import { Credits } from './Credits';
 import { HowToPlay } from './HowToPlay';
-import { KitArt } from './KitArt';
-import { isTouchOnly } from './device';
+
 
 interface Props {
     error: ErrorMsg | null;
@@ -53,17 +52,6 @@ export function Home({ error, connected, onResult }: Props) {
         </>
     );
 
-    // FR-29: no Create/Join on touch-only devices (no touch controls yet).
-    if (isTouchOnly()) {
-        return (
-            <div className="panel home touch-only">
-                <h1>{t('app.title')}</h1>
-                <KitArt name="auntie" className="role-art" />
-                <p className="goal">{t('home.touchOnly')}</p>
-                {links}
-            </div>
-        );
-    }
 
     return (
         <div className="panel home">

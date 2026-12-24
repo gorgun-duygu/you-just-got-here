@@ -239,6 +239,28 @@ export const HOUSE_RENDER_SCALE = 2;
  * window. Client rendering only.
  */
 export const GAME_RENDER_SCALE = 2;
+
+/**
+ * FR-30 phone play. Client only: the server gets the same input message as from a keyboard.
+ * - smallScreenPx: in touch mode, a viewport whose shorter side is under this (CSS px) gets the
+ *   phone layout and the follow camera; bigger tablets keep the whole-house view.
+ * - viewShortM: the follow camera shows this many metres across the screen's shorter side.
+ * - camPadPx: extra room (CSS px) between an overlay (HUD strip, joystick, buttons) and the house
+ *   edge when the camera stops there, so nothing in the house is ever hidden under them.
+ * - stickRadiusPx / stickDeadZone: joystick knob travel, and the part of it (0…1) that sends no move.
+ *   Outside the dead zone the stick always sends length 1 (direction only), as a keyboard does.
+ * - doorArrowPx / doorArrowInsetPx: size of the arrow to an off-screen front door, and its gap
+ *   from the edge of the clear screen area.
+ */
+export const TOUCH = {
+  smallScreenPx: 600,
+  viewShortM: 7,
+  camPadPx: 8,
+  stickRadiusPx: 52,
+  stickDeadZone: 0.25,
+  doorArrowPx: 26,
+  doorArrowInsetPx: 10,
+} as const;
 /** Fonts (FR-31): Gluten for titles and bubbles, Nunito for the rest. Self-hosted, no font CDN. */
 export const FONTS = { display: 'Gluten', body: 'Nunito' } as const;
 /** Opacity of an avatar whose player is reconnecting (FR-17). Client rendering only. */
@@ -288,7 +310,7 @@ export const BUBBLE_COLORS = {
  * Phaser draw order, bottom to top. Client rendering only. Phaser's default depth is 0,
  * so the house sits there and everything that must show on top of it is above 0.
  */
-export const RENDER_DEPTH = { house: 0, item: 1, cone: 2, guest: 3, host: 4, me: 5, teapot: 6, bubble: 7 } as const;
+export const RENDER_DEPTH = { house: 0, item: 1, cone: 2, guest: 3, host: 4, me: 5, teapot: 6, bubble: 7, doorArrow: 8 } as const;
 /** Tea glass drawn over the locked door (FR-12): size (m), and gap (m) between the door and the glass. Client rendering only. */
 export const TEAPOT_RENDER = {
   sizeM: 0.7,

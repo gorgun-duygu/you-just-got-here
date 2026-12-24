@@ -1,4 +1,5 @@
-import { useSyncExternalStore, type CSSProperties } from 'react';
+import { useState, useSyncExternalStore, type CSSProperties } from 'react';
+import { useTouchMode } from './touchMode';
 import { PLAYER_COLORS, VOICE_DEFAULT_VOLUME, VOICE_VOLUME_STEP, initialOf, type RoomState } from '@yjgh/shared';
 import {
     allowMic,
@@ -57,6 +58,7 @@ function VoiceIcon({ kind, off }: { kind: 'speaker' | 'mic'; off: boolean }) {
 /** My own mic: state and the self-mute toggle (also M). */
 export function SelfMic() {
     const v = useVoice();
+    const touch = useTouchMode(); // no M key on a phone
     if (v.mic === 'on') {
         return (
             <span className="voice-ctl">
@@ -70,7 +72,9 @@ export function SelfMic() {
                     <VoiceIcon kind="mic" off={v.selfMuted} />
                 </button>
                 <span className={v.selfMuted ? 'voice-state muted' : 'voice-state'}>
-                    {withNodes(t(v.selfMuted ? 'voice.mutedKey' : 'voice.micOnKey'), { key: <kbd className="keycap">M</kbd> })}
+                    {touch
+                        ? t(v.selfMuted ? 'voice.muted' : 'voice.micOn')
+                        : withNodes(t(v.selfMuted ? 'voice.mutedKey' : 'voice.micOnKey'), { key: <kbd className="keycap">M</kbd> })}
                 </span>
             </span>
         );
@@ -120,17 +124,36 @@ export function PlayerVoice({ id, name, withVolume }: { id: string; name: string
 }
 
 /** In-round voice panel (bottom right): my mic, then a mute button per player. */
-export function VoiceHud({ room, me }: { room: RoomState; me: string }) {
+export function VoiceHud({ room, me, withSelf = true }: { room: RoomState; me: string; withSelf?: boolean }) {
     const others = room.players.filter((p) => p.id !== me);
     return (
         <div className="voice-hud">
-            <SelfMic />
+            {withSelf && <SelfMic />}
             {others.map((p) => (
                 <span key={p.id} className="voice-hud-row">
                     <span className={p.id === room.hostId ? "dot host-dot" : "dot"} style={p.id === room.hostId ? undefined : { background: PLAYER_COLORS[p.colorIndex] }} aria-hidden>{initialOf(p.nickname)}</span>
                     <PlayerVoice id={p.id} name={p.nickname} withVolume={false} />
                 </span>
             ))}
+        </div>
+    );
+}
+
+/** FR-30 phone round: just my mic button, and the other players' mute buttons behind a tap. */
+export function PhoneVoice({ room, me }: { room: RoomState; me: string }) {
+    const [open, setOpen] = useState(false);
+    return (
+        <div className="phone-voice">
+            <div className="phone-voice-row" data-cam-avoid="top">
+                <SelfMic />
+                {room.players.length > 1 && (
+                    <button className="settings-btn" aria-expanded={open} aria-label={t('touch.voiceList')}
+                        title={t('touch.voiceList')} onClick={() => setOpen((o) => !o)}>
+                        <VoiceIcon kind="speaker" off={false} />
+                    </button>
+                )}
+            </div>
+            {open && <VoiceHud room={room} me={me} withSelf={false} />}
         </div>
     );
 }

@@ -515,24 +515,180 @@ kbd.keycap {
     #app > .panel, .modal-backdrop > .panel, .results-overlay > .panel, .settings:not(.inline) { zoom: 1.25; }
     .play-side { zoom: 1.35; }
 }
-/* FR-29 phone/tablet notice: portrait stacks, landscape puts Auntie beside the text. */
-.phone-notice { text-align: center; align-items: center; gap: 10px; padding: 24px 20px; box-sizing: border-box; }
-.phone-notice h1 { margin: 0; font-size: clamp(1.6rem, 7vw, 2.2rem); }
-.phone-art { width: 120px; height: 152px; flex: none; }
-.phone-text { display: flex; flex-direction: column; align-items: center; gap: 12px; }
-.phone-msg { margin: 0; font-size: 1.15rem; font-weight: 800; line-height: 1.35; }
-.link-btn.small { font-size: 0.875rem; color: var(--muted); }
-@media (orientation: landscape) and (max-height: 560px) {
-    .phone-notice { flex-direction: row; width: min(640px, 92vw); text-align: left; gap: 20px; padding: 18px 24px; }
-    .phone-art { width: 96px; height: 122px; }
-    .phone-text { align-items: flex-start; gap: 8px; }
-    .phone-text .home-links { justify-content: flex-start; }
-    .phone-text .link-btn.small { align-self: flex-start; }
-}
 /* FR-29: short windows (720 px): the role card tightens up so it never scrolls. */
 @media (max-height: 820px) {
     .role-card { padding: 18px 28px; gap: 8px; }
     .role-art { width: 92px; height: 116px; }
     .role-card h1 { font-size: 2.2rem; }
     .key-row { padding: 5px 2px; }
+}
+
+/* ===== FR-30 phone & tablet play ===== */
+/* No scroll, text selection or long-press menu over a round on a touch screen. */
+#app.touch .play { touch-action: none; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; }
+#app.touch { overscroll-behavior: none; }
+.settings-row { display: flex; gap: 8px; }
+
+/* Phone round: the map fills the screen; the HUD strip (left) and the corner (right) sit over it. */
+.play.phone { display: block; padding: 0; }
+.play.phone .play-map { position: absolute; inset: 0; }
+.play.phone .play-side { position: absolute; z-index: 12; gap: 6px; }
+.play.phone .play-left {
+    top: calc(6px + env(safe-area-inset-top)); left: calc(8px + env(safe-area-inset-left));
+    max-width: 58%; align-items: flex-start;
+}
+.play.phone .play-right {
+    top: calc(6px + env(safe-area-inset-top)); right: calc(8px + env(safe-area-inset-right));
+    flex-direction: row-reverse; align-items: flex-start;
+}
+.play.phone .hud {
+    flex-direction: row; flex-wrap: wrap; align-items: center; gap: 2px 12px;
+    padding: 4px 12px; border-radius: 12px; font-size: 0.875rem;
+}
+.play.phone .hud-timer { font-size: 1.3rem; line-height: 1.2; }
+.play.phone .hud-row { gap: 5px; }
+.play.phone .pip { width: 10px; height: 10px; }
+.play.phone .hud-banner, .play.phone .banner { font-size: 1rem; padding: 4px 12px; }
+.play.phone .settings-btn { width: 38px; height: 38px; }
+.play.phone .settings.inline { position: static; }
+.play.phone .settings-pop { position: absolute; top: 48px; right: 0; width: min(280px, 70vw); z-index: 40; }
+.phone-voice { position: relative; display: flex; flex-direction: column; align-items: flex-end; gap: 6px; }
+.phone-voice-row { display: flex; gap: 6px; align-items: center; }
+.play.phone .voice-state { display: none; }
+.phone-voice .voice-hud { position: absolute; top: 46px; right: 0; max-height: calc(100vh - 70px); overflow-y: auto; }
+
+/* Joystick: rests at the bottom-left; while steering, it sits under the thumb. */
+.touch-stick-rest {
+    position: absolute; z-index: 15; pointer-events: none;
+    left: calc(14px + env(safe-area-inset-left)); bottom: calc(14px + env(safe-area-inset-bottom));
+    width: 120px; height: 120px; display: grid; place-items: center;
+}
+.touch-stick-area {
+    position: absolute; z-index: 14; left: 0; bottom: 0; top: 64px; width: 45%;
+    touch-action: none;
+}
+.stick-base {
+    position: relative; width: 104px; height: 104px; border-radius: 50%;
+    display: grid; place-items: center;
+    background: rgba(255, 253, 248, 0.55); border: 3px solid rgba(90, 58, 34, 0.55);
+}
+.stick-base.active { position: absolute; transform: translate(-50%, -50%); background: rgba(255, 253, 248, 0.7); border-color: var(--walnut); }
+.stick-knob {
+    width: 48px; height: 48px; border-radius: 50%;
+    background: var(--lace); border: 3px solid var(--walnut); box-shadow: 0 3px 0 var(--walnut);
+}
+
+/* Buttons: a fixed box at the bottom-right, whatever is in it (the camera insets stay put). */
+.touch-buttons {
+    position: absolute; z-index: 15;
+    right: calc(12px + env(safe-area-inset-right)); bottom: calc(10px + env(safe-area-inset-bottom));
+    width: 196px; height: 186px;
+}
+.touch-btn {
+    position: absolute; padding: 0; margin: 0; background: none; border: none; color: inherit; font: inherit;
+    touch-action: none; user-select: none; -webkit-user-select: none; cursor: pointer;
+}
+.touch-btn .ring { width: 64px; height: 64px; filter: drop-shadow(0 3px 0 rgba(90, 58, 34, 0.35)); }
+.touch-btn.b-main .ring { width: 80px; height: 80px; }
+.touch-btn .ability-key { display: none; }
+.touch-btn .ability-label {
+    color: var(--ink); font-size: 0.8rem; padding: 0 6px; border-radius: 8px; background: rgba(255, 253, 248, 0.85);
+}
+.touch-btn .ring text { font-size: 18px; }
+.touch-btn.held { transform: scale(0.92); }
+.touch-btn.held .ring circle.ring-bg { fill: #FCE7C2; }
+.touch-btn.b-main { right: 0; bottom: 0; }
+.touch-btn.b-left { right: 100px; bottom: 6px; }
+.touch-btn.b-top { right: 10px; bottom: 106px; }
+.touch-buttons.guest .touch-btn.b-left { bottom: 40px; }
+.touch-refuse {
+    position: absolute; right: 0; bottom: 0; width: 100%; height: 120px;
+    font-family: var(--display); font-weight: 800; font-size: 1.5rem; line-height: 1.1;
+    color: var(--ink); background: var(--saffron); border: 3px solid var(--walnut); border-radius: 22px;
+    box-shadow: 0 5px 0 var(--walnut); touch-action: none; user-select: none; -webkit-user-select: none;
+}
+.touch-refuse:active { transform: translateY(3px); box-shadow: 0 2px 0 var(--walnut); }
+
+/* Touch legend (role card, How to play): the on-screen control in place of the keycaps. */
+.chip-btn, .stick-glyph {
+    width: 34px; height: 34px; border-radius: 50%; display: inline-grid; place-items: center;
+    background: var(--lace); border: 2.5px solid var(--walnut); box-shadow: 0 2px 0 var(--walnut);
+    font-weight: 800; color: var(--ink);
+}
+.chip-btn img { width: 22px; height: 22px; }
+.stick-glyph { background: rgba(255, 253, 248, 0.6); }
+.stick-glyph > span { width: 16px; height: 16px; border-radius: 50%; background: var(--lace); border: 2.5px solid var(--walnut); }
+.chip-refuse {
+    padding: 3px 8px; border-radius: 10px; background: var(--saffron); border: 2px solid var(--walnut);
+    font-weight: 800; font-size: 0.8rem; white-space: nowrap;
+}
+
+/* "Turn your phone" (portrait during a round): covers everything, the round carries on underneath. */
+.turn-phone {
+    position: fixed; inset: 0; z-index: 60; display: flex; flex-direction: column; align-items: center; justify-content: center;
+    gap: 8px; padding: 24px; text-align: center; background: var(--bg);
+}
+.turn-phone h1 { margin: 0; }
+.turn-phone p { margin: 0; max-width: 300px; font-weight: 700; color: var(--muted); }
+.turn-art { width: 130px; height: 130px; }
+.turn-phone-shape { transform-origin: 60px 54px; animation: turn-phone 2.4s ease-in-out infinite; }
+.turn-phone-shape rect { fill: var(--lace); stroke: var(--walnut); stroke-width: 4; }
+.turn-phone-shape circle { fill: var(--walnut); }
+.turn-arrow, .turn-arrow-head { fill: none; stroke: var(--kilim); stroke-width: 4; stroke-linecap: round; stroke-linejoin: round; }
+@keyframes turn-phone { 0%, 25% { transform: rotate(0deg); } 55%, 85% { transform: rotate(-90deg); } 100% { transform: rotate(0deg); } }
+@media (prefers-reduced-motion: reduce) { .turn-phone-shape { animation: none; transform: rotate(-90deg); } }
+
+/* Phone landscape screens (FR-30): two columns, so nothing scrolls at 915 × 412 and the
+   fixed corner buttons (full screen, ⚙) never cover a panel. */
+@media (orientation: landscape) and (max-height: 600px) {
+    #app.phone { --phone-w: min(760px, calc(100vw - 2 * (112px + env(safe-area-inset-right)))); }
+    #app.phone h1 { font-size: 1.6rem; }
+
+    #app.phone .panel.lobby {
+        width: var(--phone-w); max-height: calc(100vh - 16px); padding: 12px 16px; gap: 6px 16px;
+        display: grid; grid-template-columns: minmax(0, 1.5fr) minmax(0, 1fr); grid-template-rows: auto auto minmax(0, 1fr);
+    }
+    #app.phone .lobby .room-code { grid-column: 1; grid-row: 1; padding: 4px 10px; }
+    #app.phone .lobby .room-code .code { font-size: 1.6rem; }
+    #app.phone .lobby > h2 { grid-column: 1; grid-row: 2; margin: 0; font-size: 1rem; }
+    #app.phone .lobby .players { grid-column: 1; grid-row: 3; overflow-y: auto; min-height: 0; }
+    #app.phone .lobby .players li { padding: 4px 8px; grid-template-columns: 30px minmax(0, 1fr) auto auto; gap: 8px; }
+    #app.phone .lobby .players .button.small { padding: 4px 10px; font-size: 0.875rem; }
+    #app.phone .lobby .vol, #app.phone .lobby .vol-pct { display: none; }
+    #app.phone .lobby .actions { grid-column: 2; grid-row: 1 / span 3; align-self: center; gap: 6px; }
+    #app.phone .lobby .actions .button { padding: 8px 12px; }
+    #app.phone .lobby .error { grid-column: 1 / -1; margin: 0; }
+
+    #app.phone .panel.role-card {
+        width: var(--phone-w); max-height: calc(100vh - 16px); padding: 10px 18px; gap: 4px 18px;
+        display: grid; grid-template-columns: 210px minmax(0, 1fr); align-content: center; justify-items: center;
+    }
+    #app.phone .role-card .role-art { grid-column: 1; grid-row: 1; width: 64px; height: 81px; margin: 0; }
+    #app.phone .role-card .you-are { grid-column: 1; grid-row: 2; font-size: 0.8rem; }
+    #app.phone .role-card h1 { grid-column: 1; grid-row: 3; font-size: 2rem; margin: 0; }
+    #app.phone .role-card .goal { grid-column: 1; grid-row: 4; font-size: 1rem; }
+    #app.phone .role-card .host-is { grid-column: 1; grid-row: 5; font-size: 0.875rem; }
+    #app.phone .role-card .key-legend { grid-column: 2; grid-row: 1 / span 4; width: 100%; align-self: center; }
+    #app.phone .role-card .key-row { padding: 3px 2px; }
+    #app.phone .role-card .warn-strip { grid-column: 2; grid-row: 5; width: 100%; margin: 0; padding: 4px 8px; }
+    #app.phone .role-card .hint { grid-column: 1 / -1; grid-row: 6; margin: 0; }
+
+    #app.phone .results-overlay { padding: 8px; }
+    #app.phone .panel.results {
+        width: var(--phone-w); max-height: calc(100vh - 16px); overflow-y: auto; padding: 10px 16px; gap: 4px 16px;
+        display: grid; grid-template-columns: minmax(0, 0.9fr) minmax(0, 1.3fr); grid-auto-flow: row dense; align-content: center;
+    }
+    #app.phone .results > * { grid-column: 1; }
+    #app.phone .results-cast .cast-host { width: 56px; height: 71px; }
+    #app.phone .results-cast .cast-guest { width: 38px; height: 48px; }
+    #app.phone .results .hint { margin: 0; text-align: center; font-size: 0.875rem; }
+    #app.phone .results table { grid-column: 2; grid-row: 1 / span 3; align-self: center; font-size: 0.875rem; }
+    #app.phone .results th, #app.phone .results td { padding: 4px 5px; }
+    #app.phone .results td:first-child { white-space: nowrap; max-width: 9em; overflow: hidden; text-overflow: ellipsis; }
+    #app.phone .results .fun-stat { grid-column: 2; font-size: 0.95rem; }
+    #app.phone .results .actions { gap: 6px; }
+    #app.phone .results .actions .button { padding: 8px 12px; }
+
+    #app.phone .mic-prompt { bottom: 8px; padding: 12px 16px; gap: 8px; width: min(520px, var(--phone-w)); }
+    #app.phone .mic-prompt .hint { font-size: 0.875rem; margin: 0; }
 }

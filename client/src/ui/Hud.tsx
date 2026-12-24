@@ -20,11 +20,12 @@ import { session } from '../net/session';
 import { t } from '../i18n/t';
 import type { KitName } from '../art/kit';
 import { KitArt } from './KitArt';
+import { useTouchMode } from './touchMode';
 
 // In-round HUD (FR-14). Pure rendering of the newest snapshot: no game rules here.
 
 /** The newest snapshot, re-read every HUD_REFRESH_MS (the HUD doesn't need 60 fps). */
-function useLatestSnapshot(): Snapshot | null {
+export function useLatestSnapshot(): Snapshot | null {
     const [snap, setSnap] = useState<Snapshot | null>(() => session.snapshots.latest() ?? null);
     useEffect(() => {
         const id = setInterval(() => setSnap(session.snapshots.latest() ?? null), HUD_REFRESH_MS);
@@ -41,6 +42,8 @@ interface HudProps {
 
 export function Hud({ me, hostId, escapedMe }: HudProps) {
     const snap = useLatestSnapshot();
+    // FR-30: in touch mode the on-screen buttons carry the ability rings instead.
+    const touch = useTouchMode();
     if (!snap) return null;
     const left = snap.endsAt - snap.t;
     const isHost = me === hostId;
@@ -50,7 +53,8 @@ export function Hud({ me, hostId, escapedMe }: HudProps) {
 
     return (
         <>
-            <div className="hud">
+            {/* data-cam-avoid: on phones the follow camera keeps the house clear of this strip (FR-30). */}
+            <div className="hud" data-cam-avoid="top">
                 <div className={`hud-timer${left < HUD_TIMER_WARN_MS ? ' warn' : ''}`}>{formatClock(left)}</div>
                 <div className="hud-row">
                     {t('hud.escapes', { n: snap.escapes.count, need: majorityNeeded(snap.escapes.guestsAtStart) })}
@@ -71,7 +75,7 @@ export function Hud({ me, hostId, escapedMe }: HudProps) {
                 )}
             </div>
             {flattered && <div className="hud-banner" role="status">{t('hud.flattered')}</div>}
-            {isHost && (
+            {isHost && !touch && (
                 <div className="hud-abilities">
                     <Ability keyName="Space" label={t('hud.plate')} blocked={flattered} icon="plate"
                         {...cooldownOf(mine?.plateReadyAt, snap.t, PLATE_COOLDOWN_MS)} />
@@ -81,7 +85,7 @@ export function Hud({ me, hostId, escapedMe }: HudProps) {
                         {...cooldownOf(mine?.stareReadyAt, snap.t, STARE_COOLDOWN_MS)} />
                 </div>
             )}
-            {!isHost && !escapedMe && (
+            {!isHost && !escapedMe && !touch && (
                 <div className="hud-abilities">
                     {mine?.complimentHoldMs !== undefined ? (
                         // Holding F: the ring fills up over the 1 s hold.
@@ -98,7 +102,7 @@ export function Hud({ me, hostId, escapedMe }: HudProps) {
 }
 
 /** Ring fraction and whole seconds left for an ability that is ready again at `readyAt` (server ms). */
-function cooldownOf(readyAt: number | undefined, now: number, total: number) {
+export function cooldownOf(readyAt: number | undefined, now: number, total: number) {
     const at = readyAt ?? 0;
     return { left: cooldownLeft(at, now, total), secondsLeft: Math.ceil(Math.max(0, at - now) / 1000) };
 }
@@ -112,7 +116,7 @@ function ItemRow({ label, ok }: { label: string; ok: boolean }) {
     );
 }
 
-interface AbilityProps {
+export interface AbilityProps {
     keyName: string;
     label: string;
     /** Cooldown still to wait, 1 → 0. */
@@ -126,7 +130,7 @@ interface AbilityProps {
     icon?: KitName;
 }
 
-function Ability({ keyName, label, left = 0, secondsLeft = 0, fill, blocked = false, icon }: AbilityProps) {
+export function Ability({ keyName, label, left = 0, secondsLeft = 0, fill, blocked = false, icon }: AbilityProps) {
     const r = (HUD_RING_PX - HUD_RING_STROKE_PX) / 2;
     const c = 2 * Math.PI * r;
     const showIcon = icon !== undefined && left <= 0 && fill === undefined;

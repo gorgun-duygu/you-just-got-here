@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useRef } from 'react';
 import { COUNTDOWN_MS, RECONNECT_GUEST_MS, RECONNECT_HOST_MS } from '@yjgh/shared';
 import { IRefPhaserGame, PhaserGame } from './PhaserGame';
 import { Home } from './ui/Home';
@@ -8,10 +8,11 @@ import { Hud } from './ui/Hud';
 import { Results } from './ui/Results';
 import { useRoom } from './ui/useRoom';
 import { Reconnecting, StillThere } from './ui/Reconnecting';
-import { MicPrompt, VoiceHud } from './ui/Voice';
+import { MicPrompt, PhoneVoice, VoiceHud } from './ui/Voice';
 import { SettingsButton } from './ui/Settings';
-import { PhoneNotice } from './ui/PhoneNotice';
-import { dismissPhoneNotice, isPhoneOrTablet, phoneNoticeDismissed } from './ui/device';
+import { TouchControls } from './ui/TouchControls';
+import { TurnPhone } from './ui/TurnPhone';
+import { usePortrait, useSmallTouch, useTouchMode } from './ui/touchMode';
 import { toggleSelfMute } from './net/voice';
 import { socket } from './net/socket';
 import { nudge } from './net/input';
@@ -63,13 +64,25 @@ function App()
         socket.connect();
     };
 
-    // FR-29: phones and tablets see the notice instead of any screen, until "Continue anyway".
-    const [phoneNotice, setPhoneNotice] = useState(() => isPhoneOrTablet() && !phoneNoticeDismissed());
+    // FR-30: touch mode shows on-screen controls; a small touch screen gets the phone layout.
+    const touch = useTouchMode();
+    const phone = useSmallTouch();
+    const portrait = usePortrait();
+    const inRound = room?.phase === 'countdown' || room?.phase === 'playing' || room?.phase === 'results';
+    const turnPhone = touch && portrait && inRound;
+
+    // FR-30: no pinch zoom during a round on a touch screen (Home and the lobby stay zoomable).
+    const lockZoom = touch && inRound;
+    useEffect(() => {
+        const meta = document.querySelector<HTMLMetaElement>('meta[name="viewport"]');
+        if (!meta || !lockZoom) return;
+        const before = meta.content;
+        meta.content = `${before}, maximum-scale=1, user-scalable=no`;
+        return () => { meta.content = before; };
+    }, [lockZoom]);
 
     let screen;
-    if (phoneNotice) {
-        screen = <PhoneNotice onContinue={() => { dismissPhoneNotice(); setPhoneNotice(false); }} />;
-    } else if (!room || !me) {
+    if (!room || !me) {
         screen = <Home error={error} connected={connected} onResult={applyJoin} />;
     } else if (room.phase === 'lobby') {
         screen = <Lobby room={room} me={me} error={error} onLeave={leave} />;
@@ -84,8 +97,10 @@ function App()
         // Escaped Guests keep watching the round: same game view plus a banner.
         const playing = room.phase === 'playing';
         const roundHost = round?.hostId ?? room.hostId;
+        // FR-30: on a phone the map fills the screen and the HUD sits over it (left strip, right
+        // corner); no page zoom, scroll or long-press menu during a round.
         screen = (
-            <div className="play">
+            <div className={phone ? 'play phone' : 'play'} onContextMenu={touch ? (e) => e.preventDefault() : undefined}>
                 <aside className="play-side play-left">
                     {playing && roundHost && <Hud me={me} hostId={roundHost} escapedMe={escapedMe} />}
                     {escapedMe && playing && <div className="banner">{t('game.youEscaped')}</div>}
@@ -95,8 +110,9 @@ function App()
                 </div>
                 <aside className="play-side play-right">
                     <SettingsButton inline />
-                    {playing && <VoiceHud room={room} me={me} />}
+                    {playing && (phone ? <PhoneVoice room={room} me={me} /> : <VoiceHud room={room} me={me} />)}
                 </aside>
+                {touch && playing && roundHost && !escapedMe && !turnPhone && <TouchControls me={me} hostId={roundHost} />}
                 {room.phase === 'results' && result && (
                     <Results room={room} me={me} result={result} resultAt={resultAt} error={error} />
                 )}
@@ -107,11 +123,12 @@ function App()
     const hostId = round?.hostId ?? room?.hostId;
     const keepMs = me !== null && me === hostId && room?.phase !== 'results' ? RECONNECT_HOST_MS : RECONNECT_GUEST_MS;
     return (
-        <div id="app">
+        <div id="app" className={[touch && 'touch', phone && 'phone'].filter(Boolean).join(' ') || undefined}>
             {screen}
+            {turnPhone && <TurnPhone />}
             {/* In a round, ⚙ sits in the right column instead (see above). */}
             {!(room && me && (room.phase === 'playing' || room.phase === 'results')) && <SettingsButton />}
-            {room && me && !phoneNotice && <MicPrompt />}
+            {room && me && <MicPrompt />}
             {reconnectingSince !== null && !connected && (
                 <Reconnecting since={reconnectingSince} keepMs={keepMs} idle={idleDropped} />
             )}

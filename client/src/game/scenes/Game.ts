@@ -38,6 +38,7 @@ import {
     TEAPOT_RENDER,
     TEAPOT_STEAM_ALPHA,
     RENDER_LINE_PX,
+    TOUCH,
     initialOf,
     type AvatarState,
     type ItemState,
@@ -45,9 +46,10 @@ import {
     type Pose,
 } from '@yjgh/shared';
 import { t } from '../../i18n/t';
-import { pressSpace, resetMove, sendInput, stopMoving } from '../../net/input';
+import { resetMove, sendInput, stopMoving } from '../../net/input';
+import { clearTouchInput, spacePress, touchInput } from '../../net/touchInput';
+import { isSmallTouch, isTouchMode } from '../../ui/touchMode';
 import { session, type Cue } from '../../net/session';
-import { playSfx } from '../../audio/sfx';
 import { getSettings } from '../../settings';
 import { isSpeaking } from '../../net/voice';
 import { ITEM_VISUAL, TEX } from './Preloader';
@@ -112,6 +114,17 @@ export class Game extends Scene
     /** Pixel offset that centres the map in the canvas. */
     private ox = 0;
     private oy = 0;
+    /** FR-30: the view last applied (mode + container size + overlay insets), to redo it only on change. */
+    private viewKey = '';
+    /** Follow camera (phones) or the whole house (computers, big tablets). */
+    private follow = false;
+    /** CSS px covered by the phone overlays on each side of the map (HUD strip, joystick, buttons). */
+    private insets = { top: 0, left: 0, right: 0, bottom: 0 };
+    private insetsAt = -Infinity;
+    /** FR-30: points to the front door when it is off screen (phones only). */
+    private doorArrow: GameObjects.Graphics | null = null;
+    /** Dev-only check hook: the follow camera centres on this point (m) instead of me. */
+    private followAt: { x: number; y: number } | null = null;
 
     constructor ()
     {
@@ -124,8 +137,9 @@ export class Game extends Scene
         // drawing in plain game px (0…960 × 0…672) and the house fills the canvas.
         this.ox = 0;
         this.oy = 0;
-        const w = HOUSE_MAP.width * PX_PER_M, h = HOUSE_MAP.height * PX_PER_M;
-        this.cameras.main.setZoom(GAME_RENDER_SCALE).centerOn(w / 2, h / 2);
+        // On phones (FR-30) updateView() switches to the follow camera instead; it runs every frame.
+        this.viewKey = '';
+        this.updateView(performance.now());
         this.drawHouse();
 
         const kb = this.input.keyboard; // KeyboardPlugin | null in Phaser 4 types
@@ -141,17 +155,9 @@ export class Game extends Scene
             // Space is counted per key-down (not held): Host = offer a plate, Guest = refuse (Block 5).
             // The Key's 'down' event fires once per press (emitOnRepeat defaults to false), and
             // capturing the key stops the page from scrolling.
-            kb.addKey(K.SPACE).on('down', () => {
-                pressSpace();
-                // FR-28: a tick and a plate wiggle, but only while a plate is held out to me.
-                const me = session.me;
-                const mine = me ? session.snapshots.latest()?.avatars.find((a) => a.id === me) : undefined;
-                if (me && mine?.anim === 'offered')
-                {
-                    playSfx('press');
-                    session.cues.push({ kind: 'press', id: me });
-                }
-            });
+            // FR-28: spacePress also plays a tick and a plate wiggle while a plate is held out to me.
+            // The on-screen "Plate" and "No, thank you!" buttons (FR-30) call the same function.
+            kb.addKey(K.SPACE).on('down', () => spacePress());
         }
         resetMove();
         this.cone = this.makeHostCone();
@@ -172,23 +178,35 @@ export class Game extends Scene
         this.events.once('shutdown', cleanup);
         this.events.once('destroy', cleanup);
 
+        // Dev-only hook for the scripted phone checks (camera vs. overlays); not in production builds.
+        if (import.meta.env.DEV) (window as unknown as { __yjghGame?: Game }).__yjghGame = this;
+
         EventBus.emit('current-scene-ready', this);
     }
 
     update ()
     {
         const k = this.keys;
+        // Raw direction only (−1, 0, 1 per axis). The server normalises diagonals and applies speed.
+        let x = 0, y = 0, actions = 0;
         if (k)
         {
-            // Raw direction only (−1, 0, 1 per axis). The server normalises diagonals and applies speed.
-            const x = Number(k.right.isDown || k.d.isDown) - Number(k.left.isDown || k.a.isDown);
-            const y = Number(k.down.isDown || k.s.isDown) - Number(k.up.isDown || k.w.isDown);
+            x = Number(k.right.isDown || k.d.isDown) - Number(k.left.isDown || k.a.isDown);
+            y = Number(k.down.isDown || k.s.isDown) - Number(k.up.isDown || k.w.isDown);
             // Held keys as ACTION bits; the server decides what they do (pickup, goodbye…).
-            const actions = (k.use.isDown ? ACTION.use : 0) | (k.tea.isDown ? ACTION.tea : 0)
+            actions = (k.use.isDown ? ACTION.use : 0) | (k.tea.isDown ? ACTION.tea : 0)
                 | (k.stare.isDown ? ACTION.stare : 0) | (k.compliment.isDown ? ACTION.compliment : 0);
-            sendInput(x, y, actions);
         }
+        // FR-30: the on-screen joystick and buttons go through the same input message. Keys win
+        // for movement if both are used at once; held buttons add their bits.
+        if (x === 0 && y === 0)
+        {
+            x = touchInput.moveX;
+            y = touchInput.moveY;
+        }
+        sendInput(x, y, actions | touchInput.actions);
         const now = performance.now();
+        this.updateView(now);
         this.drawItems(session.snapshots.latest()?.items ?? [], now);
         const poses = session.snapshots.sample(now);
         // State that isn't interpolated (refusals, fullness) comes from the newest snapshot, so
@@ -200,6 +218,158 @@ export class Game extends Scene
         this.drawBubbles(poses, latest, now);
         this.drawRefusePrompt(poses, latest);
         this.drawTeapot(session.snapshots.latest(), now);
+        this.followCamera(poses);
+        this.drawDoorArrow();
+    }
+
+    // ---- FR-30: view (whole house vs. follow camera) ----------------------------------------
+
+    /**
+     * Picks the view for the current screen and applies it when anything changed: the mode, the
+     * map container's size (resize, rotation, fullscreen) or the overlays' insets.
+     * - Computers and big tablets: the canvas is the whole house at GAME_RENDER_SCALE and FIT
+     *   scales it into its cell (FR-29, unchanged).
+     * - Phones: the canvas takes the container's shape and the camera follows me, showing
+     *   TOUCH.viewShortM metres across the shorter side. Its bounds reach past the house by the
+     *   overlays' size, so where the camera stops at a house edge, that edge sits clear of the
+     *   HUD strip, the joystick and the buttons.
+     */
+    private updateView (now: number)
+    {
+        const parent = this.game.canvas?.parentElement;
+        const pw = parent?.clientWidth ?? 0, ph = parent?.clientHeight ?? 0;
+        if (!parent || pw === 0 || ph === 0) return;
+        const follow = isSmallTouch();
+        if (follow && now - this.insetsAt > 500)
+        {
+            this.insets = this.measureInsets(parent);
+            this.insetsAt = now;
+        }
+        const i = this.insets;
+        const key = follow ? `f|${pw}|${ph}|${i.top}|${i.left}|${i.right}|${i.bottom}` : 'house';
+        if (key === this.viewKey) return;
+        this.viewKey = key;
+        this.follow = follow;
+
+        const R = GAME_RENDER_SCALE;
+        const hw = HOUSE_MAP.width * PX_PER_M, hh = HOUSE_MAP.height * PX_PER_M;
+        const cam = this.cameras.main;
+        if (!follow)
+        {
+            this.resizeCanvas(hw * R, hh * R);
+            cam.removeBounds();
+            cam.setZoom(R).centerOn(hw / 2, hh / 2);
+            this.doorArrow?.setVisible(false);
+            return;
+        }
+        this.resizeCanvas(Math.round(pw * R), Math.round(ph * R));
+        const zoom = Math.min(pw, ph) * R / (TOUCH.viewShortM * PX_PER_M);
+        cam.setZoom(zoom);
+        const css = zoom / R; // CSS px per world px
+        const pad = TOUCH.camPadPx;
+        const l = (i.left + pad) / css, r = (i.right + pad) / css;
+        const t = (i.top + pad) / css, b = (i.bottom + pad) / css;
+        cam.setBounds(-l, -t, hw + l + r, hh + t + b);
+    }
+
+    /** Sets the canvas (game) size and the main camera to match; FIT then fills the container. */
+    private resizeCanvas (w: number, h: number)
+    {
+        if (this.scale.gameSize.width !== w || this.scale.gameSize.height !== h) this.scale.setGameSize(w, h);
+        this.cameras.main.setSize(w, h);
+    }
+
+    /** CSS px each phone overlay covers from its side of the map container ([data-cam-avoid] on it). */
+    private measureInsets (parent: HTMLElement)
+    {
+        const pr = parent.getBoundingClientRect();
+        const out = { top: 0, left: 0, right: 0, bottom: 0 };
+        for (const el of document.querySelectorAll<HTMLElement>('[data-cam-avoid]'))
+        {
+            const r = el.getBoundingClientRect();
+            if (r.width === 0 || r.height === 0) continue;
+            switch (el.dataset.camAvoid)
+            {
+                case 'top': out.top = Math.max(out.top, Math.ceil(r.bottom - pr.top)); break;
+                case 'left': out.left = Math.max(out.left, Math.ceil(r.right - pr.left)); break;
+                case 'right': out.right = Math.max(out.right, Math.ceil(pr.right - r.left)); break;
+                case 'bottom': out.bottom = Math.max(out.bottom, Math.ceil(pr.bottom - r.top)); break;
+            }
+        }
+        return out;
+    }
+
+    /** Phones: keep my character in the middle (the camera bounds stop it past the house edges). */
+    private followCamera (poses: Map<string, Pose>)
+    {
+        if (!this.follow) return;
+        const me = session.me ? poses.get(session.me) : undefined;
+        const at = this.followAt ?? me;
+        if (at) this.cameras.main.centerOn(this.px(at.x), this.px(at.y));
+        else this.cameras.main.centerOn(this.px(HOUSE_MAP.width / 2), this.px(HOUSE_MAP.height / 2));
+    }
+
+    /** The part of the screen not covered by overlays, in world px (phones only). */
+    clearView ()
+    {
+        const cam = this.cameras.main;
+        const v = cam.worldView;
+        const css = cam.zoom / GAME_RENDER_SCALE;
+        const i = this.insets;
+        return {
+            x: v.x + i.left / css, y: v.y + i.top / css,
+            w: v.width - (i.left + i.right) / css, h: v.height - (i.top + i.bottom) / css,
+        };
+    }
+
+    /** FR-30: an arrow at the edge of the clear screen area, pointing to the front door when it's off screen. */
+    private drawDoorArrow ()
+    {
+        if (!this.follow)
+        {
+            this.doorArrow?.setVisible(false);
+            return;
+        }
+        const d = HOUSE_MAP.door;
+        const dx = this.px(d.x + d.w / 2), dy = this.px(d.y + d.h / 2);
+        const css = this.cameras.main.zoom / GAME_RENDER_SCALE;
+        const inset = (TOUCH.doorArrowInsetPx + TOUCH.doorArrowPx / 2) / css;
+        const c = this.clearView();
+        const inside = dx >= c.x && dx <= c.x + c.w && dy >= c.y && dy <= c.y + c.h;
+        if (!this.doorArrow)
+        {
+            // An arrow pointing along +x, 1 unit long; scaled to TOUCH.doorArrowPx below.
+            const g = this.add.graphics().setDepth(RENDER_DEPTH.doorArrow);
+            g.fillStyle(hex(PALETTE.saffron));
+            g.lineStyle(0.09, hex(RENDER_COLORS.outline));
+            g.beginPath();
+            g.moveTo(0.5, 0);
+            g.lineTo(-0.4, -0.42);
+            g.lineTo(-0.2, 0);
+            g.lineTo(-0.4, 0.42);
+            g.closePath();
+            g.fillPath();
+            g.strokePath();
+            this.doorArrow = g;
+        }
+        this.doorArrow.setVisible(!inside);
+        if (inside) return;
+        // From the middle of the clear area towards the door, stopped at the area's edge.
+        const cx = c.x + c.w / 2, cy = c.y + c.h / 2;
+        const vx = dx - cx, vy = dy - cy;
+        const hx = Math.max(1, c.w / 2 - inset), hy = Math.max(1, c.h / 2 - inset);
+        const k = Math.min(hx / Math.max(1e-6, Math.abs(vx)), hy / Math.max(1e-6, Math.abs(vy)));
+        this.doorArrow
+            .setPosition(cx + vx * k, cy + vy * k)
+            .setRotation(Math.atan2(vy, vx))
+            .setScale(TOUCH.doorArrowPx / css);
+    }
+
+    /** Dev-only (scripted checks): centre the follow camera on a point (m), or on me again with null. */
+    debugFollow (at: { x: number; y: number } | null)
+    {
+        this.followAt = at;
+        this.insetsAt = -Infinity;
     }
 
     /** FR-11: a fuller Guest is drawn rounder (the FR-28 squash and wobble are applied on top in drawAvatars). */
@@ -316,7 +486,7 @@ export class Game extends Scene
         }
         const x = this.ox + this.px(pose.x);
         const y = this.oy + this.px(pose.y) + this.labelOffset(this.fullnessScale(st));
-        this.placeLabel(label, t('prompt.refuse'), x, y, BUBBLE_COLORS.promptFill, BUBBLE_COLORS.promptBorder);
+        this.placeLabel(label, t(isTouchMode() ? 'prompt.refuseTouch' : 'prompt.refuse'), x, y, BUBBLE_COLORS.promptFill, BUBBLE_COLORS.promptBorder);
         // Dots under the prompt: filled for each press the server has counted.
         const filled = st?.refusals ?? 0;
         const r = BUBBLE_STYLE.dotPx;
@@ -405,6 +575,7 @@ export class Game extends Scene
     private releaseKeys ()
     {
         this.input.keyboard?.resetKeys();
+        clearTouchInput();
         stopMoving();
     }
 

@@ -39,9 +39,11 @@ function useSecondsLeft(until: number): number {
 export function Results({ room, me, result, resultAt, error }: ResultsProps) {
     const wait = useSecondsLeft(resultAt + result.resultsMinMs);
     const player = (id: string) => room.players.find((p) => p.id === id);
+    // The colour each Guest had when the round started, so one who left still has theirs.
     const color = (id: string) => {
-        const p = player(id);
-        return p ? PLAYER_COLORS[p.colorIndex] : undefined;
+        const g = result.guests.find((r) => r.id === id);
+        const index = g?.colorIndex ?? player(id)?.colorIndex;
+        return index === undefined ? undefined : PLAYER_COLORS[index];
     };
     const nameOf = (id: string) => player(id)?.nickname ?? result.guests.find((g) => g.id === id)?.nickname ?? '…';
     const isCreator = room.creatorId === me;
@@ -113,7 +115,7 @@ export function Results({ room, me, result, resultAt, error }: ResultsProps) {
                         <p className="hint">{t('results.waitingCreator', { name: creator?.nickname ?? '…' })}</p>
                     )}
                 </div>
-                {error && <p className="error" role="alert">{t(`error.${error.code}`)}</p>}
+                {error && <p className="error" role="alert">{t(`error.${error.code}`, { min: room.minPlayers, guests: Math.max(room.minPlayers - 1, 0) })}</p>}
             </div>
         </div>
     );

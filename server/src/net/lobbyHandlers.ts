@@ -6,6 +6,8 @@ import {
   RECONNECT_GUEST_MS,
   afkStage,
   allowJoin,
+  againError,
+  startError,
   allowPeek,
   peekRoom,
   JOIN_RATE_WINDOW_MS,
@@ -43,7 +45,7 @@ import {
 import {
   createSim, drainEvents, markAway, markBack, roundResult, roundSummary, startClock, stepSim, stopSim,
 } from '../game/RoundSim';
-import { RoomStore, toRoomState, type Player, type Room } from '../rooms/RoomStore';
+import { rememberRoundPlayers, roundPlayerOf, RoomStore, toRoomState, type Player, type Room } from '../rooms/RoomStore';
 import type { Telemetry } from '../telemetry';
 
 interface SocketData {
@@ -63,6 +65,7 @@ const MESSAGES: Record<ErrorCode, string> = {
   INVALID_CODE: 'Room codes are 4 letters',
   NOT_CREATOR: 'Only the room creator can do that',
   CANNOT_START: 'Not everyone is ready yet',
+  TOO_FEW_PLAYERS: 'Not enough players',
   RATE_LIMITED: 'Too many tries — wait a minute',
 };
 
@@ -152,7 +155,7 @@ export function registerLobbyHandlers(
     const who = result.winner === 'none' ? 'no winner' : `${result.winner} win${result.winner === 'host' ? 's' : ''}`;
     console.log(`[room ${room.code}] round ${room.roundNo}: ${who} (${OUTCOME[result.reason]})`);
     if (room.sim) {
-      const summary = roundSummary(room.sim, result, room.hostId ?? '', (id) => room.roundNames?.get(id) ?? nameOf(room, id));
+      const summary = roundSummary(room.sim, result, room.hostId ?? '', (id) => roundPlayerOf(room, id));
       for (const g of summary.guests) {
         const out = g.escapedAtMs === null ? 'stayed' : `escaped at ${(g.escapedAtMs / 1000).toFixed(1)} s`;
         console.log(`[room ${room.code}]   ${g.nickname}: ${out}, ${g.offers} offers: ${g.platesAccepted} eaten, ${g.platesRefused} refused, ${g.platesRescued} rescued; ${g.noThankYous}× 'No, thank you!', ${g.rescues} rescues`);
@@ -328,7 +331,7 @@ export function registerLobbyHandlers(
     for (const id of ids) if (!room.hostOrder.includes(id)) room.hostOrder.push(id);
     // FR-04: random first Host, then the next player in join order, skipping anyone who left.
     room.hostId = room.roundNo === 0 ? pickFirstHost(candidates) : nextHost(room.hostOrder, room.hostId, candidates);
-    room.roundNames = new Map(room.players.map((p) => [p.id, p.nickname]));
+    rememberRoundPlayers(room);
     room.roundNo += 1;
     room.phase = 'countdown';
     stopSim(room.sim);
@@ -421,7 +424,8 @@ export function registerLobbyHandlers(
       if (!room || room.phase !== 'lobby') return;
       if (room.creatorId !== socket.data.playerId) return socket.emit(S2C.Error, err('NOT_CREATOR'));
       const check = canStart(room.players, room.creatorId, minPlayers);
-      if (!check.ok) return socket.emit(S2C.Error, err('CANNOT_START'));
+      const refused = startError(check);
+      if (refused) return socket.emit(S2C.Error, err(refused));
       startRound(room);
     });
 
@@ -431,7 +435,8 @@ export function registerLobbyHandlers(
       if (!room || room.phase !== 'results') return;
       if (room.creatorId !== socket.data.playerId) return socket.emit(S2C.Error, err('NOT_CREATOR'));
       if (Date.now() - (room.resultsAt ?? 0) < RESULTS_MIN_MS) return; // results stay up at least 5 s
-      if (room.players.length < minPlayers) return socket.emit(S2C.Error, err('CANNOT_START'));
+      const tooFew = againError(room.players.length, minPlayers);
+      if (tooFew) return socket.emit(S2C.Error, err(tooFew));
       startRound(room); // no Ready check: everyone just played
     });
 

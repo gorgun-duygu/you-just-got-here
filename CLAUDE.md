@@ -1,7 +1,7 @@
 # You Just Got Here! — instructions for Claude Code
 
 ## Project
-A real-time, top-down 2D browser party game: 1 Host ("Auntie") vs 3–5 Guests trying to grab their coat and shoes and get out the door.
+A real-time, top-down 2D browser party game: 1 Host ("Auntie") vs 2–5 Guests trying to grab their coat and shoes and get out the door.
 
 - **`PRD.md` (v0.3, repo root) is the source of truth.** Read it before working. It is gitignored on purpose: it stays local and is never committed, linked from the README or quoted in public docs.
 - The current day's plan sets the scope: `docs/plans/DAY1.md`, and future plans go in the same folder (`docs/plans/DAY2.md`, `DAY3.md`, …). Build only the FRs of the current sprint day. Never build ahead into a later day.
@@ -41,7 +41,7 @@ The client uses **Phaser 4**. Most examples online are for Phaser 3, and some AP
 - `npm run dev:client`: Vite dev server on http://localhost:8080 (no `log.js`, no telemetry)
 - Env overrides: server `PORT`, `CLIENT_ORIGIN`; client `VITE_SERVER_URL`. Defaults live in `shared/src/constants.ts`.
 - `npm run build`: builds the client to `client/dist/`; then `npm start` runs one process on `PORT` (default 3001) that serves the game page and Socket.io from the same origin, as in production.
-- Solo/small testing: `DEV_MIN_PLAYERS` lowers the start minimum (1–4). PowerShell: `$env:DEV_MIN_PLAYERS=1; npm run dev:server`. `DEV_ROUND_SECONDS` shortens the round (default 180 s), e.g. `$env:DEV_ROUND_SECONDS=40`. Never set either in production.
+- Solo/small testing: `DEV_MIN_PLAYERS` lowers the start minimum (1–3). PowerShell: `$env:DEV_MIN_PLAYERS=1; npm run dev:server`. `DEV_ROUND_SECONDS` shortens the round (default 180 s), e.g. `$env:DEV_ROUND_SECONDS=40`. Never set either in production.
 
 ## Deploy (Fly.io)
 - `Dockerfile` (Node 22) builds every workspace and runs `npm start`; `fly.toml` runs it as **one** `shared-cpu-1x` machine in `fra`, `PORT=8080`, health check on `/health`, never auto-stopped.

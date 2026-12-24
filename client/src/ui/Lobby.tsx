@@ -1,6 +1,8 @@
 import { useState } from 'react';
 import {
     MAX_PLAYERS,
+    MIN_PLAYERS,
+    RECOMMENDED_PLAYERS,
     PLAYER_COLORS,
     canStart,
     initialOf,
@@ -96,7 +98,13 @@ export function Lobby({ room, me, error, onLeave }: Props) {
                 />
             )}
 
-            <h2>{t('lobby.players', { count: room.players.length, max: MAX_PLAYERS })}</h2>
+            <h2>
+                {t('lobby.players', { count: room.players.length, max: MAX_PLAYERS })}
+                {/* A 3-player room can start; it's just more fun with more. On the heading's line: no extra height. */}
+                {room.players.length >= MIN_PLAYERS && room.players.length < RECOMMENDED_PLAYERS && (
+                    <span className="best-with">{t('lobby.bestWith', { n: RECOMMENDED_PLAYERS })}</span>
+                )}
+            </h2>
             <ul className="players">
                 {room.players.map((p) => {
                     const isRoomCreator = p.id === room.creatorId;
@@ -146,7 +154,7 @@ export function Lobby({ room, me, error, onLeave }: Props) {
                 <button className="button link" onClick={onLeave}>{t('lobby.leave')}</button>
             </div>
 
-            {error && <p className="error" role="alert">{t(`error.${error.code}`)}</p>}
+            {error && <p className="error" role="alert">{t(`error.${error.code}`, { min: room.minPlayers, guests: Math.max(room.minPlayers - 1, 0) })}</p>}
             {howTo && <HowToPlay onClose={() => setHowTo(false)} />}
         </div>
     );

@@ -9,7 +9,7 @@ import {
 } from '../src';
 
 const guest = (id: string, nickname: string, o: Partial<GuestResult> = {}): GuestResult => ({
-  id, nickname, escapedAtMs: null, offers: 0, platesAccepted: 0, platesRefused: 0, platesRescued: 0,
+  id, nickname, colorIndex: 0, escapedAtMs: null, offers: 0, platesAccepted: 0, platesRefused: 0, platesRescued: 0,
   compliments: 0, rescues: 0, noThankYous: 0, ...o,
 });
 

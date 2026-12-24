@@ -389,8 +389,11 @@ export const FROZEN_RING_GAP_PX = 3;
 /** The speaking ring (FR-16) is drawn this far (px) outside the avatar's edge, outside the frozen ring. Client rendering only. */
 export const SPEAKING_RING_GAP_PX = 8;
 
-export const MIN_PLAYERS = 4;
+/** FR-03: 1 Host + 2 Guests. With 2 Guests the win rule (more than half) means both must escape. */
+export const MIN_PLAYERS = 3;
 export const MAX_PLAYERS = 6;
+/** Lobby hint only: below this many players the lobby says "Best with … or more" (Start still works). */
+export const RECOMMENDED_PLAYERS = 4;
 
 /** Room code letters: A–Z without I and O (24 letters). */
 export const ROOM_CODE_ALPHABET = 'ABCDEFGHJKLMNPQRSTUVWXYZ';

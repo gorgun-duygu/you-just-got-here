@@ -29,6 +29,12 @@ export interface Player {
   rttMs?: number;
 }
 
+/** Who a player was when the round started (FR-15 results). */
+export interface RoundPlayer {
+  nickname: string;
+  colorIndex: number;
+}
+
 export interface Room {
   /** FR-18: random id for telemetry, so the log never holds the room code. Never sent to clients. */
   id: string;
@@ -49,8 +55,8 @@ export interface Room {
   countdownTimer?: NodeJS.Timeout;
   /** Server ms when the last round ended (results screen); "One more round!" waits RESULTS_MIN_MS after it. */
   resultsAt?: number;
-  /** Nicknames at the start of the current round, so the results still name a Guest who left mid-round. */
-  roundNames?: Map<string, string>;
+  /** Nickname and colour at the start of the current round, so the results still show a Guest who left mid-round. */
+  roundPlayers?: Map<string, RoundPlayer>;
   /** The last round:end, re-sent to a player who comes back during the results (FR-17). */
   lastResult?: RoundEndMsg;
   /** Avatars + tick loop of the current round (from round start until the room empties). */
@@ -125,6 +131,19 @@ export class RoomStore {
 }
 
 /** The lobby view clients see (no socket ids). */
+/** FR-15: remember every player's nickname and colour when a round starts. */
+export function rememberRoundPlayers(room: Room): void {
+  room.roundPlayers = new Map(room.players.map((p) => [p.id, { nickname: p.nickname, colorIndex: p.colorIndex }]));
+}
+
+/** FR-15: who a player was at the start of the round, even after they left the room. */
+export function roundPlayerOf(room: Room, id: string): RoundPlayer {
+  const saved = room.roundPlayers?.get(id);
+  if (saved) return saved;
+  const now = room.players.find((p) => p.id === id);
+  return { nickname: now?.nickname ?? id, colorIndex: now?.colorIndex ?? 0 };
+}
+
 export function toRoomState(room: Room, minPlayers: number): RoomState {
   return {
     code: room.code,

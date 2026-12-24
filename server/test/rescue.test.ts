@@ -77,7 +77,7 @@ describe('compliment rescue (FR-19)', () => {
     expect(a.fullness).toBe(0);
     expect(a.eatingUntil).toBe(0);
 
-    const end = roundSummary(sim, { winner: 'host', reason: 'timeout' }, 'h', (id) => id);
+    const end = roundSummary(sim, { winner: 'host', reason: 'timeout' }, 'h', (id) => ({ nickname: id, colorIndex: 0 }));
     const ra = end.guests.find((g) => g.id === 'a')!;
     const rb = end.guests.find((g) => g.id === 'b')!;
     expect(ra).toMatchObject({ offers: 1, platesAccepted: 0, platesRefused: 0, platesRescued: 1, rescues: 0 });
@@ -103,7 +103,7 @@ describe('compliment rescue (FR-19)', () => {
     expect(sim.avatars.get('h')!.host!.flatteredUntil).toBeGreaterThan(closes + TICK + COMPLIMENT_HOLD_MS);
     expect(sim.avatars.get('a')!.guest!.fullness).toBe(1);
 
-    const end = roundSummary(sim, { winner: 'host', reason: 'timeout' }, 'h', (id) => id);
+    const end = roundSummary(sim, { winner: 'host', reason: 'timeout' }, 'h', (id) => ({ nickname: id, colorIndex: 0 }));
     const ra = end.guests.find((g) => g.id === 'a')!;
     const rb = end.guests.find((g) => g.id === 'b')!;
     expect(ra).toMatchObject({ offers: 1, platesAccepted: 1, platesRescued: 0 });

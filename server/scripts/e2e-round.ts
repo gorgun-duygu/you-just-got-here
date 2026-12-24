@@ -1,4 +1,4 @@
-// End-to-end round (Day 2 Block 9): four bot players (the minimum) play a real round over sockets against
+// End-to-end round (Day 2 Block 9): four bot players play a real round over sockets against
 // the dev server: a plate refused, a plate eaten, a plate rescued by a compliment (FR-19), a
 // missing-item try at the door, a Guest dropping out and coming back with their session token (FR-17),
 // both Guests pick up their coat and shoes and escape (2 of 3 Guests is a majority) → "guests win", with

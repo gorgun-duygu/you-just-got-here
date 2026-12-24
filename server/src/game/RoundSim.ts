@@ -658,18 +658,22 @@ export function roundResult(sim: RoundSim, now: number): RoundResult | null {
   });
 }
 
-/** FR-15: everything the results screen shows. `nameOf` gives the nickname (also for Guests who left). */
+/**
+ * FR-15: everything the results screen shows. `who` gives each Guest's nickname and colour from the
+ * start of the round, also for Guests who left (they're no longer in the room's player list).
+ */
 export function roundSummary(
   sim: RoundSim,
   result: RoundResult,
   hostId: string,
-  nameOf: (id: string) => string,
+  who: (id: string) => { nickname: string; colorIndex: number },
 ): RoundEndMsg {
   const guests: GuestResult[] = [...sim.stats].map(([id, s]) => {
     const at = sim.escaped.get(id);
     return {
       id,
-      nickname: nameOf(id),
+      nickname: who(id).nickname,
+      colorIndex: who(id).colorIndex,
       escapedAtMs: at === undefined ? null : at - sim.startedAt,
       offers: s.offers,
       platesAccepted: s.platesAccepted,

@@ -5,6 +5,8 @@ export interface GuestResult {
   id: string;
   /** Kept here so a Guest who left before the end still has a name on the screen. */
   nickname: string;
+  /** Their player colour at the start of the round (index into PLAYER_COLORS), kept for a Guest who left. */
+  colorIndex: number;
   /** Time into the round (ms) when they escaped, or null if they didn't. */
   escapedAtMs: number | null;
   /** Plates offered to this Guest that were decided (eaten, refused or rescued). offers = platesAccepted + platesRefused + platesRescued (FR-19). */

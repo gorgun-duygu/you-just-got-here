@@ -21,7 +21,7 @@ await ack(C, 'room:join', { code, nickname: 'Can' });
 await ack(D, 'room:join', { code, nickname: 'Deniz' });
 await wait(150);
 check('all 4 see 4 players', [A, B, C, D].every((s) => s.last?.players.length === 4));
-check('minPlayers is 4', A.last.minPlayers === 4, '(run the server without DEV_MIN_PLAYERS)');
+check('minPlayers is 3', A.last.minPlayers === 3, '(run the server without DEV_MIN_PLAYERS)');
 
 A.emit('room:start'); await wait(150);
 check('start blocked while not ready', A.errors.at(-1)?.code === 'CANNOT_START' && A.last.phase === 'lobby');

@@ -1,5 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import {
+  againError,
+  startError,
   inviteCode,
   peekRoom,
   MAX_PLAYERS,
@@ -109,11 +111,12 @@ describe('canStart', () => {
     Array.from({ length: n }, (_, i) => ({ id: `p${i}`, isReady: i === 0 ? false : ready }));
 
   it('needs at least minPlayers', () => {
-    expect(canStart(players(3, true), 'p0', MIN_PLAYERS)).toEqual({ ok: false, reason: 'tooFew' });
+    expect(MIN_PLAYERS).toBe(3); // 1 Host + 2 Guests
+    expect(canStart(players(2, true), 'p0', MIN_PLAYERS)).toEqual({ ok: false, reason: 'tooFew' });
   });
   it('needs every non-creator Ready (the creator need not be)', () => {
-    expect(canStart(players(4, false), 'p0', MIN_PLAYERS)).toEqual({ ok: false, reason: 'notReady' });
-    expect(canStart(players(4, true), 'p0', MIN_PLAYERS)).toEqual({ ok: true });
+    expect(canStart(players(3, false), 'p0', MIN_PLAYERS)).toEqual({ ok: false, reason: 'notReady' });
+    expect(canStart(players(3, true), 'p0', MIN_PLAYERS)).toEqual({ ok: true });
     expect(canStart(players(MAX_PLAYERS, true), 'p0', MIN_PLAYERS)).toEqual({ ok: true });
   });
   it('rejects more than MAX_PLAYERS', () => {
@@ -162,5 +165,19 @@ describe('peekRoom (invite link)', () => {
   });
   it('an unknown token changes nothing', () => {
     expect(peekRoom({ phase: 'playing', players: players(3) }, 'nope').status).toBe('playing');
+  });
+});
+
+describe('start errors', () => {
+  const players = (n: number, ready: boolean) =>
+    Array.from({ length: n }, (_, i) => ({ id: `p${i}`, isReady: i === 0 ? false : ready }));
+  it('too few players says so, not "not ready"', () => {
+    expect(startError(canStart(players(2, true), 'p0', MIN_PLAYERS))).toBe('TOO_FEW_PLAYERS');
+    expect(startError(canStart(players(3, false), 'p0', MIN_PLAYERS))).toBe('CANNOT_START');
+    expect(startError(canStart(players(3, true), 'p0', MIN_PLAYERS))).toBeNull();
+  });
+  it('"One more round!" with too few players left → TOO_FEW_PLAYERS', () => {
+    expect(againError(2, MIN_PLAYERS)).toBe('TOO_FEW_PLAYERS');
+    expect(againError(3, MIN_PLAYERS)).toBeNull();
   });
 });

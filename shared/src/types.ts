@@ -47,6 +47,8 @@ export type ErrorCode =
   | 'INVALID_CODE'
   | 'NOT_CREATOR'
   | 'CANNOT_START'
+  /** Fewer players than the start minimum (e.g. "One more round!" after someone left). */
+  | 'TOO_FEW_PLAYERS'
   | 'RATE_LIMITED';
 
 export interface ErrorMsg {

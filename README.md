@@ -1,6 +1,6 @@
 # You Just Got Here!
 
-A real-time browser party game where one over-hospitable Auntie keeps feeding everyone, and 3–5 guests try to grab their coat and shoes and get out the door.
+A real-time browser party game where one over-hospitable Auntie keeps feeding everyone, and 2–5 guests try to grab their coat and shoes and get out the door.
 
 ![A round in progress on Day 2: the Auntie offers a plate while Guests hunt for their coats](docs/images/day2.png)
 
@@ -45,7 +45,7 @@ npm run dev:client   # in a second terminal
 
 Then open http://localhost:8080. Create a room in one tab and join it from others with the room code.
 
-A round normally needs 4 players. To test with fewer, lower the minimum when you start the server:
+A round needs 3 players (1 Host + 2 Guests); it plays best with 4–6. To test with fewer, lower the minimum when you start the server:
 
 ```powershell
 # PowerShell
@@ -78,7 +78,7 @@ fly logs        # server log
 
 - **One machine only.** Rooms live in the server's memory, so a second machine would split players into separate sets of rooms. If `fly status` ever shows 2, run `fly scale count 1`.
 - **A deploy ends every open room** (the machine restarts). Deploy when nobody is playing.
-- No `DEV_*` variables in production: rounds need 4 players and last 180 s.
+- No `DEV_*` variables in production: rounds need 3 players and last 180 s.
 
 ## Tests
 

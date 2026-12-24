@@ -18,6 +18,11 @@ describe('majorityNeeded', () => {
 describe('checkWin', () => {
   const endsAt = 180_000;
 
+  it('3-player round (2 Guests): both must escape', () => {
+    expect(checkWin(1, 2, 1000, endsAt)).toBeNull();
+    expect(checkWin(2, 2, 1000, endsAt)).toEqual({ winner: 'guests', reason: 'escapes' });
+  });
+
   it('is null while the round goes on below the majority', () => {
     expect(checkWin(0, 3, 1000, endsAt)).toBeNull();
     expect(checkWin(1, 3, 1000, endsAt)).toBeNull();

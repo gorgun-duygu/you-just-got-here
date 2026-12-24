@@ -7,7 +7,7 @@ import {
   ROOM_CODE_ALPHABET,
   ROOM_CODE_LENGTH,
 } from './constants';
-import type { RoomPeekRes } from './types';
+import type { ErrorCode, RoomPeekRes } from './types';
 
 /**
  * Cleans a nickname: strips HTML tags and markup characters, collapses whitespace, trims.
@@ -92,6 +92,17 @@ export function canStart(
   if (players.length > MAX_PLAYERS) return { ok: false, reason: 'tooMany' };
   if (players.some((p) => p.id !== creatorId && !p.isReady)) return { ok: false, reason: 'notReady' };
   return { ok: true };
+}
+
+/** The error to show for a refused start: "need more players" when that's the reason, else "not ready". */
+export function startError(check: StartCheck): ErrorCode | null {
+  if (check.ok) return null;
+  return check.reason === 'tooFew' ? 'TOO_FEW_PLAYERS' : 'CANNOT_START';
+}
+
+/** FR-15 "One more round!" (no Ready check: everyone just played): only the player count can stop it. */
+export function againError(playerCount: number, minPlayers: number): ErrorCode | null {
+  return playerCount < minPlayers ? 'TOO_FEW_PLAYERS' : null;
 }
 
 /** First letter of a nickname, uppercased — shown on avatars and lobby dots. */

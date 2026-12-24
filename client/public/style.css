@@ -726,3 +726,6 @@ kbd.keycap {
 .invite-note { margin: 0; padding: 8px 12px; border-radius: 12px; font-weight: 700; text-align: center; }
 .invite-note.ok { background: var(--cream); color: var(--ink); border: 2px solid var(--cini); }
 .invite-note.blocked { background: var(--kilim-soft); color: var(--kilim); border: 2px solid var(--kilim-line); }
+
+/* Lobby: "Best with 4 or more" next to the player count (3 players). Small, on the same line. */
+.best-with { margin-left: 10px; font-size: 0.8rem; font-weight: 700; color: var(--muted); white-space: nowrap; }

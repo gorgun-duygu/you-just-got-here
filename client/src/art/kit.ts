@@ -3,8 +3,8 @@ import { KIT_PLACEHOLDER, KIT_SHADE } from '@yjgh/shared';
 // FR-31: the direction-B art kit (client/public/art/direction-b/). The SVG files are fetched once
 // as text, so they can be recoloured to a player's colour before being drawn. Rendering only.
 
-export type KitName = 'coat' | 'shoes' | 'plate' | 'tea-glass' | 'doily' | 'kilim-tile' | 'auntie' | 'guest';
-const NAMES: readonly KitName[] = ['coat', 'shoes', 'plate', 'tea-glass', 'doily', 'kilim-tile', 'auntie', 'guest'];
+export type KitName = 'coat' | 'shoes' | 'plate' | 'tea-glass' | 'doily' | 'kilim-tile' | 'auntie' | 'guest' | 'eye';
+const NAMES: readonly KitName[] = ['coat', 'shoes', 'plate', 'tea-glass', 'doily', 'kilim-tile', 'auntie', 'guest', 'eye'];
 
 const texts = new Map<KitName, string>();
 let loading: Promise<void> | null = null;

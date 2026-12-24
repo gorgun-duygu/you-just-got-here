@@ -24,7 +24,7 @@ export const TOUCH_GLYPH: Record<'use' | 'compliment' | 'plate' | 'tea' | 'stare
     compliment: { glyph: '♥' },
     plate: { icon: 'plate' },
     tea: { icon: 'tea-glass' },
-    stare: { glyph: '◉' },
+    stare: { icon: 'eye' },
 };
 
 /** A drawn joystick (base + knob), for the touch legend. */

@@ -10,6 +10,7 @@ import { useRoom } from './ui/useRoom';
 import { Reconnecting, StillThere } from './ui/Reconnecting';
 import { MicPrompt, PhoneVoice, VoiceHud } from './ui/Voice';
 import { SettingsButton } from './ui/Settings';
+import { SpectateBar } from './ui/Spectate';
 import { TouchControls } from './ui/TouchControls';
 import { TurnPhone } from './ui/TurnPhone';
 import { usePortrait, useSmallTouch, useTouchMode } from './ui/touchMode';
@@ -123,6 +124,7 @@ function App()
                     {playing && (phone ? <PhoneVoice room={room} me={me} /> : <VoiceHud room={room} me={me} />)}
                 </aside>
                 {touch && playing && roundHost && !escapedMe && !turnPhone && <TouchControls me={me} hostId={roundHost} />}
+                {phone && playing && roundHost && escapedMe && !turnPhone && <SpectateBar room={room} me={me} hostId={roundHost} />}
                 {room.phase === 'results' && result && (
                     <Results room={room} me={me} result={result} resultAt={resultAt} error={error} />
                 )}

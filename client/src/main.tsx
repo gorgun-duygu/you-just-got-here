@@ -10,9 +10,11 @@ import App from './App.tsx';
 import './net/socket';  // opens the single server connection on load
 import { loadKit } from './art/kit';
 import { installAudio } from './audio/sfx';
+import { installViewportHeight } from './ui/viewportHeight';
 
 void loadKit(); // the art kit SVGs, for the role card, results and the Phaser textures
 installAudio(); // FR-28: sounds start after the first click or key press
+installViewportHeight(); // panels fit the visible height (phone browser bars)
 
 ReactDOM.createRoot(document.getElementById('root')!).render(
     <React.StrictMode>

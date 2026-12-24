@@ -50,6 +50,7 @@ import { resetMove, sendInput, stopMoving } from '../../net/input';
 import { clearTouchInput, spacePress, touchInput } from '../../net/touchInput';
 import { isSmallTouch, isTouchMode } from '../../ui/touchMode';
 import { session, type Cue } from '../../net/session';
+import { spectate } from '../../net/spectate';
 import { getSettings } from '../../settings';
 import { isSpeaking } from '../../net/voice';
 import { ITEM_VISUAL, TEX } from './Preloader';
@@ -299,15 +300,31 @@ export class Game extends Scene
         return out;
     }
 
-    /** Phones: keep my character in the middle (the camera bounds stop it past the house edges). */
+    /**
+     * Phones: keep my character in the middle (the camera bounds stop it past the house edges).
+     * Once I've escaped (no avatar of mine), follow the player I'm watching, or the free-look point
+     * after a drag (both chosen in the "Watching" bar, net/spectate.ts).
+     */
     private followCamera (poses: Map<string, Pose>)
     {
         if (!this.follow) return;
+        const cam = this.cameras.main;
         const me = session.me ? poses.get(session.me) : undefined;
-        const at = this.followAt ?? me;
-        if (at) this.cameras.main.centerOn(this.px(at.x), this.px(at.y));
-        else this.cameras.main.centerOn(this.px(HOUSE_MAP.width / 2), this.px(HOUSE_MAP.height / 2));
+        let at: { x: number; y: number } | undefined = this.followAt ?? me;
+        if (!at)
+        {
+            const s = spectate.get();
+            at = s.free ?? (s.targetId ? poses.get(s.targetId) : undefined);
+        }
+        if (at) cam.centerOn(this.px(at.x), this.px(at.y));
+        else if (!this.spectateStarted) cam.centerOn(this.px(HOUSE_MAP.width / 2), this.px(HOUSE_MAP.height / 2));
+        this.spectateStarted = !me;
+        // Where the camera really is (after its bounds), so a drag starts from what's on screen.
+        const v = cam.worldView;
+        spectate.reportView((v.x + v.width / 2) / PX_PER_M, (v.y + v.height / 2) / PX_PER_M, (cam.zoom / GAME_RENDER_SCALE) * PX_PER_M);
     }
+    /** True while I have no avatar (escaped): then a lost target keeps the camera where it was. */
+    private spectateStarted = false;
 
     /** The part of the screen not covered by overlays, in world px (phones only). */
     clearView ()

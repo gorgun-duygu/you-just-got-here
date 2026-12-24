@@ -9,6 +9,9 @@ import {
   INPUT_RATE_WINDOW_MS,
   allowInput,
   allowJoin,
+  allowPeek,
+  PEEK_RATE_MAX,
+  PEEK_REPEAT_MS,
   JOIN_RATE_MAX,
   JOIN_RATE_WINDOW_MS,
   assignSpawns,
@@ -104,11 +107,16 @@ describe('roundForSnapshot', () => {
   });
 });
 
-describe('allowJoin (10 per minute per IP, PRD §9.8)', () => {
-  it('allows 10 attempts, refuses the 11th', () => {
+describe('allowJoin (JOIN_RATE_MAX per minute per IP, PRD §9.8)', () => {
+  it('allows JOIN_RATE_MAX attempts, refuses the next', () => {
     const stamps: number[] = [];
     for (let i = 0; i < JOIN_RATE_MAX; i++) expect(allowJoin(stamps, i * 1000)).toBe(true);
-    expect(allowJoin(stamps, 10_000)).toBe(false);
+    expect(allowJoin(stamps, JOIN_RATE_MAX * 1000)).toBe(false);
+  });
+  it('lets 6 friends on one Wi-Fi join with two typos each, and all rejoin after a router blip', () => {
+    const stamps: number[] = [];
+    // Each friend: two wrong codes (ROOM_NOT_FOUND still counts), then the real join; then everyone rejoins.
+    for (let i = 0; i < 6 * 3 + 6; i++) expect(allowJoin(stamps, i * 2000)).toBe(true);
   });
   it('frees up one window after the first counted attempt', () => {
     const stamps: number[] = [];
@@ -119,7 +127,22 @@ describe('allowJoin (10 per minute per IP, PRD §9.8)', () => {
   });
   it('does not count refused attempts', () => {
     const stamps: number[] = [];
-    for (let i = 0; i < 30; i++) allowJoin(stamps, 0);
+    for (let i = 0; i < JOIN_RATE_MAX * 3; i++) allowJoin(stamps, 0);
     expect(stamps).toHaveLength(JOIN_RATE_MAX);
+  });
+});
+
+describe('allowPeek (invite link)', () => {
+  it('6 friends on one IP re-peeking every PEEK_REPEAT_MS for minutes never hit the limit', () => {
+    const stamps: number[] = [];
+    for (let f = 0; f < 6; f++) expect(allowPeek(stamps, f * 500)).toBe(true); // page loads
+    for (let t = PEEK_REPEAT_MS; t < 10 * 60_000; t += PEEK_REPEAT_MS) {
+      for (let f = 0; f < 6; f++) expect(allowPeek(stamps, t + f * 500)).toBe(true);
+    }
+  });
+  it('refuses past PEEK_RATE_MAX in a minute', () => {
+    const stamps: number[] = [];
+    for (let i = 0; i < PEEK_RATE_MAX; i++) expect(allowPeek(stamps, i)).toBe(true);
+    expect(allowPeek(stamps, PEEK_RATE_MAX)).toBe(false);
   });
 });

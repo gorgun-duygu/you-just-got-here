@@ -65,6 +65,28 @@ export interface JoinRoomReq {
   token?: string;
 }
 
+/** Invite link: what Home asks before anyone taps Join. Never joins. */
+export interface RoomPeekReq {
+  code: string;
+  /** This browser's saved session token for the room, if any (FR-17). */
+  token?: string;
+}
+
+/**
+ * - open: there's a free place in the lobby
+ * - full / playing: no new player can join now
+ * - gone: no such room (closed, or a wrong code)
+ * - returning: the token still holds a place (FR-17), so the player can take it back in any phase
+ * - limited: too many peeks from this IP; Home just shows the normal form
+ */
+export type RoomPeekStatus = 'open' | 'full' | 'playing' | 'gone' | 'returning' | 'limited';
+
+export interface RoomPeekRes {
+  status: RoomPeekStatus;
+  /** Only with 'returning': the nickname that place belongs to. */
+  nickname?: string;
+}
+
 /** FR-16: a WebRTC session description, as the browser makes it. */
 export interface VoiceDescription {
   type: 'offer' | 'answer';

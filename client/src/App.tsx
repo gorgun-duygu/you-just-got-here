@@ -28,6 +28,16 @@ function App()
         reconnectingSince, idleDropped, afkUntil, dismissAfk,
     } = useRoom();
 
+    // Invite link: once we're in a room, take ?room= out of the address, so a reload or a shared
+    // screenshot doesn't carry it (a reload rejoins with the saved token instead).
+    useEffect(() => {
+        if (!room) return;
+        const url = new URL(window.location.href);
+        if (!url.searchParams.has('room')) return;
+        url.searchParams.delete('room');
+        window.history.replaceState(window.history.state, '', url.pathname + url.search + url.hash);
+    }, [room?.code]);
+
     // FR-17: any key answers "Still there?", or reconnects after being dropped for idling.
     useEffect(() => {
         if (afkUntil === null && !idleDropped) return;

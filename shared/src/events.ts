@@ -24,12 +24,16 @@ import type {
   StareMsg,
   TeaBlockedMsg,
   TeaBrewedMsg,
+  RoomPeekReq,
+  RoomPeekRes,
 } from './types';
 
 /** Client → server. */
 export const C2S = {
   RoomCreate: 'room:create',
   RoomJoin: 'room:join',
+  /** Not in PRD §12.5: the invite link asks whether a room can be joined (or rejoined), without joining. */
+  RoomPeek: 'room:peek',
   RoomReady: 'room:ready',
   RoomStart: 'room:start',
   RoomAgain: 'room:again',
@@ -79,6 +83,7 @@ export type S2CEvent = (typeof S2C)[keyof typeof S2C];
 export interface ClientToServerEvents {
   [C2S.RoomCreate]: (req: CreateRoomReq, ack: (res: JoinResult) => void) => void;
   [C2S.RoomJoin]: (req: JoinRoomReq, ack: (res: JoinResult) => void) => void;
+  [C2S.RoomPeek]: (req: RoomPeekReq, ack: (res: RoomPeekRes) => void) => void;
   [C2S.RoomReady]: (req: ReadyReq) => void;
   [C2S.RoomStart]: () => void;
   /** Creator, on the results screen: next round with the next Host (FR-15). */

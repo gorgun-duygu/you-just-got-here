@@ -417,10 +417,20 @@ export const RECONNECT_HOST_MS = 15_000;
 export const AFK_PROMPT_MS = 60_000;
 /** FR-17: no input for this long (ms) while playing → treated as disconnected. */
 export const AFK_DROP_MS = 90_000;
-/** PRD §9.8: create/join attempts allowed per IP in JOIN_RATE_WINDOW_MS. */
-export const JOIN_RATE_MAX = 10;
+/**
+ * PRD §9.8: create/join attempts allowed per IP in JOIN_RATE_WINDOW_MS. Raised from 10: friends on one
+ * Wi-Fi share an IP, so 6 joins, a couple of code typos each and a router blip's rejoins must all fit.
+ */
+export const JOIN_RATE_MAX = 30;
 /** PRD §9.8: the join rate-limit window (ms). */
 export const JOIN_RATE_WINDOW_MS = 60_000;
+/**
+ * Invite link: room peeks allowed per IP in JOIN_RATE_WINDOW_MS (counted apart from joins). Six friends
+ * on one Wi-Fi each re-peeking every PEEK_REPEAT_MS is 24 a minute, plus page loads.
+ */
+export const PEEK_RATE_MAX = 60;
+/** Invite link: how often Home asks again while the room is full or mid-round (ms). */
+export const PEEK_REPEAT_MS = 15_000;
 
 // FR-16 voice chat. Audio goes player to player (WebRTC); the server only relays the set-up messages.
 /** Public STUN server(s): lets each browser find its public address. It sees players' IPs, as STUN does. */

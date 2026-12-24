@@ -6,6 +6,8 @@ import {
   RECONNECT_GUEST_MS,
   afkStage,
   allowJoin,
+  allowPeek,
+  peekRoom,
   JOIN_RATE_WINDOW_MS,
   ROOM_SWEEP_INTERVAL_MS,
   isSessionToken,
@@ -100,10 +102,22 @@ export function registerLobbyHandlers(
 ): void {
   /** PRD §9.8: recent create/join attempt times per IP. Never logged or stored anywhere else. */
   const joinStamps = new Map<string, number[]>();
+  /** Invite-link peeks per IP, counted apart from joins. Same rules: never logged or stored anywhere else. */
+  const peekStamps = new Map<string, number[]>();
   setInterval(() => {
     const now = Date.now();
-    for (const [ip, stamps] of joinStamps) if (now - (stamps.at(-1) ?? 0) >= JOIN_RATE_WINDOW_MS) joinStamps.delete(ip);
+    for (const map of [joinStamps, peekStamps]) {
+      for (const [ip, stamps] of map) if (now - (stamps.at(-1) ?? 0) >= JOIN_RATE_WINDOW_MS) map.delete(ip);
+    }
   }, ROOM_SWEEP_INTERVAL_MS).unref();
+  /** Counts one peek; false if this IP is over PEEK_RATE_MAX. */
+  const peekAllowed = (socket: GameSocket): boolean => {
+    const ip = clientIp(socket);
+    if (LOOPBACK.has(ip)) return true;
+    let stamps = peekStamps.get(ip);
+    if (!stamps) peekStamps.set(ip, (stamps = []));
+    return allowPeek(stamps, Date.now());
+  };
   /** Counts one create/join attempt; false if this IP is over the limit. */
   const joinAllowed = (socket: GameSocket): boolean => {
     const ip = clientIp(socket);
@@ -383,6 +397,15 @@ export function registerLobbyHandlers(
       if (room.players.length >= MAX_PLAYERS) return ack(fail('ROOM_FULL'));
       leaveCurrentRoom(socket);
       ack(enter(socket, room, nickname));
+    });
+
+    // Invite link: can this browser join (or, with its saved token, rejoin) the room? Never joins.
+    socket.on(C2S.RoomPeek, (req, ack) => {
+      if (typeof ack !== 'function') return;
+      if (!peekAllowed(socket)) return ack({ status: 'limited' });
+      const code = normalizeRoomCode(req?.code);
+      if (!code) return ack({ status: 'gone' });
+      ack(peekRoom(store.get(code), isSessionToken(req?.token) ? req.token : undefined));
     });
 
     socket.on(C2S.RoomReady, (req) => {

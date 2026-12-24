@@ -68,4 +68,23 @@ describe('iceServers', () => {
     expect(iceServers({ TURN_URLS: 'turn:x:80, turns:x:443 ', TURN_USERNAME: 'u', TURN_CREDENTIAL: 'c' })[1])
       .toEqual({ urls: ['turn:x:80', 'turns:x:443'], username: 'u', credential: 'c' });
   });
+  it('takes several TURN URLs (UDP, TCP, TLS on 443) as one server entry; spaces and empty items dropped', () => {
+    const env = {
+      TURN_URLS: ' turn:turn.example.com:3478?transport=udp ,turn:turn.example.com:3478?transport=tcp,, turns:turn.example.com:443?transport=tcp ',
+      TURN_USERNAME: 'user',
+      TURN_CREDENTIAL: 'secret',
+    };
+    expect(iceServers(env)).toEqual([
+      { urls: [...VOICE_STUN_URLS] },
+      {
+        urls: [
+          'turn:turn.example.com:3478?transport=udp',
+          'turn:turn.example.com:3478?transport=tcp',
+          'turns:turn.example.com:443?transport=tcp',
+        ],
+        username: 'user',
+        credential: 'secret',
+      },
+    ]);
+  });
 });

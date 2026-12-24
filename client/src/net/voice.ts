@@ -19,6 +19,7 @@ import {
     type RoomState,
     type VoiceSignalIn,
 } from '@yjgh/shared';
+import { onAudioWake } from '../audio/sfx';
 import { socket } from './socket';
 import { session } from './session';
 
@@ -75,9 +76,18 @@ export const isSpeaking = (id: string, now = performance.now()): boolean => (spe
 
 function getAudioCtx(): AudioContext | null {
     if (!audioCtx && typeof AudioContext !== 'undefined') audioCtx = new AudioContext();
-    if (audioCtx?.state === 'suspended') void audioCtx.resume();
+    if (audioCtx && audioCtx.state !== 'running') void audioCtx.resume().catch(() => {});
     return audioCtx;
 }
+
+/**
+ * On every tap/key and when the tab comes back (via sfx's wake): resume the speaking-ring context and
+ * restart any friend's voice that iOS paused (lock screen, background, a call).
+ */
+onAudioWake(() => {
+    if (audioCtx && audioCtx.state !== 'running') void audioCtx.resume().catch(() => {});
+    for (const p of peers.values()) if (p.audio.srcObject && p.audio.paused) void p.audio.play().catch(() => {});
+});
 
 function analyserFor(stream: MediaStream): AnalyserNode | undefined {
     const ctx = getAudioCtx();
@@ -133,6 +143,7 @@ async function openPeer(id: string, me: string): Promise<Peer> {
     const pc = new RTCPeerConnection({ iceServers: await iceServers() });
     const audio = new Audio();
     audio.autoplay = true;
+    audio.setAttribute('playsinline', ''); // iOS: play in the page, never take over the screen
     const peer: Peer = { pc, audio, caller: offersTo(me, id), makingOffer: false, ignoreOffer: false };
     peers.set(id, peer);
 

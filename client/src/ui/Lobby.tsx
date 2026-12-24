@@ -8,6 +8,8 @@ import {
     type RoomState,
 } from '@yjgh/shared';
 import { setReady, startRound } from '../net/socket';
+import { inviteUrl } from '../net/invite';
+import { isTouchMode } from './touchMode';
 import { t } from '../i18n/t';
 import { PlayerVoice, SelfMic } from './Voice';
 import { HowToPlay } from './HowToPlay';
@@ -21,6 +23,9 @@ interface Props {
 
 export function Lobby({ room, me, error, onLeave }: Props) {
     const [copied, setCopied] = useState(false);
+    const [linkCopied, setLinkCopied] = useState(false);
+    /** Shown only if the clipboard is blocked: the link in a field, selected, to copy by hand. */
+    const [linkShown, setLinkShown] = useState(false);
     const [howTo, setHowTo] = useState(false);
 
     const self = room.players.find((p) => p.id === me);
@@ -45,15 +50,51 @@ export function Lobby({ room, me, error, onLeave }: Props) {
         }
     };
 
+    // Phones: the system share menu (WhatsApp, Messages…). Desktop: copy the full link.
+    const shareLink = async () => {
+        const url = inviteUrl(room.code);
+        if (isTouchMode() && typeof navigator.share === 'function') {
+            try {
+                await navigator.share({ title: t('share.title'), text: t('share.text', { code: room.code }), url });
+                return;
+            } catch (e) {
+                if ((e as Error)?.name === 'AbortError') return; // the player closed the menu
+                // share failed for another reason: fall back to copying
+            }
+        }
+        try {
+            await navigator.clipboard.writeText(url);
+            setLinkCopied(true);
+            setTimeout(() => setLinkCopied(false), 2000);
+        } catch {
+            setLinkShown(true);
+        }
+    };
+
     return (
         <div className="panel lobby">
             <div className="room-code">
                 <span className="label">{t('lobby.roomCode')}</span>
                 <span className="code" aria-label={t('lobby.roomCode')}>{room.code}</span>
-                <button className="button small" onClick={copyCode}>
-                    {copied ? t('lobby.copied') : t('lobby.copy')}
-                </button>
+                <span className="code-actions">
+                    <button className="button small" onClick={copyCode}>
+                        {copied ? t('lobby.copied') : t('lobby.copy')}
+                    </button>
+                    <button className="button small share" onClick={() => void shareLink()} aria-live="polite">
+                        {linkCopied ? t('lobby.linkCopied') : t('lobby.shareLink')}
+                    </button>
+                </span>
             </div>
+            {linkShown && (
+                <input
+                    className="share-url"
+                    readOnly
+                    value={inviteUrl(room.code)}
+                    aria-label={t('lobby.shareLink')}
+                    autoFocus
+                    onFocus={(e) => e.currentTarget.select()}
+                />
+            )}
 
             <h2>{t('lobby.players', { count: room.players.length, max: MAX_PLAYERS })}</h2>
             <ul className="players">

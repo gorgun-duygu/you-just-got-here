@@ -1,5 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import {
+  inviteCode,
+  peekRoom,
   MAX_PLAYERS,
   MIN_PLAYERS,
   ROOM_CODE_ALPHABET,
@@ -129,5 +131,36 @@ describe('initialOf', () => {
   it('uppercases the first letter', () => {
     expect(initialOf('elif')).toBe('E');
     expect(initialOf('çağrı')).toBe('Ç');
+  });
+});
+
+describe('inviteCode (invite link)', () => {
+  it('reads ?room= and uppercases it', () => {
+    expect(inviteCode('?room=abcd')).toBe('ABCD');
+    expect(inviteCode('?x=1&room=QWER')).toBe('QWER');
+  });
+  it('ignores a missing, short or junk code', () => {
+    expect(inviteCode('')).toBeNull();
+    expect(inviteCode('?room=ABC')).toBeNull();
+    expect(inviteCode('?room=AB1D')).toBeNull();
+    expect(inviteCode('?room=<script>')).toBeNull();
+  });
+});
+
+describe('peekRoom (invite link)', () => {
+  const players = (n: number) => Array.from({ length: n }, (_, i) => ({ token: 'tok' + i, nickname: 'P' + i }));
+  it('gone / open / full / playing', () => {
+    expect(peekRoom(undefined).status).toBe('gone');
+    expect(peekRoom({ phase: 'lobby', players: players(3) }).status).toBe('open');
+    expect(peekRoom({ phase: 'lobby', players: players(MAX_PLAYERS) }).status).toBe('full');
+    expect(peekRoom({ phase: 'playing', players: players(3) }).status).toBe('playing');
+    expect(peekRoom({ phase: 'results', players: players(3) }).status).toBe('playing');
+  });
+  it('a saved token that still holds a place wins over full and playing, with its nickname', () => {
+    expect(peekRoom({ phase: 'playing', players: players(MAX_PLAYERS) }, 'tok2')).toEqual({ status: 'returning', nickname: 'P2' });
+    expect(peekRoom({ phase: 'lobby', players: players(MAX_PLAYERS) }, 'tok0')).toEqual({ status: 'returning', nickname: 'P0' });
+  });
+  it('an unknown token changes nothing', () => {
+    expect(peekRoom({ phase: 'playing', players: players(3) }, 'nope').status).toBe('playing');
   });
 });

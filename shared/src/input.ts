@@ -1,7 +1,7 @@
 // Input validation and rate limiting for the `input` event (PRD §9.8, Day 1 Block 8).
 // Pure functions so the server's rules are unit-tested.
 import {
-  ACTION_MASK, INPUT_MAX_HZ, INPUT_RATE_WINDOW_MS, JOIN_RATE_MAX, JOIN_RATE_WINDOW_MS, MAX_PRESSES_PER_INPUT,
+  ACTION_MASK, INPUT_MAX_HZ, INPUT_RATE_WINDOW_MS, JOIN_RATE_MAX, JOIN_RATE_WINDOW_MS, PEEK_RATE_MAX, MAX_PRESSES_PER_INPUT,
 } from './constants';
 import { clampMove } from './movement';
 import type { InputMsg } from './types';
@@ -73,6 +73,11 @@ export function allowInput(stamps: number[], now: number, maxHz = INPUT_MAX_HZ):
  */
 export function allowJoin(stamps: number[], now: number): boolean {
   return slidingWindow(stamps, now, JOIN_RATE_MAX, JOIN_RATE_WINDOW_MS);
+}
+
+/** Invite link: room peeks from one IP, PEEK_RATE_MAX per JOIN_RATE_WINDOW_MS (counted apart from joins). */
+export function allowPeek(stamps: number[], now: number): boolean {
+  return slidingWindow(stamps, now, PEEK_RATE_MAX, JOIN_RATE_WINDOW_MS);
 }
 
 /** At most `max` accepted times within the last `windowMs`; records `now` if accepted. */

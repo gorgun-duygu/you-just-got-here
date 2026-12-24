@@ -6,6 +6,10 @@ Only the files the game plays are kept. Made in the browser with Web Audio (no f
 this game): the kettle whistle (tea), the porcelain ring after a plate offer, the stare's
 cartoon "whoop" and the icy chime on each frozen Guest.
 
+Each `.ogg` has a `.m4a` copy with the same name (AAC, 96 kb/s mono), for browsers that can't play
+Ogg (iPhone and iPad Safari). The copies were converted from the `.ogg` files with ffmpeg; same sounds,
+same CC0 licence. The game picks whichever one the browser can play.
+
 | File | Pack | Used for |
 |---|---|---|
 | click_002.ogg | Interface Sounds | Button clicks |

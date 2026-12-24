@@ -7,6 +7,7 @@ import {
   ROOM_CODE_ALPHABET,
   ROOM_CODE_LENGTH,
 } from './constants';
+import type { RoomPeekRes } from './types';
 
 /**
  * Cleans a nickname: strips HTML tags and markup characters, collapses whitespace, trims.
@@ -96,4 +97,28 @@ export function canStart(
 /** First letter of a nickname, uppercased — shown on avatars and lobby dots. */
 export function initialOf(nickname: string): string {
   return ([...nickname][0] ?? '?').toLocaleUpperCase();
+}
+
+/** Invite link: the room code in a page address's query (`?room=abcd`), or null if there's no valid one. */
+export function inviteCode(search: string): string | null {
+  return normalizeRoomCode(new URLSearchParams(search).get('room'));
+}
+
+/** What a room peek needs to know about a room. */
+export interface PeekableRoom {
+  phase: string;
+  players: readonly { token: string; nickname: string }[];
+}
+
+/**
+ * Invite link: can this browser join (or rejoin) the room now? A token that still holds a place wins
+ * over 'full' and 'playing', the same as in a real join (FR-17). Never changes the room.
+ */
+export function peekRoom(room: PeekableRoom | undefined, token?: string): RoomPeekRes {
+  if (!room) return { status: 'gone' };
+  const mine = token ? room.players.find((p) => p.token === token) : undefined;
+  if (mine) return { status: 'returning', nickname: mine.nickname };
+  if (room.phase !== 'lobby') return { status: 'playing' };
+  if (room.players.length >= MAX_PLAYERS) return { status: 'full' };
+  return { status: 'open' };
 }

@@ -26,13 +26,65 @@ let ctx: AudioContext | null = null;
 let master: GainNode | null = null;
 const buffers = new Map<Sfx, AudioBuffer>();
 
+/**
+ * Ogg where the browser says it plays it for sure; AAC (.m4a) otherwise (iPhone and iPad Safari).
+ * Every sound ships in both formats.
+ */
+export function soundExt(): 'ogg' | 'm4a' {
+    try {
+        return new Audio().canPlayType('audio/ogg; codecs="vorbis"') === 'probably' ? 'ogg' : 'm4a';
+    } catch {
+        return 'm4a';
+    }
+}
+
+async function decode(c: AudioContext, file: string, ext: string): Promise<AudioBuffer> {
+    const res = await fetch(`audio/${file}.${ext}`);
+    if (!res.ok) throw new Error(`${res.status}`);
+    const data = await res.arrayBuffer();
+    // Callback form too: older Safari's decodeAudioData doesn't return a promise.
+    return new Promise((ok, fail) => {
+        const p = c.decodeAudioData(data, ok, fail) as Promise<AudioBuffer> | undefined;
+        p?.then(ok, fail);
+    });
+}
+
 async function loadAll(c: AudioContext): Promise<void> {
+    const first = soundExt();
+    const other = first === 'ogg' ? 'm4a' : 'ogg';
     await Promise.all(Object.entries(FILES).map(async ([name, file]) => {
         try {
-            const res = await fetch(`audio/${file}.ogg`);
-            buffers.set(name as Sfx, await c.decodeAudioData(await res.arrayBuffer()));
-        } catch { /* a sound that can't load or decode stays silent */ }
+            buffers.set(name as Sfx, await decode(c, file, first));
+        } catch {
+            try {
+                buffers.set(name as Sfx, await decode(c, file, other)); // the browser was wrong about the format
+            } catch { /* a sound that can't load or decode stays silent */ }
+        }
     }));
+}
+
+/** Extra things to wake on every tap or key (voice registers its audio here). */
+const wakeHooks = new Set<() => void>();
+export function onAudioWake(fn: () => void): void {
+    wakeHooks.add(fn);
+}
+
+/**
+ * iOS keeps a context "suspended" (or "interrupted", after a call or the lock screen) until a tap
+ * resumes it, and older iOS only really starts after a sound is started inside that tap: play one
+ * silent sample each time we resume.
+ */
+function wake(): void {
+    if (ctx && ctx.state !== 'running') {
+        void ctx.resume().catch(() => {});
+        try {
+            const src = ctx.createBufferSource();
+            src.buffer = ctx.createBuffer(1, 1, ctx.sampleRate);
+            src.connect(ctx.destination);
+            src.start(0);
+        } catch { /* nothing to do */ }
+    }
+    for (const fn of wakeHooks) fn();
 }
 
 /** Creates or resumes the audio context; call from a user gesture. */
@@ -46,7 +98,7 @@ export function unlockAudio(): void {
         master.connect(ctx.destination);
         void loadAll(ctx);
     }
-    if (ctx.state === 'suspended') void ctx.resume();
+    wake();
 }
 
 /** Follows the "Sound effects" setting (in this tab, or changed in another tab). */
@@ -59,8 +111,17 @@ function applySoundSetting(): void {
 /** Starts the context on the first click or key press, and plays the click sound on every button. */
 export function installAudio(): void {
     subscribeSettings(applySoundSetting);
+    // Every tap or key, not just the first: iOS can suspend audio again after the lock screen or a call.
     window.addEventListener('pointerdown', unlockAudio, true);
+    window.addEventListener('touchend', unlockAudio, true);
     window.addEventListener('keydown', unlockAudio, true);
+    // Back from the background: try right away (works on most browsers; iOS may wait for the next tap).
+    const back = () => {
+        if (document.visibilityState === 'visible') wake();
+    };
+    document.addEventListener('visibilitychange', back);
+    window.addEventListener('pageshow', back);
+    window.addEventListener('focus', back);
     document.addEventListener('click', (e) => {
         const el = e.target as HTMLElement | null;
         if (el?.closest('button, .button')) playSfx('click');

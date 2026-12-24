@@ -4,9 +4,10 @@ import {
   DEFAULT_SERVER_PORT,
   type ClientToServerEvents,
   type JoinResult,
+  type RoomPeekRes,
   type ServerToClientEvents,
 } from '@yjgh/shared';
-import { loadResume, saveResume, tokenFor } from './resume';
+import { loadResume, newestTokenForRoom, saveResume, tokenFor } from './resume';
 
 // VITE_SERVER_URL wins if set. Otherwise: the dev client (Vite, port 8080) talks to the dev server
 // on DEFAULT_SERVER_PORT, and a production build talks to the server it was loaded from.
@@ -57,6 +58,15 @@ export async function joinRoom(code: string, nickname: string, token = tokenFor(
         return remember(await socket.timeout(ACK_TIMEOUT_MS).emitWithAck(C2S.RoomJoin, req), nickname);
     } catch {
         return TIMEOUT;
+    }
+}
+
+/** Invite link: can we join this room now (or rejoin it with a saved token)? Never joins. */
+export async function peekRoom(code: string, token = newestTokenForRoom(code)): Promise<RoomPeekRes> {
+    try {
+        return await socket.timeout(ACK_TIMEOUT_MS).emitWithAck(C2S.RoomPeek, token ? { code, token } : { code });
+    } catch {
+        return { status: 'limited' }; // no answer: just show the normal form
     }
 }
 

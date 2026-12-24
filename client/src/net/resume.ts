@@ -62,6 +62,14 @@ export function tokenFor(code: string, nickname: string): string | undefined {
     return freshTokens()[keyOf(code, nickname)]?.token;
 }
 
+/** Invite link: the newest token this browser saved for a room, under any nickname. */
+export function newestTokenForRoom(code: string): string | undefined {
+    const prefix = `${code.toUpperCase()}/`;
+    let best: { token: string; at: number } | undefined;
+    for (const [k, v] of Object.entries(freshTokens())) if (k.startsWith(prefix) && (!best || v.at > best.at)) best = v;
+    return best?.token;
+}
+
 /** Forget the room (we left on purpose, or the server no longer knows us). */
 export function clearResume(): void {
     const r = loadResume();

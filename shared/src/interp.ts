@@ -1,5 +1,7 @@
 // Snapshot interpolation (Day 1 Block 9). Pure, so it is unit-tested; the Phaser
 // scene only calls sampleSnapshots() and draws the result.
+import { INTERP_ADAPT, TICK_HZ } from './constants';
+import { percentile } from './netStats';
 import type { Anim, AvatarState, Snapshot } from './types';
 
 const TAU = Math.PI * 2;
@@ -60,26 +62,49 @@ export function sampleSnapshots(buffer: readonly Snapshot[], renderT: number): M
   return out;
 }
 
+export type AdaptTuning = typeof INTERP_ADAPT;
+
 /**
  * Keeps a sorted, bounded snapshot buffer and maps local time to server time.
- * The clock offset is the largest (server t − local arrival time) seen: the
- * fastest-arriving snapshot, so later ones are never "from the future".
+ * - The clock offset is the largest (server t − local arrival time) seen: the fastest-arriving
+ *   snapshot, so later ones are never "from the future".
+ * - The delay adapts between minDelayMs and maxDelayMs: it covers how late recent snapshots
+ *   arrived (vs. the fastest), plus one tick, so on a jittery link the newest snapshot is still
+ *   ahead of the render time.
+ * - The render clock never jumps for that: it runs at most growRate slower or shrinkRate faster
+ *   than real time until it reaches the target (a new fastest snapshot is absorbed the same way).
+ *   Only a gap past resyncMs (first snapshot, new round, a sleeping tab) is jumped over.
  */
 export class SnapshotBuffer {
   readonly snaps: Snapshot[] = [];
   private offset = -Infinity;
+  /** server t − local arrival of the last windowSnaps snapshots. */
+  private readonly leads: number[] = [];
+  private target: number;
+  private clock: { local: number; render: number } | null = null;
 
   constructor(
     private readonly maxSize: number,
-    private readonly delayMs: number,
-  ) {}
+    private readonly minDelayMs: number,
+    private readonly maxDelayMs: number = minDelayMs,
+    private readonly tuning: AdaptTuning = INTERP_ADAPT,
+  ) {
+    this.target = minDelayMs;
+  }
 
   push(snap: Snapshot, localNow: number): void {
     const last = this.snaps.at(-1);
     if (last && snap.t <= last.t) return; // out of order or duplicate
     this.snaps.push(snap);
     if (this.snaps.length > this.maxSize) this.snaps.shift();
-    this.offset = Math.max(this.offset, snap.t - localNow);
+    const lead = snap.t - localNow;
+    // A clock jump (not jitter): the older arrivals no longer say anything about lateness.
+    if (lead > this.offset + this.tuning.resyncMs) this.leads.length = 0;
+    this.offset = Math.max(this.offset, lead);
+    this.leads.push(lead);
+    if (this.leads.length > this.tuning.windowSnaps) this.leads.shift();
+    const late = percentile(this.leads.map((l) => this.offset - l), this.tuning.percentile);
+    this.target = Math.min(this.maxDelayMs, Math.max(this.minDelayMs, late + 1000 / TICK_HZ));
   }
 
   /** The newest snapshot received, for state that isn't interpolated (items, timers). */
@@ -89,12 +114,47 @@ export class SnapshotBuffer {
 
   clear(): void {
     this.snaps.length = 0;
+    this.leads.length = 0;
     this.offset = -Infinity;
+    this.target = this.minDelayMs;
+    this.clock = null;
   }
 
-  /** Server time to render at, for a local clock reading. */
+  /** The delay the render clock is heading for (ms). */
+  targetDelayMs(): number {
+    return this.target;
+  }
+
+  /** How far behind the fastest-arriving snapshot the render clock is now (ms); null before any. */
+  delayMs(localNow: number): number | null {
+    return this.snaps.length ? localNow + this.offset - this.renderTime(localNow) : null;
+  }
+
+  /**
+   * Server time to render at, for a local clock reading. Call with rising readings (one per
+   * frame); the same reading again gives the same answer.
+   */
   renderTime(localNow: number): number {
-    return localNow + this.offset - this.delayMs;
+    const ideal = localNow + this.offset - this.target;
+    const c = this.clock;
+    if (!c || !Number.isFinite(ideal) || localNow < c.local) {
+      this.clock = { local: localNow, render: ideal };
+      return ideal;
+    }
+    const dt = localNow - c.local;
+    const predicted = c.render + dt;
+    const err = ideal - predicted; // > 0: rendering too far back (delay above target)
+    if (Math.abs(err) > this.tuning.resyncMs) {
+      this.clock = { local: localNow, render: ideal };
+      return ideal;
+    }
+    const { growRate, shrinkRate, responseMs } = this.tuning;
+    const rate = Math.min(shrinkRate, Math.max(-growRate, err / responseMs));
+    // Never overshoot the target within one step.
+    let render = c.render + dt * (1 + rate);
+    if ((err > 0 && render > ideal) || (err < 0 && render < ideal)) render = ideal;
+    this.clock = { local: localNow, render };
+    return render;
   }
 
   /**

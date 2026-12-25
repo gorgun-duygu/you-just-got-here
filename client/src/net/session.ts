@@ -1,5 +1,6 @@
 import {
     BUBBLE_MS,
+    INTERP_DELAY_MAX_MS,
     INTERP_DELAY_MS,
     S2C,
     SNAPSHOT_BUFFER_SIZE,
@@ -38,7 +39,7 @@ export const session = {
     /** My player id, set from the create/join answer. */
     me: null as string | null,
     room: null as RoomState | null,
-    snapshots: new SnapshotBuffer(SNAPSHOT_BUFFER_SIZE, INTERP_DELAY_MS),
+    snapshots: new SnapshotBuffer(SNAPSHOT_BUFFER_SIZE, INTERP_DELAY_MS, INTERP_DELAY_MAX_MS),
     /** Bubbles from discrete events, by player id. (Bubbles that follow state, like the refusal lines, come from the snapshot.) */
     bubbles: new Map<string, Bubble>(),
     cues: [] as Cue[],

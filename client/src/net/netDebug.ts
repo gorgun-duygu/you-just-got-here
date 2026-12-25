@@ -20,6 +20,8 @@ const freezes = new WindowStats(W);
 let lastArrival: number | null = null;
 let starvedSince: number | null = null;
 let fps = 0;
+/** The interpolation delay now and where it's heading (adaptive, ms). */
+let delay = 0, delayTarget = 0;
 
 /** A snapshot arrived (performance.now()). */
 export function noteSnapshot(now: number): void {
@@ -42,6 +44,8 @@ export function resetSnapshotGaps(): void {
 export function noteFrame(now: number, buffer: SnapshotBuffer, actualFps: number): void {
     if (!debugOn) return;
     fps = actualFps;
+    delay = buffer.delayMs(now) ?? 0;
+    delayTarget = buffer.targetDelayMs();
     const m = buffer.marginMs(now);
     if (m === null) return;
     margins.add(now, m);
@@ -70,6 +74,8 @@ export interface NetDebugView {
     /** The least buffer left in any frame (ms); below 0 means it ran out. */
     marginMin: number;
     frames: number;
+    delay: number;
+    delayTarget: number;
 }
 
 export function netDebugView(now: number): NetDebugView {
@@ -89,6 +95,8 @@ export function netDebugView(now: number): NetDebugView {
         longestFreeze: Math.max(f.max, current),
         marginMin: m.min,
         frames: s.count,
+        delay,
+        delayTarget,
     };
 }
 

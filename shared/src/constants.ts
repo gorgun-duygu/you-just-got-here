@@ -111,8 +111,28 @@ export const MAX_PRESSES_PER_INPUT = 10;
 
 /** Render scale: pixels per metre. Used only by the Phaser scene. */
 export const PX_PER_M = 48;
-/** The client renders other players this far in the past, interpolating between snapshots. */
+/** The client renders everyone (itself too: no prediction) at least this far in the past, interpolating between snapshots. */
 export const INTERP_DELAY_MS = 100;
+/**
+ * Adaptive delay: on a jittery connection the delay grows up to INTERP_DELAY_MAX_MS, so the
+ * interpolation doesn't run out of snapshots; it shrinks back when the jitter goes. Client only.
+ * - percentile / windowSnaps: the delay covers this percentile of how late snapshots arrived over
+ *   the last windowSnaps snapshots, plus one tick. 100 (the latest one) over 20 s matched a fixed
+ *   150 ms on busy home Wi-Fi in a replay, and stayed at 100 ms on good Wi-Fi.
+ * - growRate / shrinkRate: the most the render clock may run slower / faster than real time while
+ *   the delay changes (0.04 = 4 %), so characters never visibly change speed or jump.
+ * - responseMs: a gap this big between the delay and its target uses the full rate.
+ * - resyncMs: past this gap (new round, tab asleep) the render clock jumps instead.
+ */
+export const INTERP_DELAY_MAX_MS = 150;
+export const INTERP_ADAPT = {
+  percentile: 100,
+  windowSnaps: 400,
+  growRate: 0.04,
+  shrinkRate: 0.01,
+  responseMs: 500,
+  resyncMs: 300,
+} as const;
 /** Snapshots the client keeps for interpolation (2 s at 20 Hz). */
 export const SNAPSHOT_BUFFER_SIZE = 40;
 
@@ -186,14 +206,10 @@ export const RENDER_COLORS = {
   cookie: '#D9963A',
   dishRim: PALETTE.cini,
   outline: PALETTE.walnut,
-  avatarOutline: PALETTE.walnut,
-  /** Halo round your own token, so you can find yourself. */
+  /** Halo at your own character's feet, so you can find yourself. */
   meHalo: PALETTE.lace,
-  initial: PALETTE.ink,
-  /** The Auntie's token and her lace headscarf ring. */
+  /** The Auntie's colour (cue rings when she plates or stares). */
   host: PALETTE.kilim,
-  hostScarf: PALETTE.lace,
-  hostScarfStitch: PALETTE.cini,
   /** The Host's own plate cone, drawn faintly in front of them. */
   hostCone: PALETTE.walnut,
   /** Icy ring around a Guest frozen by the stare (FR-13). */
@@ -269,6 +285,8 @@ export const GAME_RENDER_SCALE = 2;
 export const TOUCH = {
   smallScreenPx: 600,
   viewShortM: 7,
+  /** The follow camera aims this far (m) above the character it follows, so name tags clear the HUD. */
+  camAimUpM: 0.6,
   camPadPx: 8,
   stickRadiusPx: 52,
   stickDeadZone: 0.25,
@@ -283,6 +301,8 @@ export const AWAY_AVATAR_ALPHA = 0.45;
 export const HOST_CONE_ALPHA = 0.12;
 /** Radius (m) of the plate drawn next to a Guest who is being offered food. Client rendering only. */
 export const PLATE_RENDER_RADIUS_M = 0.24;
+/** FR-36: the treats on the held plate cover this share of its width; they are drawn as on a dish this big (m), then scaled. Client rendering only. */
+export const PLATE_FOOD = { food: 0.66, drawnAsM: 1 } as const;
 /** A Guest is drawn this much bigger per fullness level (1 + step × F; collision box unchanged). Client rendering only. */
 export const FULLNESS_RENDER_STEP = 0.12;
 /** How long (ms) a speech bubble from a one-off event stays up. Client rendering only. */
@@ -324,7 +344,8 @@ export const BUBBLE_COLORS = {
  * Phaser draw order, bottom to top. Client rendering only. Phaser's default depth is 0,
  * so the house sits there and everything that must show on top of it is above 0.
  */
-export const RENDER_DEPTH = { house: 0, item: 1, cone: 2, guest: 3, host: 4, me: 5, teapot: 6, bubble: 7, doorArrow: 8 } as const;
+/** Draw order. Characters share one layer and are sorted by their feet (y) inside it. */
+export const RENDER_DEPTH = { house: 0, item: 1, cone: 2, character: 3, teapot: 6, nameTag: 6.5, bubble: 7, doorArrow: 8 } as const;
 /** Tea glass drawn over the locked door (FR-12): size (m), and gap (m) between the door and the glass. Client rendering only. */
 export const TEAPOT_RENDER = {
   sizeM: 0.7,
@@ -392,16 +413,63 @@ export const STARE_WHOOP = { fromHz: 380, toHz: 1250, ms: 300, vibratoHz: 18, vi
 export const ICE_CHIME = { partialsHz: [1975, 2960, 3950], ms: 420, staggerMs: 90, delayMs: 300, level: 0.09 } as const;
 /** FR-28: camera shake when the door locks or a Guest escapes (≤ 150 ms; intensity is a fraction of the view). */
 export const CAMERA_SHAKE = { ms: 140, intensity: 0.006 } as const;
-/** Outline widths (px) for avatars; your own avatar gets a thicker light ring. */
-export const RENDER_LINE_PX = { avatar: 2.5, me: 3, frozen: 4, speaking: 3, scarf: 3 } as const;
-/** Your own token's lace halo is drawn this far (px) outside its edge. Client rendering only. */
-export const ME_HALO_GAP_PX = 3;
-/** The Auntie's lace headscarf ring sits this far inside her token's edge (fraction of the radius). Client rendering only. */
-export const HOST_SCARF_INSET = 0.62;
-/** The frozen ring is drawn this far (px) outside the avatar's edge. Client rendering only. */
-export const FROZEN_RING_GAP_PX = 3;
-/** The speaking ring (FR-16) is drawn this far (px) outside the avatar's edge, outside the frozen ring. Client rendering only. */
-export const SPEAKING_RING_GAP_PX = 8;
+/**
+ * FR-36: the drawn characters (client/src/art/characters.ts). Client rendering only: the collision
+ * box stays AVATAR_SIZE, and nothing here changes a rule.
+ * - widthM: the drawing's frame width (m) for a Guest (the Auntie × HOST_RENDER_SCALE). A Guest at
+ *   fullness 4 is about 0.8 m wide, narrower than every doorway (1.25 m and up).
+ * - groundOffsetM: the feet stand this far below the collision box's centre (top-down "standing" look).
+ * - rasterScale: textures are drawn at this many px per game px (sharp under the camera zoom).
+ * - viewHysteresisRad: the view (front / back / side) only changes this far past a sector edge,
+ *   so a Guest walking on a diagonal doesn't flicker between two views.
+ * - walk: one step's length (ms), the body bob and foot lift (frame units, 100 = frame width).
+ * - idle: a slow breath (period ms, head rise in frame units).
+ * - pointerMinCssPx: the facing pointer is never drawn shorter than this on screen.
+ * - frozenSparkleMs: the two ice sparkles twinkle with this period.
+ */
+export const CHARACTER_RENDER = {
+  widthM: 0.92,
+  groundOffsetM: 0.15,
+  rasterScale: 3,
+  viewHysteresisRad: Math.PI / 18,
+  walk: { stepMs: 260, bob: 3, footLift: 4.5 },
+  idle: { periodMs: 2600, rise: 1.2 },
+  pointerMinCssPx: 11,
+  frozenSparkleMs: 900,
+} as const;
+/** Outline width (px) of the refusal prompt's dots. */
+export const RENDER_LINE_PX = { avatar: 2.5 } as const;
+/** Ring widths (frame units) at the feet: own halo (lace on walnut), frozen (icy), flattered (pink). */
+export const CHARACTER_RING = { meLace: 3, meEdge: 5.6, state: 3.4 } as const;
+/**
+ * FR-36 Block 2: name tags above the heads. maxWidthPx: longer names end in "…". gapPx: between
+ * the head and the tag, and between tags. Where tags would overlap, a tag first slides sideways (at
+ * most maxShift × its width, so it stays over its own head; sideCost weighs a px sideways against a
+ * px upwards), else stacks upwards. easeMs: how fast a tag glides to a new spot (exponential, so
+ * tags never jump). Speaking (FR-16) shows as a small sound icon in the tag.
+ */
+export const NAME_TAG = {
+  fontPx: 12,
+  paddingX: 5,
+  paddingY: 2,
+  cornerPx: 6,
+  borderPx: 1.5,
+  maxWidthPx: 118,
+  gapPx: 3,
+  easeMs: 110,
+  maxShift: 0.5,
+  sideCost: 0.5,
+  iconPx: 11,
+  iconGapPx: 3,
+} as const;
+export const NAME_TAG_COLORS = {
+  fill: PALETTE.lace,
+  text: PALETTE.ink,
+  border: PALETTE.walnut,
+  meFill: PALETTE.saffron,
+  meText: PALETTE.ink,
+  icon: PALETTE.olive,
+} as const;
 
 /** FR-03: 1 Host + 2 Guests. With 2 Guests the win rule (more than half) means both must escape. */
 export const MIN_PLAYERS = 3;

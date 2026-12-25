@@ -23,7 +23,8 @@ export function DebugOverlay() {
             <div className={v.starvedPct > 0 ? 'bad' : undefined}>
                 ran out {v.starvedPct.toFixed(1)}% · {v.freezes}× (max {ms(v.longestFreeze)})
             </div>
-            <div>buffer min {v.frames ? ms(v.marginMin) : '-'} ms · last {s} s</div>
+            <div>delay {ms(v.delay)} → {ms(v.delayTarget)} ms · buffer min {v.frames ? ms(v.marginMin) : '-'} ms</div>
+            <div>last {s} s</div>
         </div>
     );
 }

@@ -4,14 +4,19 @@ import {
     HOUSE_RENDER_SCALE,
     KIT_RASTER_SCALE,
     PLAYER_COLORS,
+    PLATE_RENDER_RADIUS_M,
+    PX_PER_M,
 } from '@yjgh/shared';
 import { kitSvg, loadKit, svgImage, type KitName } from '../../art/kit';
-import { paintHouse } from '../../art/house';
+import { paintFoodPlate, paintHouse } from '../../art/house';
+import { alive } from '../characterTextures';
 
 /** Texture keys. Coat and shoes have one texture per player colour: `coat-0`, `shoes-3`… */
 export const TEX = {
     house: 'house',
     plate: 'plate',
+    /** FR-36: the plate held out to a Guest, with cookies and lokum on it. */
+    foodPlate: 'food-plate',
     teaGlass: 'tea-glass',
     coat: (colorIndex: number) => `coat-${colorIndex}`,
     shoes: (colorIndex: number) => `shoes-${colorIndex}`,
@@ -69,7 +74,7 @@ export class Preloader extends Scene
 
     create ()
     {
-        void this.build().then(() => this.scene.start('Game'));
+        void this.build().then(() => { if (alive(this.textures)) this.scene.start('Game'); });
     }
 
     private async build ()
@@ -78,13 +83,17 @@ export class Preloader extends Scene
         await Promise.all([loadKit(), ...fonts.map((f) => document.fonts.load(f))]);
         const size = { w: ICON_BOX * KIT_RASTER_SCALE, h: ICON_BOX * KIT_RASTER_SCALE };
         const icon = (name: KitName, colour?: string) => svgImage(kitSvg(name, colour, size));
-        const add = (key: string, img: HTMLImageElement) => { if (!this.textures.exists(key)) this.textures.addImage(key, img); };
+        // A game destroyed while this was loading (React remounting it) has nothing to add to.
+        const add = (key: string, img: HTMLImageElement) => { if (alive(this.textures) && !this.textures.exists(key)) this.textures.addImage(key, img); };
 
         const [plate, teaGlass, doily, kilim] = await Promise.all([
             icon('plate'), icon('tea-glass'), icon('doily'), icon('kilim-tile'),
         ]);
         add(TEX.plate, plate);
         add(TEX.teaGlass, teaGlass);
+        const side = Math.round(PLATE_RENDER_RADIUS_M * 2 * PX_PER_M * KIT_RASTER_SCALE);
+        const foodPlate = paintFoodPlate(await icon('plate'), side);
+        if (alive(this.textures) && !this.textures.exists(TEX.foodPlate)) this.textures.addCanvas(TEX.foodPlate, foodPlate);
         await Promise.all(PLAYER_COLORS.map(async (colour, i) => {
             const [coat, shoes] = await Promise.all([icon('coat', colour), icon('shoes', colour)]);
             add(TEX.coat(i), coat);
@@ -96,7 +105,7 @@ export class Preloader extends Scene
                 ITEM_VISUAL.shoes = visualBounds(shoes);
             }
         }));
-        if (!this.textures.exists(TEX.house))
+        if (alive(this.textures) && !this.textures.exists(TEX.house))
         {
             this.textures.addCanvas(TEX.house, paintHouse({ kilim, doily }, HOUSE_RENDER_SCALE));
         }

@@ -2,7 +2,6 @@ import { EventBus } from '../EventBus';
 import { GameObjects, Input, Scene } from 'phaser';
 import {
     ACTION,
-    AVATAR_NOSE_RADIUS_M,
     AWAY_AVATAR_ALPHA,
     AVATAR_SIZE,
     BUBBLE_COLORS,
@@ -15,12 +14,11 @@ import {
     PALETTE,
     FONTS,
     GAME_RENDER_SCALE,
-    FROZEN_RING_GAP_PX,
-    HOST_SCARF_INSET,
     HOUSE_RENDER_SCALE,
-    ME_HALO_GAP_PX,
-    SPEAKING_RING_GAP_PX,
-    FULLNESS_RENDER_STEP,
+    CHARACTER_RENDER,
+    CHARACTER_RING,
+    NAME_TAG,
+    NAME_TAG_COLORS,
     HOST_CONE_ALPHA,
     HOST_RENDER_SCALE,
     HOUSE_MAP,
@@ -39,7 +37,6 @@ import {
     TEAPOT_STEAM_ALPHA,
     RENDER_LINE_PX,
     TOUCH,
-    initialOf,
     type AvatarState,
     type ItemState,
     type Snapshot,
@@ -55,26 +52,58 @@ import { getSettings } from '../../settings';
 import { isSpeaking } from '../../net/voice';
 import { noteFrame } from '../../net/netDebug';
 import { ITEM_VISUAL, TEX } from './Preloader';
+import { CHAR_FRAME, CHAR_GROUND_Y, CHAR_SHADOW, CHAR_TOP_Y, plateAnchor, stickyView, type Look, type View } from '../../art/characters';
+import { CharacterTextures, rasterPxPerUnit, type Part } from '../characterTextures';
 
 type MoveKeys = Record<'up' | 'down' | 'left' | 'right' | 'w' | 'a' | 's' | 'd' | 'use' | 'tea' | 'stare' | 'compliment', Input.Keyboard.Key>;
 
+/** FR-36: one drawn character. Positions inside are px; u = px per frame unit (100 units = the frame width). */
 interface AvatarSprite {
+    /** At the feet (ground point); its depth sorts characters by y. */
     root: GameObjects.Container;
-    nose: GameObjects.Arc;
-    /** Shown while a plate is being offered to this Guest (anim 'offered'). */
+    /** The figure (legs, body, head, plate): mirrored for the left view, squashed for the gulp. */
+    fig: GameObjects.Container;
+    parts: Record<Part, GameObjects.Image>;
+    /** Shown while the hands hold a plate (anim 'offered' / 'eating'). */
     plate: GameObjects.Image;
-    /** State ring: icy while a Guest is frozen (FR-13), pink while the Host is Flattered (FR-19). */
-    ring: GameObjects.Arc;
-    /** The anim that shows the ring: 'flattered' for the Host, 'frozen' for Guests. */
-    ringAnim: 'frozen' | 'flattered';
-    /** FR-16: shown while this player is talking on voice chat. */
-    talk: GameObjects.Arc;
-    radius: number; // px
-    /** The plate's display scale, so its pop-in tween knows where to end. */
     plateScale: number;
+    /** The facing pointer on the shadow's rim (at the exact angle). */
+    pointer: GameObjects.Graphics;
+    /** Icy ring at the feet while a Guest is frozen (FR-13), pink while the Host is Flattered (FR-19). */
+    ring: GameObjects.Graphics;
+    ringAnim: 'frozen' | 'flattered';
+    sparkles: GameObjects.Graphics | null;
+    tag: NameTag;
+    look: Look;
+    /** The view shown (with hysteresis), so diagonals don't flicker. */
+    view: { view: View; mirror: boolean } | null;
+    u: number;
+    /** For the FR-28 cues: the old token's radius (px); and the figure's height (px). */
+    radius: number;
+    heightPx: number;
+    /** Walk and idle are offset per character, so a group doesn't move in lockstep. */
+    phase: number;
     /** FR-28 gulp: last fullness seen, and when (local ms) the squash started. */
     fullness: number;
     squashAt: number;
+}
+
+/** FR-36 Block 2: the nickname over a character's head; my own is saffron. */
+interface NameTag {
+    bg: GameObjects.Graphics;
+    text: GameObjects.Text;
+    /** FR-16: a small sound icon at the tag's left while this player talks. */
+    icon: GameObjects.Graphics;
+    speaking: boolean;
+    isMe: boolean;
+    w: number;
+    h: number;
+    /** Centre (px) this frame, and its eased offset from the spot right over the head. */
+    x: number;
+    y: number;
+    dx: number;
+    dy: number;
+    placed: boolean;
 }
 
 /** A coat or pair of shoes on the floor; your own items also get a pulsing ring. */
@@ -93,6 +122,9 @@ interface Label {
     /** Text currently drawn, so the box is only redrawn when it changes. */
     shown: string;
 }
+
+/** How often (ms) the phone canvas is checked against its container. */
+const FIT_CHECK_MS = 250;
 
 /** '#RRGGBB' → 0xRRGGBB for Phaser fill colours. */
 const hex = (c: string): number => parseInt(c.slice(1), 16);
@@ -123,6 +155,8 @@ export class Game extends Scene
     /** CSS px covered by the phone overlays on each side of the map (HUD strip, joystick, buttons). */
     private insets = { top: 0, left: 0, right: 0, bottom: 0 };
     private insetsAt = -Infinity;
+    /** Last time (local ms) the phone canvas was checked against its container. */
+    private fitCheckAt = -Infinity;
     /** FR-30: points to the front door when it is off screen (phones only). */
     private doorArrow: GameObjects.Graphics | null = null;
     /** Dev-only check hook: the follow camera centres on this point (m) instead of me. */
@@ -248,6 +282,19 @@ export class Game extends Scene
             this.insets = this.measureInsets(parent);
             this.insetsAt = now;
         }
+        // Phones: if the canvas no longer fills its container, refit it. When the layout changes
+        // under it (a computer switching to the phone layout mid-round), Phaser's FIT refresh can
+        // measure the container mid-change, then keep that size: its own check sees nothing new.
+        if (follow && now - this.fitCheckAt > FIT_CHECK_MS)
+        {
+            this.fitCheckAt = now;
+            const r = this.game.canvas.getBoundingClientRect();
+            if (Math.abs(r.width - pw) > 2 || Math.abs(r.height - ph) > 2)
+            {
+                this.scale.getParentBounds();
+                this.scale.refresh();
+            }
+        }
         const i = this.insets;
         const key = follow ? `f|${pw}|${ph}|${i.top}|${i.left}|${i.right}|${i.bottom}` : 'house';
         if (key === this.viewKey) return;
@@ -313,12 +360,17 @@ export class Game extends Scene
         const cam = this.cameras.main;
         const me = session.me ? poses.get(session.me) : undefined;
         let at: { x: number; y: number } | undefined = this.followAt ?? me;
+        // Following a character (me, or the player I watch): aim a little above them, so the
+        // name tags over a group clear the HUD strip. The bounds below still stop at the house's
+        // edges (clear of the overlays), so the character itself stays clear of the buttons.
+        let aimUp = this.followAt ? 0 : TOUCH.camAimUpM;
         if (!at)
         {
             const s = spectate.get();
             at = s.free ?? (s.targetId ? poses.get(s.targetId) : undefined);
+            if (s.free) aimUp = 0;
         }
-        if (at) cam.centerOn(this.px(at.x), this.px(at.y));
+        if (at) cam.centerOn(this.px(at.x), this.px(at.y - aimUp));
         else if (!this.spectateStarted) cam.centerOn(this.px(HOUSE_MAP.width / 2), this.px(HOUSE_MAP.height / 2));
         this.spectateStarted = !me;
         // Where the camera really is (after its bounds), so a drag starts from what's on screen.
@@ -391,12 +443,6 @@ export class Game extends Scene
         this.insetsAt = -Infinity;
     }
 
-    /** FR-11: a fuller Guest is drawn rounder (the FR-28 squash and wobble are applied on top in drawAvatars). */
-    private fullnessScale (st: AvatarState | undefined): number
-    {
-        return 1 + FULLNESS_RENDER_STEP * (st?.fullness ?? 0);
-    }
-
     /** The box is drawn (in its fill colour) by placeLabel, once the text is known. */
     private makeLabel (color: string, font: string = FONTS.display): Label
     {
@@ -411,8 +457,11 @@ export class Game extends Scene
         return { bg, text, shown: '' };
     }
 
-    /** Shows `str` centred at (x, y) px, or hides the label when `str` is null. */
-    private placeLabel (label: Label, str: string | null, x: number, y: number, fill: string, border: string = BUBBLE_COLORS.border)
+    /**
+     * Shows `str` at (x, y) px, or hides the label when `str` is null. `anchor`: y is the
+     * label's centre, its bottom edge (above a head) or its top edge (under the feet).
+     */
+    private placeLabel (label: Label, str: string | null, x: number, y: number, fill: string, border: string = BUBBLE_COLORS.border, anchor: 'centre' | 'bottom' | 'top' = 'centre')
     {
         label.bg.setVisible(str !== null);
         label.text.setVisible(str !== null);
@@ -429,14 +478,19 @@ export class Game extends Scene
             label.bg.strokeRoundedRect(-w / 2, -h / 2, w, h, BUBBLE_STYLE.cornerPx);
             label.shown = str;
         }
-        label.bg.setPosition(x, y);
-        label.text.setPosition(x, y);
+        const half = label.text.height / 2 + BUBBLE_STYLE.paddingPx;
+        const cy = anchor === 'bottom' ? y - half : anchor === 'top' ? y + half : y;
+        label.bg.setPosition(x, cy);
+        label.text.setPosition(x, cy);
     }
 
-    /** Height (px) from an avatar's centre to the middle of a label stacked above or below it. */
-    private labelOffset (scale = 1): number
+    /** Screen y (px) where a bubble's bottom edge goes: just over the speaker's name tag. */
+    private bubbleBase (id: string, spot: { x: number; y: number }): number
     {
-        return this.px((AVATAR_SIZE / 2) * scale + BUBBLE_STYLE.gapM) + BUBBLE_STYLE.fontPx;
+        const a = this.avatars.get(id);
+        if (a?.tag.placed) return a.tag.y - a.tag.h / 2 - NAME_TAG.gapPx;
+        // A speaker no longer in the snapshot (a goodbye at the door): over where its head was.
+        return this.oy + this.px(spot.y + CHARACTER_RENDER.groundOffsetM) - (CHAR_GROUND_Y - CHAR_TOP_Y) * this.unitPx('guest') - NAME_TAG.gapPx;
     }
 
     /**
@@ -468,8 +522,7 @@ export class Game extends Scene
                 this.bubbles.set(id, label);
             }
             const x = this.ox + this.px(spot.x);
-            const y = this.oy + this.px(spot.y) - this.labelOffset(this.fullnessScale(st));
-            this.placeLabel(label, key === null ? null : t(key), x, y, BUBBLE_COLORS.fill);
+            this.placeLabel(label, key === null ? null : t(key), x, this.bubbleBase(id, spot), BUBBLE_COLORS.fill, BUBBLE_COLORS.border, 'bottom');
         }
         for (const [id, label] of this.bubbles)
         {
@@ -504,8 +557,11 @@ export class Game extends Scene
             return;
         }
         const x = this.ox + this.px(pose.x);
-        const y = this.oy + this.px(pose.y) + this.labelOffset(this.fullnessScale(st));
-        this.placeLabel(label, t(isTouchMode() ? 'prompt.refuseTouch' : 'prompt.refuse'), x, y, BUBBLE_COLORS.promptFill, BUBBLE_COLORS.promptBorder);
+        // Under the feet and the shadow.
+        const u = this.avatars.get(meId ?? '')?.u ?? this.unitPx('guest');
+        const top = this.oy + this.px(pose.y + CHARACTER_RENDER.groundOffsetM + BUBBLE_STYLE.gapM) + (CHAR_SHADOW.cy + CHAR_SHADOW.ry - CHAR_GROUND_Y) * u;
+        this.placeLabel(label, t(isTouchMode() ? 'prompt.refuseTouch' : 'prompt.refuse'), x, top, BUBBLE_COLORS.promptFill, BUBBLE_COLORS.promptBorder, 'top');
+        const y = label.text.y;
         // Dots under the prompt: filled for each press the server has counted.
         const filled = st?.refusals ?? 0;
         const r = BUBBLE_STYLE.dotPx;
@@ -711,7 +767,13 @@ export class Game extends Scene
 
     private playCue (c: Cue, poses: Map<string, Pose>)
     {
-        const at = (id: string) => { const p = poses.get(id); return p ? this.toPx(p) : null; };
+        // Cues centre on the character's body (about half-way up the drawing), not its feet.
+        const at = (id: string) => {
+            const p = poses.get(id);
+            if (!p) return null;
+            const q = this.toPx(p), a = this.avatars.get(id);
+            return a ? { x: q.x, y: a.root.y - a.heightPx * 0.45 } : q;
+        };
         const r = (id: string) => this.avatars.get(id)?.radius ?? this.px(AVATAR_SIZE / 2);
         const door = this.toPx({ x: HOUSE_MAP.door.x + HOUSE_MAP.door.w / 2, y: HOUSE_MAP.door.y });
         switch (c.kind)
@@ -739,7 +801,7 @@ export class Game extends Scene
                 const p = at(c.id);
                 if (!p) break;
                 const rad = r(c.id);
-                this.fly(TEX.plate, this.px(PLATE_RENDER_RADIUS_M) * 2, { x: p.x + rad, y: p.y - rad }, null);
+                this.fly(TEX.foodPlate, this.px(PLATE_RENDER_RADIUS_M) * 2, { x: p.x, y: p.y }, null);
                 this.burst(p.x, p.y, PALETTE.saffron, rad);
                 break;
             }
@@ -798,6 +860,21 @@ export class Game extends Scene
         }
     }
 
+    // ---- FR-36: characters ----------------------------------------------------------------------
+
+    private chars: CharacterTextures | null = null;
+    private charTextures (): CharacterTextures
+    {
+        this.chars ??= new CharacterTextures(this.textures);
+        return this.chars;
+    }
+
+    /** px per frame unit (the frame is 100 units wide) for a role. */
+    private unitPx (role: Look['role']): number
+    {
+        return rasterPxPerUnit(role) / CHARACTER_RENDER.rasterScale;
+    }
+
     private makeAvatar (id: string): AvatarSprite | null
     {
         const room = session.room;
@@ -805,61 +882,166 @@ export class Game extends Scene
         if (!room || !player) return null;
         const isHost = room.hostId === id;
         const isMe = session.me === id;
-        const radius = this.px(AVATAR_SIZE / 2) * (isHost ? HOST_RENDER_SCALE : 1);
-        // Guests keep their player colour (FR-28); the Auntie is kilim red with a lace headscarf ring.
-        const colour = hex(isHost ? RENDER_COLORS.host : PLAYER_COLORS[player.colorIndex % PLAYER_COLORS.length] ?? PLAYER_COLORS[0]);
-        const outline = hex(RENDER_COLORS.avatarOutline);
+        const role: Look['role'] = isHost ? 'host' : 'guest';
+        const u = this.unitPx(role);
+        const colour = PLAYER_COLORS[player.colorIndex % PLAYER_COLORS.length] ?? PLAYER_COLORS[0];
+        const look: Look = { role, view: 'front', colour, fullness: 0, shoes: false, coat: false, holding: false, eating: false, frozen: false };
+        const { cx, cy, rx, ry } = CHAR_SHADOW;
+        // Frame units → px from the feet (the container's origin).
+        const fx = (x: number) => (x - cx) * u, fy = (y: number) => (y - CHAR_GROUND_Y) * u;
+        const ink = hex(PALETTE.walnut);
 
-        const parts: GameObjects.GameObject[] = [];
-        // Your own token: a lace halo with a walnut edge, so you can find yourself.
+        // Under the figure and never mirrored: the shadow, my own halo, the state ring, the pointer.
+        const floor = this.add.graphics();
+        floor.fillStyle(ink, 0.18);
+        floor.fillEllipse(0, fy(cy), rx * 2 * u, ry * 2 * u);
         if (isMe)
         {
-            parts.push(this.add.circle(0, 0, radius + ME_HALO_GAP_PX + RENDER_LINE_PX.me)
-                .setStrokeStyle(RENDER_LINE_PX.avatar, outline));
-            parts.push(this.add.circle(0, 0, radius + ME_HALO_GAP_PX)
-                .setStrokeStyle(RENDER_LINE_PX.me, hex(RENDER_COLORS.meHalo)));
+            const w = (rx + 3) * 2 * u, h = (ry + 1.5) * 2 * u;
+            floor.lineStyle(CHARACTER_RING.meEdge * u, ink);
+            floor.strokeEllipse(0, fy(cy), w, h);
+            floor.lineStyle(CHARACTER_RING.meLace * u, hex(RENDER_COLORS.meHalo));
+            floor.strokeEllipse(0, fy(cy), w, h);
         }
-        const body = this.add.circle(0, 0, radius, colour).setStrokeStyle(RENDER_LINE_PX.avatar, outline);
-        parts.push(body);
-        if (isHost)
-        {
-            parts.push(this.add.circle(0, 0, radius * HOST_SCARF_INSET, hex(RENDER_COLORS.hostScarf))
-                .setStrokeStyle(RENDER_LINE_PX.scarf, hex(RENDER_COLORS.hostScarfStitch)));
-        }
-        const label = this.add.text(0, 0, initialOf(player.nickname), {
-            fontFamily: `"${FONTS.body}", sans-serif`,
-            fontSize: `${Math.round(radius * (isHost ? 0.9 : 1))}px`,
-            fontStyle: '800',
-            color: RENDER_COLORS.initial,
-            resolution: GAME_RENDER_SCALE,
-        }).setOrigin(0.5);
-        const nose = this.add.circle(radius, 0, this.px(AVATAR_NOSE_RADIUS_M), outline);
-
-        // The kit's lace plate, held out at the top-right while this Guest is being offered food.
-        const pd = this.px(PLATE_RENDER_RADIUS_M) * 2;
-        const plate = this.add.image(radius, -radius, TEX.plate).setDisplaySize(pd, pd).setVisible(false);
-
-        // A ring just outside the body (stroke only): icy while a Guest is frozen (FR-13),
-        // pink while the Host is Flattered (FR-19).
         const ringAnim = isHost ? 'flattered' : 'frozen';
-        const ring = this.add.circle(0, 0, radius + FROZEN_RING_GAP_PX)
-            .setStrokeStyle(RENDER_LINE_PX.frozen, hex(RENDER_COLORS[ringAnim]))
-            .setVisible(false);
+        const ring = this.add.graphics().setVisible(false);
+        ring.lineStyle(CHARACTER_RING.state * u, hex(RENDER_COLORS[ringAnim]));
+        // Outside my halo when it's mine, so both stay visible.
+        ring.strokeEllipse(0, fy(cy), (rx + (isMe ? 9 : 3)) * 2 * u, (ry + (isMe ? 4 : 1.5)) * 2 * u);
+        // The facing pointer: a walnut wedge with a lace edge along +x from its base, turned each frame.
+        const pointer = this.add.graphics();
+        pointer.fillStyle(ink);
+        pointer.lineStyle(1.6 * u, hex(PALETTE.lace));
+        pointer.beginPath();
+        pointer.moveTo(0, -7 * u);
+        pointer.lineTo(13 * u, 0);
+        pointer.lineTo(0, 7 * u);
+        pointer.closePath();
+        pointer.fillPath();
+        pointer.strokePath();
 
-        // FR-16: an olive ring further out while this player is talking.
-        const talk = this.add.circle(0, 0, radius + SPEAKING_RING_GAP_PX)
-            .setStrokeStyle(RENDER_LINE_PX.speaking, hex(RENDER_COLORS.speaking))
+        // The figure: each part is a texture in the same frame, standing on the feet.
+        const part = () => this.add.image(0, 0, '__DEFAULT')
+            .setOrigin(0.5, CHAR_GROUND_Y / CHAR_FRAME.h)
+            .setScale(1 / CHARACTER_RENDER.rasterScale)
             .setVisible(false);
+        const parts: Record<Part, GameObjects.Image> = { a: part(), b: part(), body: part(), head: part() };
+        const pd = this.px(PLATE_RENDER_RADIUS_M) * 2;
+        const plate = this.add.image(0, 0, TEX.foodPlate).setDisplaySize(pd, pd).setVisible(false);
+        const fig = this.add.container(0, 0, [parts.a, parts.b, parts.body, plate, parts.head]);
 
-        const root = this.add.container(0, 0, [talk, ...parts, label, nose, plate, ring]);
-        // Your own avatar always on top.
-        root.setDepth(isMe ? RENDER_DEPTH.me : isHost ? RENDER_DEPTH.host : RENDER_DEPTH.guest);
+        // Frozen: two small ice sparkles beside the figure.
+        let sparkles: GameObjects.Graphics | null = null;
+        if (!isHost)
+        {
+            sparkles = this.add.graphics().setVisible(false);
+            sparkles.fillStyle(hex(PALETTE.lace));
+            sparkles.lineStyle(1.6 * u, hex(RENDER_COLORS.frozen));
+            for (const [x, y, s] of [[23, 60, 1], [82, 96, 0.8]] as const)
+            {
+                sparkles.beginPath();
+                sparkles.moveTo(fx(x - 3 * s), fy(y));
+                sparkles.lineTo(fx(x), fy(y - 7 * s));
+                sparkles.lineTo(fx(x + 3 * s), fy(y));
+                sparkles.lineTo(fx(x), fy(y + 7 * s));
+                sparkles.closePath();
+                sparkles.fillPath();
+                sparkles.strokePath();
+            }
+        }
+        const root = this.add.container(0, 0, [floor, ring, pointer, fig, ...(sparkles ? [sparkles] : [])]);
+
         const st = session.snapshots.latest()?.avatars.find((s) => s.id === id);
-        return { root, nose, plate, ring, ringAnim, talk, radius, plateScale: plate.scaleX, fullness: st?.fullness ?? 0, squashAt: -Infinity };
+        let phase = 0;
+        for (const ch of id) phase = (phase * 31 + ch.charCodeAt(0)) % 1000;
+        this.charTextures().warm(look);
+        return {
+            root, fig, parts, plate, plateScale: plate.scaleX, pointer, ring, ringAnim, sparkles,
+            tag: this.makeNameTag(player.nickname, isMe),
+            look, view: null, u,
+            radius: this.px(AVATAR_SIZE / 2) * (isHost ? HOST_RENDER_SCALE : 1),
+            heightPx: (CHAR_GROUND_Y - CHAR_TOP_Y) * u,
+            phase: (phase / 1000) * Math.PI * 2,
+            fullness: st?.fullness ?? 0, squashAt: -Infinity,
+        };
+    }
+
+    /** The full nickname (very long ones end in "…"), and a sound icon for FR-16, hidden for now. */
+    private makeNameTag (nickname: string, isMe: boolean): NameTag
+    {
+        const text = this.add.text(0, 0, nickname, {
+            fontFamily: `"${FONTS.body}", sans-serif`,
+            fontSize: `${NAME_TAG.fontPx}px`,
+            fontStyle: '800',
+            color: isMe ? NAME_TAG_COLORS.meText : NAME_TAG_COLORS.text,
+            resolution: GAME_RENDER_SCALE,
+        }).setOrigin(0.5).setDepth(RENDER_DEPTH.nameTag + 0.01); // over its box
+        const chars = [...nickname];
+        for (let n = chars.length - 1; text.width > NAME_TAG.maxWidthPx && n > 0; n--)
+            text.setText(`${chars.slice(0, n).join('').trimEnd()}…`);
+        const bg = this.add.graphics().setDepth(RENDER_DEPTH.nameTag);
+        // A speaker with two sound waves, centred on (0, 0).
+        const s = NAME_TAG.iconPx;
+        const icon = this.add.graphics().setDepth(RENDER_DEPTH.nameTag + 0.01).setVisible(false);
+        icon.fillStyle(hex(NAME_TAG_COLORS.icon));
+        icon.beginPath();
+        icon.moveTo(-s * 0.5, -s * 0.17);
+        icon.lineTo(-s * 0.28, -s * 0.17);
+        icon.lineTo(-s * 0.04, -s * 0.42);
+        icon.lineTo(-s * 0.04, s * 0.42);
+        icon.lineTo(-s * 0.28, s * 0.17);
+        icon.lineTo(-s * 0.5, s * 0.17);
+        icon.closePath();
+        icon.fillPath();
+        icon.lineStyle(1.6, hex(NAME_TAG_COLORS.icon));
+        for (const r of [0.24, 0.44])
+        {
+            icon.beginPath();
+            icon.arc(0, 0, s * r, -0.85, 0.85);
+            icon.strokePath();
+        }
+        const tag: NameTag = { bg, text, icon, speaking: false, isMe, w: 0, h: 0, x: 0, y: 0, dx: 0, dy: 0, placed: false };
+        this.drawTagBox(tag);
+        return tag;
+    }
+
+    /** The tag's box; wider while the sound icon shows. Redrawn only when that changes. */
+    private drawTagBox (tag: NameTag)
+    {
+        const iconW = tag.speaking ? NAME_TAG.iconPx + NAME_TAG.iconGapPx : 0;
+        tag.w = tag.text.width + NAME_TAG.paddingX * 2 + iconW;
+        tag.h = tag.text.height + NAME_TAG.paddingY * 2;
+        tag.bg.clear();
+        tag.bg.fillStyle(hex(tag.isMe ? NAME_TAG_COLORS.meFill : NAME_TAG_COLORS.fill));
+        tag.bg.fillRoundedRect(-tag.w / 2, -tag.h / 2, tag.w, tag.h, NAME_TAG.cornerPx);
+        tag.bg.lineStyle(NAME_TAG.borderPx, hex(NAME_TAG_COLORS.border));
+        tag.bg.strokeRoundedRect(-tag.w / 2, -tag.h / 2, tag.w, tag.h, NAME_TAG.cornerPx);
+        tag.icon.setVisible(tag.speaking);
+    }
+
+    private destroyAvatar (a: AvatarSprite)
+    {
+        a.root.destroy();
+        a.tag.bg.destroy();
+        a.tag.text.destroy();
+        a.tag.icon.destroy();
     }
 
     private drawAvatars (poses: Map<string, Pose>, latest: Map<string, AvatarState>, now: number)
     {
+        const chars = this.charTextures();
+        // Worn items (drawing only): the snapshot says who carries what.
+        const worn = new Map<string, { coat: boolean; shoes: boolean }>();
+        for (const item of session.snapshots.latest()?.items ?? [])
+        {
+            if (!item.carried) continue;
+            const w = worn.get(item.ownerId) ?? { coat: false, shoes: false };
+            w[item.kind] = true;
+            worn.set(item.ownerId, w);
+        }
+        // The pointer keeps a minimum size on screen (CSS px per game px = zoom ÷ canvas px per CSS px).
+        const cssPerGamePx = this.cameras.main.zoom / (this.scale.displayScale.x || 1);
+        const W = CHARACTER_RENDER.walk, I = CHARACTER_RENDER.idle;
         for (const [id, pose] of poses)
         {
             let a = this.avatars.get(id);
@@ -870,11 +1052,59 @@ export class Game extends Scene
                 a = made;
                 this.avatars.set(id, a);
             }
-            a.root.setPosition(this.ox + this.px(pose.x), this.oy + this.px(pose.y));
             const st = latest.get(id);
-            const base = this.fullnessScale(st);
-            // FR-28: a gulp squash when fullness rises, and a wobble while walking when full.
+            const u = a.u;
+            const gx = this.ox + this.px(pose.x), gy = this.oy + this.px(pose.y + CHARACTER_RENDER.groundOffsetM);
+            a.root.setPosition(gx, gy).setDepth(RENDER_DEPTH.character + gy / 10000); // sorted by the feet
+
+            // The look: view from the facing (with hysteresis), worn items, plate, frozen.
+            const view = stickyView(pose.facing, a.view, CHARACTER_RENDER.viewHysteresisRad);
+            a.view = view;
+            const guest = a.look.role === 'guest';
+            const w = worn.get(id);
             const fullness = st?.fullness ?? 0;
+            const look: Look = {
+                ...a.look,
+                view: view.view,
+                fullness: guest ? fullness : 0,
+                shoes: guest && (w?.shoes ?? false),
+                coat: guest && (w?.coat ?? false),
+                holding: pose.anim === 'offered' || pose.anim === 'eating',
+                eating: pose.anim === 'eating',
+                // From the newest snapshot, so the state shows without the interpolation delay.
+                frozen: guest && st?.anim === 'frozen',
+            };
+            const prev = a.look;
+            if (look.fullness !== prev.fullness || look.shoes !== prev.shoes || look.coat !== prev.coat || look.holding !== prev.holding || look.eating !== prev.eating)
+                chars.warm(look);
+            a.look = look;
+            for (const p of ['a', 'b', 'body', 'head'] as const)
+            {
+                const key = chars.get(p, look); // null while it is being drawn: keep the last one
+                const img = a.parts[p];
+                if (key && img.texture.key !== key) img.setTexture(key).setVisible(true);
+            }
+
+            // Walk: the feet lift in turn and the body bobs. Idle: a slow breath. Frozen: still.
+            let liftA = 0, liftB = 0, bob = 0, rise = 0;
+            if (pose.anim === 'walking')
+            {
+                const s = Math.sin((now / W.stepMs) * Math.PI + a.phase);
+                liftA = Math.max(0, s) * W.footLift * u;
+                liftB = Math.max(0, -s) * W.footLift * u;
+                bob = Math.abs(s) * W.bob * u;
+            }
+            else if (!look.frozen)
+                rise = (0.5 + 0.5 * Math.sin((now / I.periodMs) * Math.PI * 2 + a.phase)) * I.rise * u;
+            a.parts.a.y = -liftA;
+            a.parts.b.y = -liftB;
+            a.parts.body.y = -bob;
+            a.parts.head.y = -bob - rise;
+            const anchor = plateAnchor(look);
+            a.plate.setPosition((anchor.x - CHAR_SHADOW.cx) * u, (anchor.y - CHAR_GROUND_Y) * u - bob)
+                .setVisible(look.holding && view.view !== 'back');
+
+            // FR-28: a gulp squash when fullness rises, and a wobble while walking when full.
             if (fullness > a.fullness) a.squashAt = now;
             a.fullness = fullness;
             let k = 0;
@@ -882,21 +1112,122 @@ export class Game extends Scene
             if (t < 1) k = GULP_SQUASH.amount * (1 - t) * Math.sin(t * Math.PI * 2 * GULP_SQUASH.bounces);
             else if (fullness >= FULLNESS_MAX && pose.anim === 'walking')
                 k = FULL_WOBBLE.amount * Math.sin((now / FULL_WOBBLE.periodMs) * Math.PI * 2);
-            a.root.setScale(base * (1 + k), base * (1 - k));
-            a.nose.setPosition(Math.cos(pose.facing) * a.radius, Math.sin(pose.facing) * a.radius);
-            a.plate.setVisible(pose.anim === 'offered' || pose.anim === 'eating');
-            // From the newest snapshot, so the state shows without the interpolation delay.
-            a.ring.setVisible(latest.get(id)?.anim === a.ringAnim);
-            a.root.setAlpha(latest.get(id)?.away ? AWAY_AVATAR_ALPHA : 1); // FR-17: reconnecting
-            a.talk.setVisible(isSpeaking(id)); // FR-16, from the local audio level (no game rule)
+            a.fig.setScale((view.mirror ? -1 : 1) * (1 + k), 1 - k);
+
+            // The pointer on the shadow's rim, at the exact facing angle.
+            a.pointer.setScale(Math.max(1, CHARACTER_RENDER.pointerMinCssPx / (13 * u * cssPerGamePx)));
+            a.pointer.setPosition(
+                Math.cos(pose.facing) * (CHAR_SHADOW.rx + 1) * u,
+                (CHAR_SHADOW.cy - CHAR_GROUND_Y) * u + Math.sin(pose.facing) * (CHAR_SHADOW.ry + 1) * u,
+            ).setRotation(pose.facing);
+
+            a.ring.setVisible(st?.anim === a.ringAnim);
+            if (a.sparkles)
+            {
+                a.sparkles.setVisible(look.frozen === true);
+                if (look.frozen) a.sparkles.setAlpha(0.65 + 0.35 * Math.sin((now / CHARACTER_RENDER.frozenSparkleMs) * Math.PI * 2));
+            }
+            const alpha = st?.away ? AWAY_AVATAR_ALPHA : 1; // FR-17: reconnecting
+            a.root.setAlpha(alpha);
+            const speaking = isSpeaking(id); // FR-16, from the local audio level (no game rule)
+            if (speaking !== a.tag.speaking)
+            {
+                a.tag.speaking = speaking;
+                this.drawTagBox(a.tag);
+            }
+            a.tag.bg.setAlpha(alpha);
+            a.tag.text.setAlpha(alpha);
+            a.tag.icon.setAlpha(alpha);
         }
         for (const [id, a] of this.avatars)
         {
             if (!poses.has(id))
             {
-                a.root.destroy();
+                this.destroyAvatar(a);
                 this.avatars.delete(id);
             }
+        }
+        this.placeNameTags(now);
+    }
+
+    /** Local ms of the last name-tag pass, for the easing. */
+    private tagsAt = -Infinity;
+
+    /**
+     * FR-36 Block 2: each tag sits just above its head. Where tags would overlap, the character
+     * further down the screen (in front) keeps its spot; the others slide sideways a little (still
+     * over their own head) or, failing that, stack upwards. A tag glides to a new spot (exponential
+     * easing of its offset from the head), so tags never jump or flicker as players walk past.
+     */
+    private placeNameTags (now: number)
+    {
+        const dt = Math.min(100, Math.max(0, now - this.tagsAt));
+        this.tagsAt = now;
+        const ease = 1 - Math.exp(-dt / NAME_TAG.easeMs);
+        const gap = NAME_TAG.gapPx;
+        const list = [...this.avatars.values()].map((a) => ({ a, x: a.root.x, want: a.root.y - a.heightPx - gap - a.tag.h / 2 }));
+        list.sort((p, q) => q.want - p.want);
+        const placed: { x: number; y: number; w: number; h: number }[] = [];
+        const hits = (x: number, y: number, w: number, h: number) =>
+            placed.some((p) => Math.abs(x - p.x) < (w + p.w) / 2 + gap - 0.01 && Math.abs(y - p.y) < (h + p.h) / 2 + gap - 0.01);
+        for (const { a, x, want } of list)
+        {
+            const tag = a.tag;
+            const { w, h } = tag;
+            const maxDx = w * NAME_TAG.maxShift;
+            // Candidate spots: its own, beside each placed tag, above each placed tag (never lower).
+            const xs = [x], ys = [want];
+            for (const p of placed)
+            {
+                xs.push(p.x - (w + p.w) / 2 - gap, p.x + (w + p.w) / 2 + gap);
+                const above = p.y - (h + p.h) / 2 - gap;
+                if (above < want) ys.push(above);
+            }
+            let best: { x: number; y: number; cost: number } | null = null;
+            for (const cx of xs)
+            {
+                if (Math.abs(cx - x) > maxDx) continue;
+                for (const cy of ys)
+                {
+                    const cost = Math.abs(cx - x) * NAME_TAG.sideCost + (want - cy);
+                    if ((!best || cost < best.cost) && !hits(cx, cy, w, h)) best = { x: cx, y: cy, cost };
+                }
+            }
+            let tx = best?.x ?? x, ty = best?.y ?? want;
+            if (!best)
+            {
+                // Nothing free nearby: stack straight up (only ever moves up, so this ends).
+                for (let moved = true; moved;)
+                {
+                    moved = false;
+                    for (const p of placed)
+                        if (Math.abs(tx - p.x) < (w + p.w) / 2 + gap - 0.01 && Math.abs(ty - p.y) < (h + p.h) / 2 + gap - 0.01)
+                        {
+                            ty = p.y - (h + p.h) / 2 - gap;
+                            moved = true;
+                        }
+                }
+            }
+            placed.push({ x: tx, y: ty, w, h });
+            // Ease the offset from the head, so the tag follows its player exactly but glides when it re-stacks.
+            const dx = tx - x, dy = ty - want;
+            if (tag.placed)
+            {
+                tag.dx += (dx - tag.dx) * ease;
+                tag.dy += (dy - tag.dy) * ease;
+            }
+            else
+            {
+                tag.dx = dx;
+                tag.dy = dy;
+            }
+            tag.placed = true;
+            tag.x = x + tag.dx;
+            tag.y = want + tag.dy;
+            const iconW = tag.speaking ? NAME_TAG.iconPx + NAME_TAG.iconGapPx : 0;
+            tag.bg.setPosition(tag.x, tag.y);
+            tag.text.setPosition(tag.x + iconW / 2, tag.y);
+            tag.icon.setPosition(tag.x - w / 2 + NAME_TAG.paddingX + NAME_TAG.iconPx / 2, tag.y);
         }
     }
 }

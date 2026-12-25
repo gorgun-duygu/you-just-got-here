@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { SnapshotBuffer, lerpAngle, sampleSnapshots, type AvatarState, type Snapshot } from '../src';
+import { INTERP_ADAPT, SnapshotBuffer, lerpAngle, sampleSnapshots, type AvatarState, type Snapshot } from '../src';
 
 const av = (id: string, x: number, y = 0, facing = 0, anim: AvatarState['anim'] = 'walking'): AvatarState => ({
   id, x, y, facing, anim,
@@ -69,5 +69,86 @@ describe('SnapshotBuffer', () => {
     expect(sb.snaps.map((s) => s.tick)).toEqual([2, 3, 4]);
     sb.clear();
     expect(sb.snaps).toHaveLength(0);
+  });
+});
+
+describe('SnapshotBuffer: adaptive delay', () => {
+  const FRAME = 1000 / 60;
+  /** Feeds 20 Hz snapshots arriving after lat(i) ms and renders 60 fps frames; returns per-frame readings. */
+  function play(sb: SnapshotBuffer, fromMs: number, toMs: number, lat: (i: number) => number, start = { i: 0 }) {
+    const frames: { now: number; render: number; delay: number }[] = [];
+    const arrivals: { at: number; t: number }[] = [];
+    for (let i = start.i, t = i * 50; t < toMs; i++, t += 50) arrivals.push({ at: t + lat(i), t });
+    start.i += arrivals.length;
+    // TCP order: a late one holds back the next.
+    for (let k = 1; k < arrivals.length; k++) arrivals[k]!.at = Math.max(arrivals[k]!.at, arrivals[k - 1]!.at);
+    let j = 0;
+    for (let now = fromMs; now < toMs; now += FRAME) {
+      while (j < arrivals.length && arrivals[j]!.at <= now) { sb.push(snap(arrivals[j]!.t / 50, arrivals[j]!.t, [av('a', 0)]), arrivals[j]!.at); j++; }
+      if (sb.snaps.length === 0) continue;
+      frames.push({ now, render: sb.renderTime(now), delay: sb.delayMs(now)! });
+    }
+    return frames;
+  }
+  /** The render clock's speed vs real time, worst frame. */
+  const worstRate = (f: { now: number; render: number }[]) =>
+    f.slice(1).reduce((m, x, k) => Math.max(m, Math.abs((x.render - f[k]!.render) / (x.now - f[k]!.now) - 1)), 0);
+
+  it('stays at the minimum on a steady link, running at real speed', () => {
+    const sb = new SnapshotBuffer(40, 100, 150);
+    const f = play(sb, 0, 20_000, () => 30);
+    expect(f.at(-1)!.delay).toBeCloseTo(100, 5);
+    expect(worstRate(f.slice(2))).toBeLessThan(1e-9);
+  });
+
+  it('grows towards the maximum on a jittery link, gradually', () => {
+    const sb = new SnapshotBuffer(40, 100, 150);
+    // Every 20th snapshot is 120 ms late (120 + one tick > 150).
+    const f = play(sb, 0, 20_000, (i) => 30 + (i % 20 === 10 ? 120 : 0));
+    expect(sb.targetDelayMs()).toBe(150);
+    expect(f.at(-1)!.delay).toBeCloseTo(150, 0);
+    expect(worstRate(f.slice(2))).toBeLessThanOrEqual(INTERP_ADAPT.growRate + 1e-9);
+    // Never a jump: no frame moves the delay by more than growRate × frame.
+    for (let k = 1; k < f.length; k++) expect(Math.abs(f[k]!.delay - f[k - 1]!.delay)).toBeLessThanOrEqual(INTERP_ADAPT.growRate * FRAME + 1e-6);
+  });
+
+  it('covers the lateness seen, plus one tick, between min and max', () => {
+    const sb = new SnapshotBuffer(40, 100, 150);
+    play(sb, 0, 5000, (i) => 30 + (i === 40 ? 20 : 0));
+    expect(sb.targetDelayMs()).toBe(100); // 20 + 50 < 100
+    play(sb, 5000, 10_000, (i) => 30 + (i === 150 ? 70 : 0), { i: 100 });
+    expect(sb.targetDelayMs()).toBeCloseTo(120, 5); // 70 + 50
+  });
+
+  it('shrinks back slowly once the jitter is out of the window', () => {
+    const sb = new SnapshotBuffer(40, 100, 150);
+    const s = { i: 0 };
+    play(sb, 0, 10_000, (i) => 30 + (i === 100 ? 100 : 0), s);
+    expect(sb.targetDelayMs()).toBe(150);
+    const calm = play(sb, 10_000, 60_000, () => 30, s);
+    expect(sb.targetDelayMs()).toBe(100);
+    expect(calm.at(-1)!.delay).toBeCloseTo(100, 0);
+    expect(worstRate(calm)).toBeLessThanOrEqual(INTERP_ADAPT.shrinkRate + 1e-9);
+  });
+
+  it('absorbs a new fastest snapshot without a jump', () => {
+    const sb = new SnapshotBuffer(40, 100, 150);
+    const s = { i: 0 };
+    const a = play(sb, 0, 5000, () => 40, s);
+    const b = play(sb, 5000, 10_000, (i) => (i === 120 ? 10 : 40), s); // one arrives 30 ms faster
+    const f = [...a, ...b];
+    expect(worstRate(f.slice(2))).toBeLessThanOrEqual(INTERP_ADAPT.growRate + 1e-9);
+  });
+
+  it('jumps after a long pause or clear()', () => {
+    const sb = new SnapshotBuffer(40, 100, 150);
+    sb.push(snap(1, 10_000, []), 30);
+    expect(sb.renderTime(30)).toBe(10_000 - 100);
+    // Server clock jumps ahead by 5 s (e.g. a new round's snapshots after a long gap): no slow catch-up.
+    sb.push(snap(2, 20_000, []), 5_050);
+    expect(sb.renderTime(5_060)).toBe(5_060 + (20_000 - 5_050) - 100);
+    sb.clear();
+    sb.push(snap(1, 500, []), 7_000);
+    expect(sb.renderTime(7_000)).toBe(500 - 100);
   });
 });

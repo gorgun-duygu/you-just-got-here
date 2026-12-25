@@ -6,6 +6,7 @@ import {
     HOUSE_LINE_PX,
     HOUSE_MAP,
     KILIM_CELL_M,
+    PLATE_FOOD,
     PALETTE,
     PX_PER_M,
     RENDER_COLORS,
@@ -78,15 +79,18 @@ function image(c: Ctx, img: HTMLImageElement, cx: number, cy: number, size: numb
  * A çini-rimmed dish of lokum and cookies (tables, counter). Purely decoration: the tea glass is
  * kept for the Host's Q, so it never appears as furniture.
  */
-function treats(c: Ctx, cx: number, cy: number, size: number)
+function treats(c: Ctx, cx: number, cy: number, size: number, dish = true)
 {
     const r = size / 2;
-    disc(c, cx, cy, r, PALETTE.lace);
-    c.beginPath();
-    c.arc(cx, cy, r * 0.8, 0, Math.PI * 2);
-    c.lineWidth = Math.max(1.5, r * 0.12);
-    c.strokeStyle = RENDER_COLORS.dishRim;
-    c.stroke();
+    if (dish)
+    {
+        disc(c, cx, cy, r, PALETTE.lace);
+        c.beginPath();
+        c.arc(cx, cy, r * 0.8, 0, Math.PI * 2);
+        c.lineWidth = Math.max(1.5, r * 0.12);
+        c.strokeStyle = RENDER_COLORS.dishRim;
+        c.stroke();
+    }
     // Two round cookies with a few walnut "chips", three lokum cubes dusted with sugar.
     for (const [dx, dy] of [[-0.3, -0.22], [0.28, 0.26]] as const)
     {
@@ -100,6 +104,25 @@ function treats(c: Ctx, cx: number, cy: number, size: number)
         shape(c, RENDER_COLORS.lokum, cx + dx * r - s / 2, cy + dy * r - s / 2, s, s, s * 0.25);
         disc(c, cx + dx * r - s * 0.15, cy + dy * r - s * 0.15, s * 0.1, PALETTE.lace, false);
     }
+}
+
+/**
+ * FR-36: the plate held out to a Guest, with the same cookies and lokum as the coffee table.
+ * `plate` is the kit's plate icon; `size` is the canvas side (px).
+ */
+export function paintFoodPlate(plate: HTMLImageElement, size: number): HTMLCanvasElement
+{
+    const cv = document.createElement('canvas');
+    cv.width = size;
+    cv.height = size;
+    const c = cv.getContext('2d')!;
+    c.drawImage(plate, 0, 0, size, size);
+    // Drawn at the coffee table's dish size (so the outlines keep their weight), then scaled down.
+    const k = (size * PLATE_FOOD.food) / px(PLATE_FOOD.drawnAsM);
+    c.translate(size / 2, size / 2);
+    c.scale(k, k);
+    treats(c, 0, 0, px(PLATE_FOOD.drawnAsM), false);
+    return cv;
 }
 
 /** The warm light at the front door and the doormat inside it: the way out reads at a glance. */

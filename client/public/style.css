@@ -785,3 +785,11 @@ kbd.keycap {
     font: inherit; font-size: 1.6rem; font-weight: 800; line-height: 1; color: var(--ink);
     background: var(--saffron); border: 2px solid var(--walnut); cursor: pointer;
 }
+
+/* ?debug=1 net overlay (developer tool). */
+.debug-overlay {
+    position: fixed; left: calc(4px + env(safe-area-inset-left)); bottom: 4px; z-index: 100;
+    padding: 4px 6px; border-radius: 6px; background: rgba(0, 0, 0, 0.72); color: #e8ffe8;
+    font: 11px/1.35 ui-monospace, Consolas, monospace; pointer-events: none; white-space: nowrap;
+}
+.debug-overlay .bad { color: #ff9a8a; }

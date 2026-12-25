@@ -19,6 +19,7 @@ import { socket } from './net/socket';
 import { nudge } from './net/input';
 import { clearResume } from './net/resume';
 import { t } from './i18n/t';
+import { DebugOverlay } from './ui/DebugOverlay';
 
 // Screen switch driven only by server state:
 // no room → Home, lobby → Lobby, countdown → role card, playing → Phaser game.
@@ -138,6 +139,7 @@ function App()
         <div id="app" className={[touch && 'touch', phone && 'phone'].filter(Boolean).join(' ') || undefined}>
             {screen}
             {turnPhone && <TurnPhone />}
+            <DebugOverlay />
             {/* In a round, ⚙ sits in the right column instead (see above). */}
             {!(room && me && (room.phase === 'playing' || room.phase === 'results')) && <SettingsButton />}
             {room && me && <MicPrompt />}

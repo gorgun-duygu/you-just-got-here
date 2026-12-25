@@ -11,6 +11,7 @@ import {
   type RoomState,
 } from '@yjgh/shared';
 import { dropFromSim, stopSim, type RoundSim } from '../game/RoundSim';
+import type { RoundWatch } from '../net/roundWatch';
 
 /** Server-only player record. Never sent as-is: use toRoomState(). */
 export interface Player {
@@ -61,6 +62,8 @@ export interface Room {
   lastResult?: RoundEndMsg;
   /** Avatars + tick loop of the current round (from round start until the room empties). */
   sim?: RoundSim;
+  /** How the server kept time during the current round (tick gaps, loop delay, CPU); one log line at its end. */
+  watch?: RoundWatch;
 }
 
 /** In-memory rooms, keyed by code. One process, no persistence (PRD §11: nothing stored). */

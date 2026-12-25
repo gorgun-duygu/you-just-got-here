@@ -53,6 +53,7 @@ import { session, type Cue } from '../../net/session';
 import { spectate } from '../../net/spectate';
 import { getSettings } from '../../settings';
 import { isSpeaking } from '../../net/voice';
+import { noteFrame } from '../../net/netDebug';
 import { ITEM_VISUAL, TEX } from './Preloader';
 
 type MoveKeys = Record<'up' | 'down' | 'left' | 'right' | 'w' | 'a' | 's' | 'd' | 'use' | 'tea' | 'stare' | 'compliment', Input.Keyboard.Key>;
@@ -210,6 +211,7 @@ export class Game extends Scene
         this.updateView(now);
         this.drawItems(session.snapshots.latest()?.items ?? [], now);
         const poses = session.snapshots.sample(now);
+        if (session.room?.phase === 'playing') noteFrame(now, session.snapshots, this.game.loop.actualFps); // ?debug=1 only
         // State that isn't interpolated (refusals, fullness) comes from the newest snapshot, so
         // e.g. the refusing player's dots fill without the interpolation delay.
         const latest = new Map((session.snapshots.latest()?.avatars ?? []).map((a) => [a.id, a]));

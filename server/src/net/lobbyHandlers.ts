@@ -47,6 +47,7 @@ import {
 } from '../game/RoundSim';
 import { rememberRoundPlayers, roundPlayerOf, RoomStore, toRoomState, type Player, type Room } from '../rooms/RoomStore';
 import type { Telemetry } from '../telemetry';
+import { formatRoundNet, watchRound } from './roundWatch';
 
 interface SocketData {
   playerId?: string;
@@ -152,8 +153,11 @@ export function registerLobbyHandlers(
     room.phase = 'results';
     room.resultsAt = Date.now();
     stopSim(room.sim);
+    const net = room.watch?.finish();
+    delete room.watch;
     const who = result.winner === 'none' ? 'no winner' : `${result.winner} win${result.winner === 'host' ? 's' : ''}`;
     console.log(`[room ${room.code}] round ${room.roundNo}: ${who} (${OUTCOME[result.reason]})`);
+    if (net) console.log(`[room ${room.code}] round ${room.roundNo} ${formatRoundNet(net)}`);
     if (room.sim) {
       const summary = roundSummary(room.sim, result, room.hostId ?? '', (id) => roundPlayerOf(room, id));
       for (const g of summary.guests) {
@@ -168,6 +172,8 @@ export function registerLobbyHandlers(
         playedMs: room.sim.startedAt > 0 ? now - room.sim.startedAt : 0,
         counts: room.sim.counts,
         rttsMs: room.players.flatMap((p) => (p.rttMs === undefined ? [] : [p.rttMs])),
+        worstRttMs: net?.worstRttMs ?? null,
+        lateSnapshotPct: net && net.ticks.ticks > 1 ? net.ticks.latePct : null,
         now,
       }));
       io.to(room.code).emit(S2C.RoundEnd, summary);
@@ -180,9 +186,23 @@ export function registerLobbyHandlers(
     const sim = room.sim;
     if (!sim) return;
     stopSim(sim);
+    room.watch?.finish();
+    room.watch = watchRound();
+    const watch = room.watch;
     let lastLog = 0;
     sim.timer = setInterval(() => {
-      if (room.phase !== 'playing' || room.players.length === 0) return stopSim(sim);
+      const t0 = performance.now();
+      try {
+        tickOnce();
+      } finally {
+        watch.tick(t0, performance.now());
+      }
+    }, 1000 / TICK_HZ);
+    const tickOnce = () => {
+      if (room.phase !== 'playing' || room.players.length === 0) {
+        if (room.watch === watch) { watch.finish(); delete room.watch; }
+        return stopSim(sim);
+      }
       const now = Date.now();
       const snap = stepSim(sim, now, (id) => room.players.find((p) => p.id === id)?.rttMs);
       io.to(room.code).emit(S2C.Snapshot, snap);
@@ -242,7 +262,7 @@ export function registerLobbyHandlers(
         const where = snap.avatars.map((a) => `${names.get(a.id)} (${a.x.toFixed(2)}, ${a.y.toFixed(2)})`).join('  ');
         console.log(`[room ${room.code}] tick ${snap.tick}: ${where}`);
       }
-    }, 1000 / TICK_HZ);
+    };
   };
 
   /**
@@ -403,6 +423,11 @@ export function registerLobbyHandlers(
     });
 
     // Invite link: can this browser join (or, with its saved token, rejoin) the room? Never joins.
+    // The ?debug=1 overlay times its own round trip: just answer.
+    socket.on(C2S.DebugPing, (ack) => {
+      if (typeof ack === 'function') ack();
+    });
+
     socket.on(C2S.RoomPeek, (req, ack) => {
       if (typeof ack !== 'function') return;
       if (!peekAllowed(socket)) return ack({ status: 'limited' });
@@ -508,7 +533,9 @@ export function registerLobbyHandlers(
         if (timedOut) return;
         const room = socket.data.roomCode ? store.get(socket.data.roomCode) : undefined;
         const player = room?.players.find((p) => p.id === socket.data.playerId);
-        if (player) player.rttMs = smoothRtt(player.rttMs, Date.now() - sentAt);
+        const ms = Date.now() - sentAt;
+        if (player) player.rttMs = smoothRtt(player.rttMs, ms);
+        if (player && room?.phase === 'playing') room.watch?.rtt(ms);
       });
     }, PING_INTERVAL_MS);
 

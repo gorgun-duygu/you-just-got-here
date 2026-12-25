@@ -115,6 +115,20 @@ export const PX_PER_M = 48;
 export const INTERP_DELAY_MS = 100;
 /** Snapshots the client keeps for interpolation (2 s at 20 Hz). */
 export const SNAPSHOT_BUFFER_SIZE = 40;
+
+// Net diagnostics (the server's per-round tick line, telemetry and the client's ?debug=1 overlay).
+/** A tick, and so its snapshot, is late when it starts this long (ms) after the one before: 1.5 ticks. */
+export const TICK_LATE_MS = 1.5 * (1000 / TICK_HZ);
+/** Sampling step (ms) of the server's event-loop delay histogram. */
+export const LOOP_DELAY_RESOLUTION_MS = 10;
+/** GC pauses older than this (ms) are forgotten; longer than any round. */
+export const GC_MEMORY_MS = 10 * 60_000;
+/** The debug overlay's stats cover this last stretch of time (ms). */
+export const DEBUG_STATS_WINDOW_MS = 5000;
+/** The debug overlay measures its own round trip this often (ms). */
+export const DEBUG_PING_INTERVAL_MS = 1000;
+/** The debug overlay redraws this often (ms). */
+export const DEBUG_OVERLAY_REFRESH_MS = 250;
 /** The Host is drawn this much larger than Guests (its collision box is the same). */
 export const HOST_RENDER_SCALE = 1.15;
 /** Radius (m) of the "nose" dot that shows which way an avatar faces. */

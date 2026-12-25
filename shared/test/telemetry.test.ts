@@ -32,6 +32,8 @@ const input = {
   playedMs: 72_349,
   counts: { teaUses: 2, stareUses: 3, stareFreezes: 4 },
   rttsMs: [40, 61, 80],
+  worstRttMs: 212.4,
+  lateSnapshotPct: 1.25,
   now: Date.UTC(2026, 11, 19, 12, 0, 0),
 };
 
@@ -61,6 +63,8 @@ describe('roundTelemetry', () => {
       compliments: 1,
       rescues: 1,
       avgRttMs: 60,
+      worstRttMs: 212,
+      lateSnapshotPct: 1.3,
     });
   });
 
@@ -70,8 +74,8 @@ describe('roundTelemetry', () => {
   });
 
   it('writes a void round (FR-17) as winner "void" with its reason', () => {
-    const v = roundTelemetry({ ...end, winner: 'none', reason: 'hostLeft' }, { ...input, playedMs: 0, rttsMs: [] });
-    expect(v).toMatchObject({ winner: 'void', reason: 'hostLeft', durationS: 0, avgRttMs: null });
+    const v = roundTelemetry({ ...end, winner: 'none', reason: 'hostLeft' }, { ...input, playedMs: 0, rttsMs: [], worstRttMs: null, lateSnapshotPct: null });
+    expect(v).toMatchObject({ winner: 'void', reason: 'hostLeft', durationS: 0, avgRttMs: null, worstRttMs: null, lateSnapshotPct: null });
   });
 });
 

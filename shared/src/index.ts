@@ -17,5 +17,6 @@ export * from './presence';
 export * from './voice';
 export * from './telemetry';
 export * from './interp';
+export * from './netStats';
 export * from './hud';
 export * from './results';

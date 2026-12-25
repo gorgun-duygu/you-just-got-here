@@ -8,6 +8,7 @@ import {
 } from '@yjgh/shared';
 import { socket } from './socket';
 import { loadResume } from './resume';
+import { noteSnapshot, resetSnapshotGaps } from './netDebug';
 import { playKettle, playPlateOffer, playSfx, playStare } from '../audio/sfx';
 
 // Latest server state, kept outside React so the Phaser scene can read it every frame.
@@ -74,8 +75,13 @@ socket.on(S2C.RoundStart, () => { // new round: forget old positions, bubbles an
     session.snapshots.clear();
     session.bubbles.clear();
     session.cues.length = 0;
+    resetSnapshotGaps();
 });
-socket.on(S2C.Snapshot, (snap) => session.snapshots.push(snap, performance.now()));
+socket.on(S2C.Snapshot, (snap) => {
+    const now = performance.now();
+    session.snapshots.push(snap, now);
+    noteSnapshot(now);
+});
 // Latency ping (FR-10 fairness): answer at once so the server can time the round trip.
 socket.on(S2C.LatencyPing, (ack) => ack());
 // FR-14: a bubble for every rule event so far. (The refusal lines 1–2 follow the snapshot.)

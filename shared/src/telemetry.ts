@@ -30,12 +30,17 @@ export interface RoundTelemetry {
   rescues: number;
   /** Average smoothed round trip of the players (ms, whole), or null if none was measured. */
   avgRttMs: number | null;
+  /** The longest single round trip measured during the round, any player (ms, whole), or null. */
+  worstRttMs: number | null;
+  /** Snapshots the server sent late (tick more than TICK_LATE_MS after the one before), % of the round's, one decimal; null if no tick ran. */
+  lateSnapshotPct: number | null;
 }
 
 /** The keys a line may have, in order. Tests check a line has exactly these. */
 export const TELEMETRY_KEYS = [
   'ts', 'roomId', 'roundNo', 'winner', 'reason', 'durationS', 'guestsAtStart', 'escapes', 'offers',
   'platesAccepted', 'refusals', 'teaUses', 'stareUses', 'stareFreezes', 'compliments', 'rescues', 'avgRttMs',
+  'worstRttMs', 'lateSnapshotPct',
 ] as const satisfies readonly (keyof RoundTelemetry)[];
 
 /** Host ability counts for the round, kept by the server's simulation. */
@@ -52,6 +57,10 @@ export interface TelemetryInput {
   counts: AbilityCounts;
   /** The players' smoothed round trips (ms) that were measured. */
   rttsMs: readonly number[];
+  /** The longest raw round trip during the round (ms), if any was measured. */
+  worstRttMs?: number | null;
+  /** The round's late-snapshot share (%), if the tick ran. */
+  lateSnapshotPct?: number | null;
   /** Server time (ms) of the round end. */
   now: number;
 }
@@ -82,6 +91,8 @@ export function roundTelemetry(end: RoundEndMsg, i: TelemetryInput): RoundTeleme
     compliments: sum(g.map((x) => x.compliments)),
     rescues: sum(g.map((x) => x.rescues)),
     avgRttMs: i.rttsMs.length > 0 ? Math.round(sum(i.rttsMs) / i.rttsMs.length) : null,
+    worstRttMs: i.worstRttMs == null ? null : Math.round(i.worstRttMs),
+    lateSnapshotPct: i.lateSnapshotPct == null ? null : Math.round(i.lateSnapshotPct * 10) / 10,
   };
 }
 

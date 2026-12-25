@@ -97,6 +97,15 @@ export class SnapshotBuffer {
     return localNow + this.offset - this.delayMs;
   }
 
+  /**
+   * How far the newest snapshot is ahead of the render time (ms). Below 0 the interpolation has run
+   * out of snapshots and avatars stand still at the newest one until the next arrives. Null if empty.
+   */
+  marginMs(localNow: number): number | null {
+    const last = this.snaps.at(-1);
+    return last ? last.t - this.renderTime(localNow) : null;
+  }
+
   sample(localNow: number): Map<string, Pose> {
     return sampleSnapshots(this.snaps, this.renderTime(localNow));
   }

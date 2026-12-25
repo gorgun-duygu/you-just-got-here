@@ -61,8 +61,8 @@ export function Hud({ me, hostId, escapedMe }: HudProps) {
                 </div>
                 {!isHost && !escapedMe && (
                     <>
-                        <ItemRow label={t('hud.coat')} ok={has('coat')} />
-                        <ItemRow label={t('hud.shoes')} ok={has('shoes')} />
+                        <ItemRow kind="coat" label={t('hud.coat')} ok={has('coat')} />
+                        <ItemRow kind="shoes" label={t('hud.shoes')} ok={has('shoes')} />
                         <div className="hud-row">
                             <span>{t('hud.fullness')}</span>
                             <span className="pips">
@@ -107,10 +107,12 @@ export function cooldownOf(readyAt: number | undefined, now: number, total: numb
     return { left: cooldownLeft(at, now, total), secondsLeft: Math.ceil(Math.max(0, at - now) / 1000) };
 }
 
-function ItemRow({ label, ok }: { label: string; ok: boolean }) {
+/** On narrow phones the word gives way to a small coat or shoes icon, so the HUD fits on one line. */
+function ItemRow({ kind, label, ok }: { kind: ItemKind; label: string; ok: boolean }) {
     return (
         <div className="hud-row">
-            <span>{label}</span>
+            <span className="item-word">{label}</span>
+            <KitArt name={kind} className="item-icon" alt={label} />
             <span className={ok ? 'tick' : 'cross'}>{ok ? '✓' : '✗'}</span>
         </div>
     );

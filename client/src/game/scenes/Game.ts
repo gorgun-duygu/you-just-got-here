@@ -22,6 +22,7 @@ import {
     HOST_CONE_ALPHA,
     HOST_RENDER_SCALE,
     HOUSE_MAP,
+    LOBBY_MAP,
     ITEM_RENDER_SIZE_M,
     MY_ITEM_RING,
     PLATE_CONE_HALF_ANGLE_RAD,
@@ -52,7 +53,7 @@ import { getSettings } from '../../settings';
 import { isSpeaking } from '../../net/voice';
 import { noteFrame } from '../../net/netDebug';
 import { ITEM_VISUAL, TEX } from './Preloader';
-import { CHAR_FRAME, CHAR_GROUND_Y, CHAR_SHADOW, CHAR_TOP_Y, plateAnchor, stickyView, type Look, type View } from '../../art/characters';
+import { CHAR_FRAME, CHAR_GROUND_Y, CHAR_SHADOW, CHAR_TOP_Y, SIT_DROP, plateAnchor, stickyView, type Look, type View } from '../../art/characters';
 import { CharacterTextures, rasterPxPerUnit, type Part } from '../characterTextures';
 
 type MoveKeys = Record<'up' | 'down' | 'left' | 'right' | 'w' | 'a' | 's' | 'd' | 'use' | 'tea' | 'stare' | 'compliment', Input.Keyboard.Key>;
@@ -95,6 +96,9 @@ interface NameTag {
     /** FR-16: a small sound icon at the tag's left while this player talks. */
     icon: GameObjects.Graphics;
     speaking: boolean;
+    /** FR-37: a green tick at the tag's right while this player is Ready (lobby only). */
+    tick: GameObjects.Graphics;
+    ready: boolean;
     isMe: boolean;
     w: number;
     h: number;
@@ -125,6 +129,13 @@ interface Label {
 
 /** How often (ms) the phone canvas is checked against its container. */
 const FIT_CHECK_MS = 250;
+
+/** Is the keyboard focus in a text field, slider or menu (where keys belong to the page)? */
+function typingInField (): boolean
+{
+    const el = document.activeElement;
+    return el instanceof HTMLElement && el.matches('input, textarea, select, [contenteditable]');
+}
 
 /** '#RRGGBB' → 0xRRGGBB for Phaser fill colours. */
 const hex = (c: string): number => parseInt(c.slice(1), 16);
@@ -161,6 +172,11 @@ export class Game extends Scene
     private doorArrow: GameObjects.Graphics | null = null;
     /** Dev-only check hook: the follow camera centres on this point (m) instead of me. */
     private followAt: { x: number; y: number } | null = null;
+    /** FR-37: the walkable lobby (the living room, everyone a Guest) instead of a round. */
+    private lobby = false;
+
+    /** The map shown: the lobby's living room or the house. */
+    private get map () { return this.lobby ? LOBBY_MAP : HOUSE_MAP; }
 
     constructor ()
     {
@@ -173,6 +189,7 @@ export class Game extends Scene
         // drawing in plain game px (0…960 × 0…672) and the house fills the canvas.
         this.ox = 0;
         this.oy = 0;
+        this.lobby = session.room?.phase === 'lobby';
         // On phones (FR-30) updateView() switches to the follow camera instead; it runs every frame.
         this.viewKey = '';
         this.updateView(performance.now());
@@ -182,18 +199,22 @@ export class Game extends Scene
         if (kb)
         {
             const K = Input.Keyboard.KeyCodes;
+            // FR-37: in the lobby the page has text fields and sliders, so keys aren't captured
+            // (the browser still gets them); update() ignores them while a field has the focus.
+            const cap = !this.lobby;
+            const key = (code: number) => kb.addKey(code, cap);
             this.keys = {
-                up: kb.addKey(K.UP), down: kb.addKey(K.DOWN), left: kb.addKey(K.LEFT), right: kb.addKey(K.RIGHT),
-                w: kb.addKey(K.W), a: kb.addKey(K.A), s: kb.addKey(K.S), d: kb.addKey(K.D),
-                use: kb.addKey(K.E), tea: kb.addKey(K.Q), stare: kb.addKey(K.R),
-                compliment: kb.addKey(K.F),
+                up: key(K.UP), down: key(K.DOWN), left: key(K.LEFT), right: key(K.RIGHT),
+                w: key(K.W), a: key(K.A), s: key(K.S), d: key(K.D),
+                use: key(K.E), tea: key(K.Q), stare: key(K.R),
+                compliment: key(K.F),
             };
             // Space is counted per key-down (not held): Host = offer a plate, Guest = refuse (Block 5).
             // The Key's 'down' event fires once per press (emitOnRepeat defaults to false), and
             // capturing the key stops the page from scrolling.
             // FR-28: spacePress also plays a tick and a plate wiggle while a plate is held out to me.
             // The on-screen "Plate" and "No, thank you!" buttons (FR-30) call the same function.
-            kb.addKey(K.SPACE).on('down', () => spacePress());
+            if (!this.lobby) kb.addKey(K.SPACE).on('down', () => spacePress());
         }
         resetMove();
         this.cone = this.makeHostCone();
@@ -222,7 +243,8 @@ export class Game extends Scene
 
     update ()
     {
-        const k = this.keys;
+        // Keys typed into a field (a nickname, a volume slider's arrows) never move the character.
+        const k = typingInField() ? null : this.keys;
         // Raw direction only (−1, 0, 1 per axis). The server normalises diagonals and applies speed.
         let x = 0, y = 0, actions = 0;
         if (k)
@@ -285,7 +307,7 @@ export class Game extends Scene
         // Phones: if the canvas no longer fills its container, refit it. When the layout changes
         // under it (a computer switching to the phone layout mid-round), Phaser's FIT refresh can
         // measure the container mid-change, then keep that size: its own check sees nothing new.
-        if (follow && now - this.fitCheckAt > FIT_CHECK_MS)
+        if ((follow || this.lobby) && now - this.fitCheckAt > FIT_CHECK_MS)
         {
             this.fitCheckAt = now;
             const r = this.game.canvas.getBoundingClientRect();
@@ -296,14 +318,22 @@ export class Game extends Scene
             }
         }
         const i = this.insets;
-        const key = follow ? `f|${pw}|${ph}|${i.top}|${i.left}|${i.right}|${i.bottom}` : 'house';
+        const key = this.lobby ? `l|${pw}|${ph}` : follow ? `f|${pw}|${ph}|${i.top}|${i.left}|${i.right}|${i.bottom}` : 'house';
         if (key === this.viewKey) return;
         this.viewKey = key;
-        this.follow = follow;
+        this.follow = follow && !this.lobby;
 
         const R = GAME_RENDER_SCALE;
-        const hw = HOUSE_MAP.width * PX_PER_M, hh = HOUSE_MAP.height * PX_PER_M;
+        const hw = this.map.width * PX_PER_M, hh = this.map.height * PX_PER_M;
         const cam = this.cameras.main;
+        if (this.lobby)
+        {
+            // FR-37: the whole room, as big as fits, centred: no moving camera, on any screen.
+            this.resizeCanvas(Math.round(pw * R), Math.round(ph * R));
+            cam.removeBounds();
+            cam.setZoom(Math.min(pw / hw, ph / hh) * R).centerOn(hw / 2, hh / 2);
+            return;
+        }
         if (!follow)
         {
             this.resizeCanvas(hw * R, hh * R);
@@ -371,7 +401,7 @@ export class Game extends Scene
             if (s.free) aimUp = 0;
         }
         if (at) cam.centerOn(this.px(at.x), this.px(at.y - aimUp));
-        else if (!this.spectateStarted) cam.centerOn(this.px(HOUSE_MAP.width / 2), this.px(HOUSE_MAP.height / 2));
+        else if (!this.spectateStarted) cam.centerOn(this.px(this.map.width / 2), this.px(this.map.height / 2));
         this.spectateStarted = !me;
         // Where the camera really is (after its bounds), so a drag starts from what's on screen.
         const v = cam.worldView;
@@ -626,7 +656,7 @@ export class Game extends Scene
     private makeHostCone (): GameObjects.Graphics | null
     {
         const room = session.room;
-        if (!room || !session.me || room.hostId !== session.me) return null;
+        if (this.lobby || !room || !session.me || room.hostId !== session.me) return null;
         const g = this.add.graphics();
         g.fillStyle(hex(RENDER_COLORS.hostCone), HOST_CONE_ALPHA);
         g.slice(0, 0, this.px(PLATE_RANGE_M), -PLATE_CONE_HALF_ANGLE_RAD, PLATE_CONE_HALF_ANGLE_RAD, false);
@@ -659,7 +689,7 @@ export class Game extends Scene
     /** Floors, rugs, walls, furniture and the door: painted once by art/house.ts (Preloader). */
     private drawHouse ()
     {
-        this.add.image(this.ox, this.oy, TEX.house)
+        this.add.image(this.ox, this.oy, this.lobby ? TEX.lobby : TEX.house)
             .setOrigin(0)
             .setScale(1 / HOUSE_RENDER_SCALE)
             .setDepth(RENDER_DEPTH.house);
@@ -880,7 +910,7 @@ export class Game extends Scene
         const room = session.room;
         const player = room?.players.find((p) => p.id === id);
         if (!room || !player) return null;
-        const isHost = room.hostId === id;
+        const isHost = !this.lobby && room.hostId === id; // in the lobby everyone is a Guest (FR-37)
         const isMe = session.me === id;
         const role: Look['role'] = isHost ? 'host' : 'guest';
         const u = this.unitPx(role);
@@ -1000,7 +1030,17 @@ export class Game extends Scene
             icon.arc(0, 0, s * r, -0.85, 0.85);
             icon.strokePath();
         }
-        const tag: NameTag = { bg, text, icon, speaking: false, isMe, w: 0, h: 0, x: 0, y: 0, dx: 0, dy: 0, placed: false };
+        // FR-37: a green tick in a circle, centred on (0, 0).
+        const tick = this.add.graphics().setDepth(RENDER_DEPTH.nameTag + 0.01).setVisible(false);
+        tick.fillStyle(hex(NAME_TAG_COLORS.ready));
+        tick.fillCircle(0, 0, s * 0.5);
+        tick.lineStyle(1.7, hex(PALETTE.lace));
+        tick.beginPath();
+        tick.moveTo(-s * 0.24, s * 0.02);
+        tick.lineTo(-s * 0.06, s * 0.2);
+        tick.lineTo(s * 0.26, -s * 0.16);
+        tick.strokePath();
+        const tag: NameTag = { bg, text, icon, speaking: false, tick, ready: false, isMe, w: 0, h: 0, x: 0, y: 0, dx: 0, dy: 0, placed: false };
         this.drawTagBox(tag);
         return tag;
     }
@@ -1008,7 +1048,7 @@ export class Game extends Scene
     /** The tag's box; wider while the sound icon shows. Redrawn only when that changes. */
     private drawTagBox (tag: NameTag)
     {
-        const iconW = tag.speaking ? NAME_TAG.iconPx + NAME_TAG.iconGapPx : 0;
+        const iconW = (tag.speaking ? NAME_TAG.iconPx + NAME_TAG.iconGapPx : 0) + (tag.ready ? NAME_TAG.iconPx + NAME_TAG.iconGapPx : 0);
         tag.w = tag.text.width + NAME_TAG.paddingX * 2 + iconW;
         tag.h = tag.text.height + NAME_TAG.paddingY * 2;
         tag.bg.clear();
@@ -1017,6 +1057,7 @@ export class Game extends Scene
         tag.bg.lineStyle(NAME_TAG.borderPx, hex(NAME_TAG_COLORS.border));
         tag.bg.strokeRoundedRect(-tag.w / 2, -tag.h / 2, tag.w, tag.h, NAME_TAG.cornerPx);
         tag.icon.setVisible(tag.speaking);
+        tag.tick.setVisible(tag.ready);
     }
 
     private destroyAvatar (a: AvatarSprite)
@@ -1025,6 +1066,7 @@ export class Game extends Scene
         a.tag.bg.destroy();
         a.tag.text.destroy();
         a.tag.icon.destroy();
+        a.tag.tick.destroy();
     }
 
     private drawAvatars (poses: Map<string, Pose>, latest: Map<string, AvatarState>, now: number)
@@ -1073,9 +1115,10 @@ export class Game extends Scene
                 eating: pose.anim === 'eating',
                 // From the newest snapshot, so the state shows without the interpolation delay.
                 frozen: guest && st?.anim === 'frozen',
+                sitting: pose.anim === 'sitting', // FR-37
             };
             const prev = a.look;
-            if (look.fullness !== prev.fullness || look.shoes !== prev.shoes || look.coat !== prev.coat || look.holding !== prev.holding || look.eating !== prev.eating)
+            if (look.fullness !== prev.fullness || look.shoes !== prev.shoes || look.coat !== prev.coat || look.holding !== prev.holding || look.eating !== prev.eating || look.sitting !== prev.sitting)
                 chars.warm(look);
             a.look = look;
             for (const p of ['a', 'b', 'body', 'head'] as const)
@@ -1119,7 +1162,7 @@ export class Game extends Scene
             a.pointer.setPosition(
                 Math.cos(pose.facing) * (CHAR_SHADOW.rx + 1) * u,
                 (CHAR_SHADOW.cy - CHAR_GROUND_Y) * u + Math.sin(pose.facing) * (CHAR_SHADOW.ry + 1) * u,
-            ).setRotation(pose.facing);
+            ).setRotation(pose.facing).setVisible(!look.sitting);
 
             a.ring.setVisible(st?.anim === a.ringAnim);
             if (a.sparkles)
@@ -1130,14 +1173,17 @@ export class Game extends Scene
             const alpha = st?.away ? AWAY_AVATAR_ALPHA : 1; // FR-17: reconnecting
             a.root.setAlpha(alpha);
             const speaking = isSpeaking(id); // FR-16, from the local audio level (no game rule)
-            if (speaking !== a.tag.speaking)
+            const ready = this.lobby && (session.room?.players.find((p) => p.id === id)?.isReady ?? false); // FR-37
+            if (speaking !== a.tag.speaking || ready !== a.tag.ready)
             {
                 a.tag.speaking = speaking;
+                a.tag.ready = ready;
                 this.drawTagBox(a.tag);
             }
             a.tag.bg.setAlpha(alpha);
             a.tag.text.setAlpha(alpha);
             a.tag.icon.setAlpha(alpha);
+            a.tag.tick.setAlpha(alpha);
         }
         for (const [id, a] of this.avatars)
         {
@@ -1165,7 +1211,9 @@ export class Game extends Scene
         this.tagsAt = now;
         const ease = 1 - Math.exp(-dt / NAME_TAG.easeMs);
         const gap = NAME_TAG.gapPx;
-        const list = [...this.avatars.values()].map((a) => ({ a, x: a.root.x, want: a.root.y - a.heightPx - gap - a.tag.h / 2 }));
+        // A sitter's head is lower (FR-37).
+        const top = (a: AvatarSprite) => a.heightPx - (a.look.sitting ? SIT_DROP * a.u : 0);
+        const list = [...this.avatars.values()].map((a) => ({ a, x: a.root.x, want: a.root.y - top(a) - gap - a.tag.h / 2 }));
         list.sort((p, q) => q.want - p.want);
         const placed: { x: number; y: number; w: number; h: number }[] = [];
         const hits = (x: number, y: number, w: number, h: number) =>
@@ -1222,12 +1270,16 @@ export class Game extends Scene
                 tag.dy = dy;
             }
             tag.placed = true;
-            tag.x = x + tag.dx;
-            tag.y = want + tag.dy;
-            const iconW = tag.speaking ? NAME_TAG.iconPx + NAME_TAG.iconGapPx : 0;
+            // Never past the edge of the view (a sitter in a side armchair, a player by a wall).
+            const view = this.cameras.main.worldView, edge = gap;
+            tag.x = Math.min(Math.max(x + tag.dx, view.x + w / 2 + edge), view.right - w / 2 - edge);
+            tag.y = Math.max(want + tag.dy, view.y + h / 2 + edge);
+            const slot = NAME_TAG.iconPx + NAME_TAG.iconGapPx;
+            const left = tag.speaking ? slot : 0, right = tag.ready ? slot : 0;
             tag.bg.setPosition(tag.x, tag.y);
-            tag.text.setPosition(tag.x + iconW / 2, tag.y);
+            tag.text.setPosition(tag.x + (left - right) / 2, tag.y);
             tag.icon.setPosition(tag.x - w / 2 + NAME_TAG.paddingX + NAME_TAG.iconPx / 2, tag.y);
+            tag.tick.setPosition(tag.x + w / 2 - NAME_TAG.paddingX - NAME_TAG.iconPx / 2, tag.y);
         }
     }
 }

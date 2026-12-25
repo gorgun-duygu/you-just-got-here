@@ -793,3 +793,106 @@ kbd.keycap {
     font: 11px/1.35 ui-monospace, Consolas, monospace; pointer-events: none; white-space: nowrap;
 }
 .debug-overlay .bad { color: #ff9a8a; }
+
+/* ---- FR-37: the walkable living-room lobby ------------------------------------------------- */
+/* While the room's art is being drawn (and on a phone held upright): today's list lobby. The
+   room is laid out full-size but hidden, so it is ready to show the moment its art is. */
+.lobby-screen:not(.walk), .lobby-screen:not(.walk) .lobby-side { display: contents; }
+.lobby-screen:not(.walk) .lobby-room { position: fixed; inset: 0; visibility: hidden; pointer-events: none; }
+.lobby-room #game-container { position: absolute; inset: 0; }
+.turn-hint { margin: 0; text-align: center; font-weight: 700; }
+.walk-hint { margin: 0; text-align: center; }
+.walk-hint .keycap { margin: 0 1px; }
+
+/* Computers: the room on the left, the panel on the right (⚙ sits above it, top right). */
+.lobby-screen.walk {
+    position: fixed; inset: 0; display: grid; grid-template-columns: minmax(0, 1fr) 360px; gap: 16px;
+    padding: 16px; box-sizing: border-box;
+}
+.lobby-screen.walk .lobby-room { position: relative; min-width: 0; min-height: 0; }
+.lobby-screen.walk .lobby-side { display: flex; flex-direction: column; justify-content: center; min-height: 0; padding-top: 44px; overflow-y: auto; }
+.panel.lobby.side, .panel.lobby.drawer { width: 100%; box-sizing: border-box; padding: 16px 18px; gap: 10px; }
+/* Code box: the code on its own line, Copy and Share link under it, inside the box. */
+.lobby.side .room-code, .lobby.drawer .room-code { flex-wrap: wrap; justify-content: center; gap: 6px 10px; padding: 8px 12px; }
+.lobby.side .room-code .label, .lobby.drawer .room-code .label { width: 100%; text-align: center; }
+.lobby.side .room-code .code, .lobby.drawer .room-code .code { flex: none; font-size: 2rem; letter-spacing: 0.18em; }
+.lobby.side .room-code .code-actions, .lobby.drawer .room-code .code-actions { width: 100%; justify-content: center; }
+.lobby.side .room-code .button.share, .lobby.drawer .room-code .button.share { min-width: 0; }
+/* Two-line rows: dot | name (always shown) | Ready or creator; the voice controls underneath. */
+.players li.two-line { grid-template-columns: 30px minmax(0, 1fr) auto; grid-template-rows: auto auto; gap: 2px 10px; padding: 6px 10px; }
+.players li.two-line > .dot { grid-row: 1 / span 2; }
+.players li.two-line > .name { grid-column: 2; grid-row: 1; }
+.players li.two-line > .row-status { grid-column: 3; grid-row: 1; justify-self: end; }
+.players li.two-line > :last-child:not(.row-status) { grid-column: 2 / span 2; grid-row: 2; justify-self: stretch; }
+.players li.two-line .voice-ctl { display: flex; width: 100%; }
+.players li.two-line input.vol { flex: 1; min-width: 0; width: auto; }
+@media (max-width: 860px) {
+    .lobby-screen.walk:not(.phone-walk) { grid-template-columns: 1fr; grid-template-rows: minmax(300px, 58vh) auto; overflow-y: auto; }
+    .lobby-screen.walk:not(.phone-walk) .lobby-side { padding-top: 0; overflow: visible; }
+}
+
+/* Phones held sideways: the room fills the screen; the controls float in its four corners (the
+   map keeps furniture and seats out of them, LOBBY.clearCornersM); the panel is a ☰ drawer. */
+.lobby-screen.phone-walk { display: block; padding: 0; touch-action: none; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; }
+.lobby-screen.phone-walk .lobby-room { position: absolute; inset: 0; }
+.lobby-screen.phone-walk .lobby-side {
+    display: none; position: fixed; z-index: 25; top: 0; right: 0; bottom: 0; width: min(380px, 86vw);
+    padding: 0; overflow-y: auto; justify-content: flex-start; touch-action: pan-y;
+    background: var(--panel); border-left: 2.5px solid var(--walnut); box-shadow: -4px 0 0 rgba(90, 58, 34, 0.25);
+}
+.lobby-screen.phone-walk.drawer-open .lobby-side { display: block; }
+#app.phone .panel.lobby.drawer {
+    display: flex; flex-direction: column; width: 100%; max-height: none; border: none; box-shadow: none; border-radius: 0;
+    padding: calc(12px + env(safe-area-inset-top)) calc(14px + env(safe-area-inset-right)) 16px 14px;
+}
+.drawer-close { position: absolute; z-index: 1; top: calc(8px + env(safe-area-inset-top)); right: calc(8px + env(safe-area-inset-right)); font-size: 1.1rem; font-weight: 800; }
+.lobby.drawer .room-code { margin-right: 44px; }
+.lobby-corner { position: absolute; z-index: 15; display: flex; align-items: center; gap: 10px; }
+.lobby-corner.top-left { top: calc(8px + env(safe-area-inset-top)); left: calc(10px + env(safe-area-inset-left)); flex-direction: column; align-items: flex-start; gap: 4px; }
+.lobby-corner.top-right { top: calc(8px + env(safe-area-inset-top)); right: calc(10px + env(safe-area-inset-right)); }
+.lobby-corner.bottom-right { right: calc(12px + env(safe-area-inset-right)); bottom: calc(12px + env(safe-area-inset-bottom)); }
+.code-chip {
+    display: inline-flex; align-items: center; gap: 8px; padding: 3px 4px 3px 12px; border-radius: 999px;
+    background: var(--lace); border: 2.5px solid var(--walnut); box-shadow: 0 3px 0 var(--walnut);
+}
+.code-chip .code { font-family: var(--display); font-weight: 800; font-size: 1.15rem; letter-spacing: 0.12em; color: var(--cini); }
+.code-chip .settings-btn { width: 34px; height: 34px; border-width: 2px; box-shadow: none; }
+.chip-note { padding: 2px 8px; border-radius: 8px; background: var(--lace); border: 1.5px solid var(--walnut); font-size: 0.8rem; font-weight: 700; }
+.lobby-corner .button { box-shadow: 0 3px 0 var(--walnut); }
+.lobby-corner .sit-btn { min-width: 64px; }
+
+/* FR-37 extra: on narrow phones the coat and shoes rows show a small icon instead of the word,
+   so the round HUD fits on one line. */
+.hud .item-icon { display: none; width: 18px; height: 18px; object-fit: contain; }
+@media (max-width: 760px) {
+    .play.phone .hud { flex-wrap: nowrap; gap: 2px 8px; }
+    .play.phone .hud .item-word { display: none; }
+    .play.phone .hud .item-icon { display: block; }
+    .play.phone .hud-row { gap: 3px; white-space: nowrap; }
+}
+
+/* Samsung Internet: dark support declared (samsungDark.ts), the same light colours kept. */
+:root.samsung { color-scheme: light dark; background: var(--cream); color: var(--ink); }
+.dark-tip { display: flex; align-items: center; justify-content: center; gap: 6px; margin: 0; font-size: 0.875rem; font-weight: 700; color: var(--muted); }
+.dark-tip .link-btn { text-decoration: none; }
+/* The side panel starts at the top when it is taller than the window (centred only when it fits),
+   and tightens up so six players fit in 800 px. */
+.lobby-screen.walk:not(.phone-walk) .lobby-side { justify-content: flex-start; }
+.lobby-screen.walk:not(.phone-walk) .lobby-side > .panel { margin-block: auto; }
+.panel.lobby.side { gap: 8px; padding: 12px 16px; }
+.lobby.side .room-code .code { font-size: 1.7rem; line-height: 1.1; }
+.lobby.side .players { gap: 4px; }
+.players li.two-line { padding: 4px 10px; gap: 0 10px; }
+.lobby.side .players li.two-line .speaker-btn { width: 30px; height: 30px; }
+.lobby.side .actions { gap: 6px; }
+.lobby.side .actions .button { padding: 8px 14px; }
+.lobby-more { display: flex; flex-direction: column; gap: inherit; }
+.lobby.side .lobby-more { flex-direction: row; align-items: center; justify-content: space-between; }
+.lobby.side .lobby-more .button:first-child { flex: 1; }
+.lobby.side .room-code { padding: 6px 12px; }
+.lobby.side .room-code .label { width: auto; }
+.lobby.side .actions .hint { margin: 0; }
+.lobby-room .walk-hint { position: absolute; left: 0; right: 0; bottom: 4px; z-index: 2; pointer-events: none; }
+/* Room for the hint under the room, so it never covers the door. */
+.lobby-screen.walk:not(.phone-walk) .lobby-room #game-container { bottom: 30px; }
+.lobby-room .walk-hint { bottom: 0; margin: 0; }

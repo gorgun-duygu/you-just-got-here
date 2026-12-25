@@ -11,10 +11,12 @@ import './net/socket';  // opens the single server connection on load
 import { loadKit } from './art/kit';
 import { installAudio } from './audio/sfx';
 import { installViewportHeight } from './ui/viewportHeight';
+import { installSamsungColorScheme } from './ui/samsungDark';
 
 void loadKit(); // the art kit SVGs, for the role card, results and the Phaser textures
 installAudio(); // FR-28: sounds start after the first click or key press
 installViewportHeight(); // panels fit the visible height (phone browser bars)
+installSamsungColorScheme(); // FR-37 extra: Samsung Internet's dark mode
 
 // Dev only: ?sheet=1 shows the FR-36 character sheet instead of the game (left out of production builds).
 if (import.meta.env.DEV && new URLSearchParams(window.location.search).get('sheet') === '1')

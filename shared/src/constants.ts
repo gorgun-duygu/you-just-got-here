@@ -181,6 +181,9 @@ export const RENDER_COLORS = {
   /** Second tone of each floor pattern (carpet speckle, tile grout, checkers, planks). */
   floorAlt: { bedroom: '#DFC3AD', bathroom: '#1F5AA6', kitchen: '#C8664A', living: '#E7DAC3', hall: '#C79F72' },
   wall: PALETTE.walnut,
+  /** The lobby's back wall, seen from the front (FR-37). */
+  wallpaper: '#F6E7CC',
+  wallpaperStripe: '#EEDAB6',
   /** Wooden furniture; soft furniture uses its own colour below. */
   wood: '#8A5A36',
   woodDark: PALETTE.walnut,
@@ -241,8 +244,27 @@ export const DOILY_M = 0.55;
  * reaches up into the room, the radius of the warm light at the door, and the slippers by the
  * shoe cabinet (pairs, gap between pairs, one slipper's length).
  */
+/**
+ * Lace antimacassars over sofa and armchair backrests. Client rendering only. One fixed shape,
+ * only ever scaled as a whole (never stretched): `aspect` = depth ÷ width; `onBack` = the part of
+ * the depth lying on the backrest (the rest hangs onto the seat); `cover` = the share of the
+ * backrest (each sofa cushion's, an armchair's between its arms) it covers; `scallopM` = one
+ * scallop along the edge (m), the same on every piece so they all read alike.
+ */
+export const LACE_M = { aspect: 0.36, onBack: 0.6, cover: 0.7, scallopM: 0.085 } as const;
+/** The lobby's back wall (FR-37), seen from the front (m, x in map metres). Client rendering only. */
+export const LOBBY_DECOR_M = {
+  wallTop: 0.25,
+  tileBand: 0.22,
+  stripe: 0.4,
+  window: { x: 1.7, w: 1.5 },
+  picture: { cx: 6, w: 1.6 },
+  plates: [4.55, 7.45],
+  clock: 9.6,
+} as const;
 export const HALL_DECOR_M = {
-  doormat: { x: 15.35, y: 12.15, w: 2.3, h: 0.85 },
+  /** The doormat, from the door's rect: a little wider, just inside it. */
+  doormat: { dx: -0.1, dy: -1.35, dw: 0.2, h: 0.85 },
   doorFrame: 0.3,
   doorRise: 0.5,
   doorGlowR: 2.8,
@@ -282,6 +304,26 @@ export const GAME_RENDER_SCALE = 2;
  * - doorArrowPx / doorArrowInsetPx: size of the arrow to an off-screen front door, and its gap
  *   from the edge of the clear screen area.
  */
+/** FR-37: the walkable living-room lobby. */
+export const LOBBY = {
+  /** E (or Sit) sits you on the nearest free seat whose point is within this distance (m). */
+  sitRangeM: 1.0,
+  /** Standing up: you're put this far (m) from the seat, in front of it (or beside it if that's blocked). */
+  standOffsetM: 0.85,
+  /**
+   * Corners kept clear of furniture and seats for the phone's floating controls (m from each
+   * corner of the room): code + share, menu + full screen + settings, joystick, Ready + Sit.
+   */
+  clearCornersM: {
+    topLeft: { w: 1.5, h: 1.45 },
+    topRight: { w: 1.9, h: 1.45 },
+    bottomLeft: { w: 1.4, h: 3.0 },
+    bottomRight: { w: 3.0, h: 1.75 },
+  },
+  /** How often (ms) the phone's Sit button checks for a free seat in range. */
+  sitHintMs: 150,
+} as const;
+
 export const TOUCH = {
   smallScreenPx: 600,
   viewShortM: 7,
@@ -469,6 +511,8 @@ export const NAME_TAG_COLORS = {
   meFill: PALETTE.saffron,
   meText: PALETTE.ink,
   icon: PALETTE.olive,
+  /** FR-37: the Ready tick in the lobby. */
+  ready: PALETTE.olive,
 } as const;
 
 /** FR-03: 1 Host + 2 Guests. With 2 Guests the win rule (more than half) means both must escape. */

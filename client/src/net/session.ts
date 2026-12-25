@@ -71,15 +71,23 @@ function showBubbleHere(playerId: string, key: string): void {
 
 const MISSING_KEY = { coat: 'bubble.missingCoat', shoes: 'bubble.missingShoes' } as const;
 
-socket.on(S2C.RoomState, (room) => { session.room = room; });
-socket.on(S2C.RoundStart, () => { // new round: forget old positions, bubbles and cues
+socket.on(S2C.RoomState, (room) => {
+    // A new phase (lobby ↔ round): the old positions mean nothing in the new map (FR-37).
+    if (session.room && session.room.phase !== room.phase && (room.phase === 'lobby' || session.room.phase === 'lobby')) forgetPositions();
+    session.room = room;
+});
+/** New round or back to the lobby: forget old positions, bubbles and cues (the delay starts at its minimum). */
+function forgetPositions(): void {
     session.snapshots.clear();
     session.bubbles.clear();
     session.cues.length = 0;
     resetSnapshotGaps();
-});
+}
+socket.on(S2C.RoundStart, forgetPositions);
 socket.on(S2C.Snapshot, (snap) => {
     const now = performance.now();
+    // FR-37: after a quiet lobby snapshot, the silence was on purpose: not a late gap.
+    if (session.snapshots.quiet()) resetSnapshotGaps();
     session.snapshots.push(snap, now);
     noteSnapshot(now);
 });

@@ -48,6 +48,7 @@ import {
 import { rememberRoundPlayers, roundPlayerOf, RoomStore, toRoomState, type Player, type Room } from '../rooms/RoomStore';
 import type { Telemetry } from '../telemetry';
 import { formatRoundNet, watchRound } from './roundWatch';
+import { LobbySim } from '../game/LobbySim';
 
 interface SocketData {
   playerId?: string;
@@ -133,6 +134,15 @@ export function registerLobbyHandlers(
 
   const broadcast = (room: Room) => {
     io.to(room.code).emit(S2C.RoomState, toRoomState(room, minPlayers));
+  };
+
+  /** FR-37: the room's walkable lobby, made when it is first needed; everyone in it at the door. */
+  const ensureLobby = (room: Room): LobbySim => {
+    if (!room.lobby) {
+      room.lobby = new LobbySim((snap) => io.to(room.code).emit(S2C.Snapshot, snap));
+      for (const p of room.players) room.lobby.add(p.id);
+    }
+    return room.lobby;
   };
 
   /** Removes the socket's player from its current room, if any. */
@@ -310,6 +320,7 @@ export function registerLobbyHandlers(
     socket.join(room.code);
     console.log(`[room ${room.code}] ${player.nickname} is back${wasAway ? '' : ' (new connection)'}`);
     broadcast(room);
+    if (room.phase === 'lobby') socket.emit(S2C.Snapshot, ensureLobby(room).snapshot());
     return { ok: true, playerId: player.id, state: toRoomState(room, minPlayers), token: player.token, resumed: true };
   };
 
@@ -354,6 +365,8 @@ export function registerLobbyHandlers(
     rememberRoundPlayers(room);
     room.roundNo += 1;
     room.phase = 'countdown';
+    room.lobby?.stop();
+    delete room.lobby;
     stopSim(room.sim);
     room.sim = createSim(ids, room.hostId, room.roundNo); // everyone at their spawn before the countdown
     delete room.lastResult;
@@ -386,6 +399,7 @@ export function registerLobbyHandlers(
     socket.join(room.code);
     console.log(`[room ${room.code}] ${player.nickname} joined (${room.players.length} players)`);
     broadcast(room);
+    if (room.phase === 'lobby') ensureLobby(room).add(player.id); // appears at the door
     return { ok: true, playerId: player.id, state: toRoomState(room, minPlayers), token: player.token, resumed: false };
   };
 
@@ -476,11 +490,19 @@ export function registerLobbyHandlers(
       // hostId stays, so the next Start rotates on from it.
       console.log(`[room ${room.code}] back to the lobby`);
       broadcast(room);
+      room.lobby?.stop();
+      delete room.lobby;
+      ensureLobby(room); // a fresh room, everyone at the door
     });
 
     // Movement input: only while playing; validated, clamped, rate-limited, stale seqs dropped.
     socket.on(C2S.Input, (raw) => {
       const room = socket.data.roomCode ? store.get(socket.data.roomCode) : undefined;
+      if (room?.phase === 'lobby') { // FR-37: walking and sitting in the lobby
+        const input = sanitizeInput(raw);
+        if (input && socket.data.playerId) room.lobby?.input(socket.data.playerId, input);
+        return;
+      }
       const avatar = room?.sim?.avatars.get(socket.data.playerId ?? '');
       if (!room || !avatar || room.phase !== 'playing' || avatar.awaySince !== null) return;
       const input = sanitizeInput(raw);

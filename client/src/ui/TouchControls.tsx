@@ -49,7 +49,7 @@ export function TouchControls({ me, hostId }: { me: string; hostId: string }) {
  * A floating stick: it starts wherever the thumb lands on the left side of the screen. Direction
  * only: inside the dead zone it sends nothing, outside it always a vector of length 1.
  */
-function Joystick() {
+export function Joystick() {
     const [stick, setStick] = useState<{ id: number; ox: number; oy: number; kx: number; ky: number } | null>(null);
     const area = useRef<HTMLDivElement>(null);
 

@@ -8,7 +8,7 @@
     "start": "tsx src/index.ts",
     "typecheck": "tsc -p .",
     "test": "vitest run",
-    "e2e": "node scripts/e2e-lobby.mjs && node scripts/e2e-roles.mjs && node scripts/e2e-move.mjs && node scripts/e2e-voice.mjs && tsx scripts/e2e-round.ts"
+    "e2e": "node scripts/e2e-lobby.mjs && node scripts/e2e-roles.mjs && node scripts/e2e-move.mjs && node scripts/e2e-voice.mjs && tsx scripts/e2e-living-room.ts && tsx scripts/e2e-round.ts"
   },
   "dependencies": {
     "@yjgh/shared": "*",

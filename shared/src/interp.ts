@@ -107,6 +107,14 @@ export class SnapshotBuffer {
     this.target = Math.min(this.maxDelayMs, Math.max(this.minDelayMs, late + 1000 / TICK_HZ));
   }
 
+  /**
+   * FR-37: the newest snapshot said the server goes quiet (the lobby, everyone still). Until the
+   * next one, nothing is late and nothing runs out: the render clock just keeps showing it.
+   */
+  quiet(): boolean {
+    return this.snaps.at(-1)?.quiet === true;
+  }
+
   /** The newest snapshot received, for state that isn't interpolated (items, timers). */
   latest(): Snapshot | undefined {
     return this.snaps.at(-1);
@@ -159,11 +167,14 @@ export class SnapshotBuffer {
 
   /**
    * How far the newest snapshot is ahead of the render time (ms). Below 0 the interpolation has run
-   * out of snapshots and avatars stand still at the newest one until the next arrives. Null if empty.
+   * out of snapshots and avatars stand still at the newest one until the next arrives. Null if
+   * empty, or while the server is quiet (there is nothing to run out of).
    */
   marginMs(localNow: number): number | null {
     const last = this.snaps.at(-1);
-    return last ? last.t - this.renderTime(localNow) : null;
+    if (!last) return null;
+    const render = this.renderTime(localNow); // keeps the clock ticking either way
+    return last.quiet ? null : last.t - render;
   }
 
   sample(localNow: number): Map<string, Pose> {

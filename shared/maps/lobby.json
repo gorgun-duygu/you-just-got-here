@@ -1,0 +1,470 @@
+{
+ "compressionlevel": -1,
+ "height": 7,
+ "infinite": false,
+ "layers": [
+  {
+   "draworder": "topdown",
+   "id": 1,
+   "name": "rooms",
+   "objects": [
+    {
+     "id": 1,
+     "name": "living",
+     "type": "room",
+     "x": 0,
+     "y": 0,
+     "width": 576,
+     "height": 336,
+     "rotation": 0,
+     "visible": true
+    }
+   ],
+   "opacity": 1,
+   "type": "objectgroup",
+   "visible": true,
+   "x": 0,
+   "y": 0
+  },
+  {
+   "draworder": "topdown",
+   "id": 2,
+   "name": "walls",
+   "objects": [
+    {
+     "id": 2,
+     "name": "back_wall",
+     "type": "wall",
+     "x": 0,
+     "y": 0,
+     "width": 576,
+     "height": 69.6,
+     "rotation": 0,
+     "visible": true
+    },
+    {
+     "id": 3,
+     "name": "outer_left",
+     "type": "wall",
+     "x": 0,
+     "y": 0,
+     "width": 12,
+     "height": 336,
+     "rotation": 0,
+     "visible": true
+    },
+    {
+     "id": 4,
+     "name": "outer_right",
+     "type": "wall",
+     "x": 564,
+     "y": 0,
+     "width": 12,
+     "height": 336,
+     "rotation": 0,
+     "visible": true
+    },
+    {
+     "id": 5,
+     "name": "outer_bottom",
+     "type": "wall",
+     "x": 0,
+     "y": 324,
+     "width": 576,
+     "height": 12,
+     "rotation": 0,
+     "visible": true
+    },
+    {
+     "id": 6,
+     "name": "sofa",
+     "type": "furniture",
+     "x": 180,
+     "y": 69.6,
+     "width": 216,
+     "height": 48,
+     "rotation": 0,
+     "visible": true,
+     "properties": [
+      {
+       "name": "back",
+       "type": "string",
+       "value": "top"
+      }
+     ]
+    },
+    {
+     "id": 7,
+     "name": "armchair_1",
+     "type": "furniture",
+     "x": 12,
+     "y": 110.39999999999999,
+     "width": 57.599999999999994,
+     "height": 57.599999999999994,
+     "rotation": 0,
+     "visible": true,
+     "properties": [
+      {
+       "name": "back",
+       "type": "string",
+       "value": "left"
+      }
+     ]
+    },
+    {
+     "id": 8,
+     "name": "armchair_2",
+     "type": "furniture",
+     "x": 506.40000000000003,
+     "y": 110.39999999999999,
+     "width": 57.599999999999994,
+     "height": 57.599999999999994,
+     "rotation": 0,
+     "visible": true,
+     "properties": [
+      {
+       "name": "back",
+       "type": "string",
+       "value": "right"
+      }
+     ]
+    },
+    {
+     "id": 9,
+     "name": "coffee_table",
+     "type": "furniture",
+     "x": 240,
+     "y": 175.2,
+     "width": 96,
+     "height": 43.2,
+     "rotation": 0,
+     "visible": true
+    },
+    {
+     "id": 10,
+     "name": "pouf_1",
+     "type": "furniture",
+     "x": 182.39999999999998,
+     "y": 180.96,
+     "width": 31.68,
+     "height": 31.68,
+     "rotation": 0,
+     "visible": true
+    },
+    {
+     "id": 11,
+     "name": "pouf_2",
+     "type": "furniture",
+     "x": 361.92,
+     "y": 180.96,
+     "width": 31.68,
+     "height": 31.68,
+     "rotation": 0,
+     "visible": true
+    },
+    {
+     "id": 12,
+     "name": "bookshelf",
+     "type": "furniture",
+     "x": 540,
+     "y": 182.39999999999998,
+     "width": 24,
+     "height": 69.6,
+     "rotation": 0,
+     "visible": true
+    }
+   ],
+   "opacity": 1,
+   "type": "objectgroup",
+   "visible": true,
+   "x": 0,
+   "y": 0
+  },
+  {
+   "draworder": "topdown",
+   "id": 3,
+   "name": "rugs",
+   "objects": [
+    {
+     "id": 13,
+     "name": "kilim",
+     "type": "",
+     "x": 144,
+     "y": 146.39999999999998,
+     "width": 288,
+     "height": 98.39999999999999,
+     "rotation": 0,
+     "visible": true
+    }
+   ],
+   "opacity": 1,
+   "type": "objectgroup",
+   "visible": true,
+   "x": 0,
+   "y": 0
+  },
+  {
+   "draworder": "topdown",
+   "id": 4,
+   "name": "door",
+   "objects": [
+    {
+     "id": 14,
+     "name": "front_door",
+     "type": "door",
+     "x": 237.60000000000002,
+     "y": 312,
+     "width": 100.80000000000001,
+     "height": 24,
+     "rotation": 0,
+     "visible": true
+    }
+   ],
+   "opacity": 1,
+   "type": "objectgroup",
+   "visible": true,
+   "x": 0,
+   "y": 0
+  },
+  {
+   "draworder": "topdown",
+   "id": 5,
+   "name": "guest_spawns",
+   "objects": [
+    {
+     "id": 15,
+     "name": "",
+     "type": "",
+     "point": true,
+     "x": 252,
+     "y": 278.4,
+     "width": 0,
+     "height": 0,
+     "rotation": 0,
+     "visible": true
+    },
+    {
+     "id": 16,
+     "name": "",
+     "type": "",
+     "point": true,
+     "x": 288,
+     "y": 278.4,
+     "width": 0,
+     "height": 0,
+     "rotation": 0,
+     "visible": true
+    },
+    {
+     "id": 17,
+     "name": "",
+     "type": "",
+     "point": true,
+     "x": 324,
+     "y": 278.4,
+     "width": 0,
+     "height": 0,
+     "rotation": 0,
+     "visible": true
+    },
+    {
+     "id": 18,
+     "name": "",
+     "type": "",
+     "point": true,
+     "x": 216,
+     "y": 285.6,
+     "width": 0,
+     "height": 0,
+     "rotation": 0,
+     "visible": true
+    },
+    {
+     "id": 19,
+     "name": "",
+     "type": "",
+     "point": true,
+     "x": 360,
+     "y": 285.6,
+     "width": 0,
+     "height": 0,
+     "rotation": 0,
+     "visible": true
+    },
+    {
+     "id": 20,
+     "name": "",
+     "type": "",
+     "point": true,
+     "x": 288,
+     "y": 244.79999999999998,
+     "width": 0,
+     "height": 0,
+     "rotation": 0,
+     "visible": true
+    }
+   ],
+   "opacity": 1,
+   "type": "objectgroup",
+   "visible": true,
+   "x": 0,
+   "y": 0
+  },
+  {
+   "draworder": "topdown",
+   "id": 6,
+   "name": "seats",
+   "objects": [
+    {
+     "id": 21,
+     "name": "sofa_1",
+     "type": "",
+     "point": true,
+     "x": 225.12,
+     "y": 111.35999999999999,
+     "width": 0,
+     "height": 0,
+     "rotation": 0,
+     "visible": true,
+     "properties": [
+      {
+       "name": "facing",
+       "type": "string",
+       "value": "down"
+      }
+     ]
+    },
+    {
+     "id": 22,
+     "name": "sofa_2",
+     "type": "",
+     "point": true,
+     "x": 288,
+     "y": 111.35999999999999,
+     "width": 0,
+     "height": 0,
+     "rotation": 0,
+     "visible": true,
+     "properties": [
+      {
+       "name": "facing",
+       "type": "string",
+       "value": "down"
+      }
+     ]
+    },
+    {
+     "id": 23,
+     "name": "sofa_3",
+     "type": "",
+     "point": true,
+     "x": 350.88,
+     "y": 111.35999999999999,
+     "width": 0,
+     "height": 0,
+     "rotation": 0,
+     "visible": true,
+     "properties": [
+      {
+       "name": "facing",
+       "type": "string",
+       "value": "down"
+      }
+     ]
+    },
+    {
+     "id": 24,
+     "name": "armchair_1",
+     "type": "",
+     "point": true,
+     "x": 47.04,
+     "y": 153.60000000000002,
+     "width": 0,
+     "height": 0,
+     "rotation": 0,
+     "visible": true,
+     "properties": [
+      {
+       "name": "facing",
+       "type": "string",
+       "value": "right"
+      }
+     ]
+    },
+    {
+     "id": 25,
+     "name": "armchair_2",
+     "type": "",
+     "point": true,
+     "x": 528.96,
+     "y": 153.60000000000002,
+     "width": 0,
+     "height": 0,
+     "rotation": 0,
+     "visible": true,
+     "properties": [
+      {
+       "name": "facing",
+       "type": "string",
+       "value": "left"
+      }
+     ]
+    },
+    {
+     "id": 26,
+     "name": "pouf_1",
+     "type": "",
+     "point": true,
+     "x": 195.84,
+     "y": 204,
+     "width": 0,
+     "height": 0,
+     "rotation": 0,
+     "visible": true,
+     "properties": [
+      {
+       "name": "facing",
+       "type": "string",
+       "value": "right"
+      }
+     ]
+    },
+    {
+     "id": 27,
+     "name": "pouf_2",
+     "type": "",
+     "point": true,
+     "x": 380.15999999999997,
+     "y": 204,
+     "width": 0,
+     "height": 0,
+     "rotation": 0,
+     "visible": true,
+     "properties": [
+      {
+       "name": "facing",
+       "type": "string",
+       "value": "left"
+      }
+     ]
+    }
+   ],
+   "opacity": 1,
+   "type": "objectgroup",
+   "visible": true,
+   "x": 0,
+   "y": 0
+  }
+ ],
+ "nextlayerid": 7,
+ "nextobjectid": 28,
+ "orientation": "orthogonal",
+ "renderorder": "right-down",
+ "tiledversion": "1.11.2",
+ "tileheight": 48,
+ "tilesets": [],
+ "tilewidth": 48,
+ "type": "map",
+ "version": "1.10",
+ "width": 12
+}

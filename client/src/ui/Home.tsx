@@ -15,6 +15,7 @@ import { newestTokenForRoom } from '../net/resume';
 import { t } from '../i18n/t';
 import { Credits } from './Credits';
 import { HowToPlay } from './HowToPlay';
+import { useSamsungDarkTip } from './samsungDark';
 
 
 interface Props {
@@ -113,10 +114,17 @@ export function Home({ error, connected, onResult }: Props) {
     );
 
 
+    const darkTip = useSamsungDarkTip();
     return (
         <div className="panel home">
             <h1>{t('app.title')}</h1>
             <p className="tagline">{t('home.tagline')}</p>
+            {darkTip.show && (
+                <p className="dark-tip" role="note">
+                    {t('home.samsungDark')}
+                    <button className="link-btn" aria-label={t('home.dismiss')} onClick={darkTip.dismiss}>✕</button>
+                </p>
+            )}
             {note && (
                 <p className={`invite-note ${blocked ? 'blocked' : 'ok'}`} role="status">{note}</p>
             )}

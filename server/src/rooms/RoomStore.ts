@@ -12,6 +12,7 @@ import {
 } from '@yjgh/shared';
 import { dropFromSim, stopSim, type RoundSim } from '../game/RoundSim';
 import type { RoundWatch } from '../net/roundWatch';
+import type { LobbySim } from '../game/LobbySim';
 
 /** Server-only player record. Never sent as-is: use toRoomState(). */
 export interface Player {
@@ -64,6 +65,8 @@ export interface Room {
   sim?: RoundSim;
   /** How the server kept time during the current round (tick gaps, loop delay, CPU); one log line at its end. */
   watch?: RoundWatch;
+  /** FR-37: the walkable lobby, while the room is in the lobby phase. */
+  lobby?: LobbySim;
 }
 
 /** In-memory rooms, keyed by code. One process, no persistence (PRD §11: nothing stored). */
@@ -110,7 +113,10 @@ export class RoomStore {
     }
     room.players = room.players.filter((p) => p.id !== playerId);
     if (room.sim) dropFromSim(room.sim, playerId);
+    room.lobby?.remove(playerId);
     if (room.players.length === 0) {
+      room.lobby?.stop();
+      delete room.lobby;
       room.emptySince = now;
       room.phase = 'lobby';
       clearTimeout(room.countdownTimer);

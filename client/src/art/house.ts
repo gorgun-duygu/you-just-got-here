@@ -6,12 +6,15 @@ import {
     HOUSE_LINE_PX,
     HOUSE_MAP,
     KILIM_CELL_M,
+    LACE_M,
+    LOBBY_DECOR_M,
     PLATE_FOOD,
     PALETTE,
     PX_PER_M,
     RENDER_COLORS,
     RUGS_M,
     WALL_CORNER_RADIUS_M,
+    type MapData,
     type Rect,
     type Wall,
 } from '@yjgh/shared';
@@ -139,8 +142,9 @@ function doorway(c: Ctx, d: Rect)
     c.arc(cx, cy, px(HALL_DECOR_M.doorGlowR), Math.PI, Math.PI * 2);
     c.fill();
     c.restore();
+    // The doormat lies just inside the door (in the house: HALL_DECOR_M.doormat).
     const m = HALL_DECOR_M.doormat;
-    const x = px(m.x), y = px(m.y), w = px(m.w), h = px(m.h);
+    const x = px(d.x + m.dx), y = px(d.y + m.dy), w = px(d.w + m.dw), h = px(m.h);
     shape(c, RENDER_COLORS.doormat, x, y, w, h, 6);
     c.save();
     roundRect(c, x + 5, y + 5, w - 10, h - 10, 4);
@@ -232,15 +236,20 @@ function floor(c: Ctx, room: Rect & { name: string })
     c.restore();
 }
 
+/** The kilim motif as a repeating pattern, KILIM_CELL_M × `k` per motif. */
+function kilimPattern(c: Ctx, kilim: HTMLImageElement, k = 1): CanvasPattern | null
+{
+    const tile = document.createElement('canvas');
+    tile.width = tile.height = Math.max(1, Math.round(px(KILIM_CELL_M) * k));
+    tile.getContext('2d')!.drawImage(kilim, 0, 0, tile.width, tile.height);
+    return c.createPattern(tile, 'repeat');
+}
+
 function rug(c: Ctx, r: { x: number; y: number; w: number; h: number }, kilim: HTMLImageElement)
 {
     const x = px(r.x), y = px(r.y), w = px(r.w), h = px(r.h);
     const cell = px(KILIM_CELL_M);
-    // The kilim motif as a repeating pattern, scaled to KILIM_CELL_M.
-    const tile = document.createElement('canvas');
-    tile.width = tile.height = Math.round(cell);
-    tile.getContext('2d')!.drawImage(kilim, 0, 0, tile.width, tile.height);
-    const pattern = c.createPattern(tile, 'repeat');
+    const pattern = kilimPattern(c, kilim);
     c.save();
     c.translate(x, y);
     roundRect(c, 0, 0, w, h, 4);
@@ -355,6 +364,18 @@ function furniture(c: Ctx, f: Wall, art: HouseArt)
         case 'sofa':
         case 'armchair_1':
         case 'armchair_2': {
+            // Drawn with its back down; turned so the back is on the map's side (`back`).
+            const turn = { bottom: 0, top: Math.PI, left: Math.PI / 2, right: -Math.PI / 2 }[f.back ?? 'bottom'];
+            if (turn)
+            {
+                const across = f.back === 'left' || f.back === 'right';
+                c.save();
+                c.translate(x + w / 2, y + h / 2);
+                c.rotate(turn);
+                furniture(c, { ...f, back: 'bottom', x: -(across ? f.h : f.w) / 2, y: -(across ? f.w : f.h) / 2, w: across ? f.h : f.w, h: across ? f.w : f.h }, art);
+                c.restore();
+                break;
+            }
             shape(c, RENDER_COLORS.sofa, x, y, w, h, r * 3);
             const arm = Math.min(w, h) * 0.22;
             const isSofa = f.name === 'sofa';
@@ -363,12 +384,16 @@ function furniture(c: Ctx, f: Wall, art: HouseArt)
             shape(c, RENDER_COLORS.sofaDark, x + 2, y + 2, arm, h - 4, arm / 2);
             shape(c, RENDER_COLORS.sofaDark, x + w - arm - 2, y + 2, arm, h - 4, arm / 2);
             if (isSofa) for (let i = 1; i < 3; i++) line(c, x + arm + ((w - 2 * arm) * i) / 3, y + 6, x + arm + ((w - 2 * arm) * i) / 3, y + h - arm - 4);
-            if (isSofa)
-            {
-                image(c, art.doily, x + arm / 2 + 2, y + h / 2, doily * 0.8);
-                image(c, art.doily, x + w - arm / 2 - 2, y + h / 2, doily * 0.8);
-            }
-            else image(c, art.doily, x + w / 2, y + h - arm / 2 - 2, doily * 0.8);
+            // Lace antimacassars over the backrest, hanging a little onto the seat: one per
+            // sofa cushion, one on an armchair, none on the arms. Sized by the width; if the
+            // backrest is too shallow for that, the whole cloth shrinks (never squashed).
+            const cushions = isSofa ? 3 : 1;
+            const cw = (w - 2 * arm) / cushions;
+            const front = y + h - arm - 2; // the backrest's front edge, where the seat starts
+            const back = arm - 2; // the backrest's depth (to just short of the wall)
+            const W = Math.min(cw * LACE_M.cover, back / (LACE_M.aspect * LACE_M.onBack));
+            for (let i = 0; i < cushions; i++)
+                antimacassar(c, x + arm + cw * (i + 0.5), front + W * LACE_M.aspect * LACE_M.onBack, W);
             break;
         }
         case 'bookshelf': {
@@ -383,7 +408,7 @@ function furniture(c: Ctx, f: Wall, art: HouseArt)
             break;
         }
         case 'coat_rack': {
-            image(c, art.doily, x + w / 2, y + h / 2, Math.max(w, h) * 1.5);
+            disc(c, x + w / 2, y + h / 2, Math.max(w, h) * 0.6, RENDER_COLORS.woodDark); // its foot
             disc(c, x + w / 2, y + h / 2, w * 0.32, RENDER_COLORS.wood);
             for (let i = 0; i < 4; i++)
             {
@@ -400,7 +425,7 @@ function furniture(c: Ctx, f: Wall, art: HouseArt)
             line(c, x + 3, y + h / 2, x + w - 3, y + h / 2);
             disc(c, x + w * 0.3, y + h * 0.25, 2.5, PALETTE.saffron);
             disc(c, x + w * 0.3, y + h * 0.75, 2.5, PALETTE.saffron);
-            image(c, art.doily, x + w / 2, y + h * 0.12, w * 0.8);
+            antimacassar(c, x + w / 2, y + 3 + w * 0.8 * LACE_M.aspect, w * 0.8); // a lace runner on top
             slippers(c, x - px(HALL_DECOR_M.slipperLen) / 2 - 6, y + h * 0.2, h * 0.6);
             break;
         }
@@ -421,8 +446,237 @@ function furniture(c: Ctx, f: Wall, art: HouseArt)
             c.restore();
             break;
         }
+        case 'pouf_1':
+        case 'pouf_2': {
+            // A round kilim pouf: red cushion, a saffron band, stitched segments and a button.
+            // A square floor cushion (minder): kilim red, a saffron diamond, lace tassels.
+            shape(c, PALETTE.kilim, x, y, w, h, r);
+            c.beginPath();
+            c.moveTo(x + w / 2, y + h * 0.16);
+            c.lineTo(x + w * 0.84, y + h / 2);
+            c.lineTo(x + w / 2, y + h * 0.84);
+            c.lineTo(x + w * 0.16, y + h / 2);
+            c.closePath();
+            c.fillStyle = PALETTE.saffron;
+            c.fill();
+            c.lineWidth = HOUSE_LINE_PX.detail;
+            c.strokeStyle = RENDER_COLORS.outline;
+            c.stroke();
+            disc(c, x + w / 2, y + h / 2, Math.min(w, h) * 0.08, PALETTE.kilim, false);
+            for (const [tx, ty] of [[x, y], [x + w, y], [x, y + h], [x + w, y + h]] as const) disc(c, tx, ty, 3, PALETTE.lace);
+            break;
+        }
         default:
             shape(c, RENDER_COLORS.wood, x, y, w, h, r);
+    }
+}
+
+/**
+ * A lace antimacassar (FR-37): a wide, shallow cloth. Its straight top edge lies along the backrest
+ * at topY; it hangs `width × LACE_M.aspect` px towards the seat (up, in the furniture's unturned
+ * frame, so it turns with the sofa) and ends in a gently curved, scalloped hem with rounded
+ * corners: no tip. The pattern stays simple so it reads at phone size: a row of lace holes
+ * inside the scallops, a stitched line inside them, and a small rosette in the middle.
+ */
+function antimacassar(c: Ctx, cx: number, topY: number, width: number)
+{
+    const half = width / 2, depth = width * LACE_M.aspect;
+    // The edge as one curve, from the top-right corner down the side, along the hem, up the left
+    // side: t in [0, 1] → (u across in -1..1, v down in 0..1, the hem's centre at v = 1).
+    const corner = 0.8; // how far down the sides go before the hem curves across (a gentle curve)
+    const edge = (t: number): [number, number] =>
+    {
+        const side = corner / (2 * corner + 2); // the share of t spent on each side
+        if (t < side) return [1 - 0.06 * (t / side), corner * (t / side)];
+        if (t > 1 - side) { const k = (1 - t) / side; return [-(1 - 0.06 * k), corner * k]; }
+        const u = 0.94 - 1.88 * ((t - side) / (1 - 2 * side));
+        return [u, corner + (1 - corner) * (1 - (u / 0.94) ** 2)];
+    };
+    const at = ([u, v]: [number, number]): [number, number] => [cx + u * half, topY - v * depth];
+    // Even scallops: sample the curve finely, then step along it by one scallop length.
+    const fine: [number, number][] = [];
+    for (let i = 0; i <= 200; i++) fine.push(at(edge(i / 200)));
+    const lens = [0];
+    for (let i = 1; i < fine.length; i++) lens.push(lens[i - 1]! + Math.hypot(fine[i]![0] - fine[i - 1]![0], fine[i]![1] - fine[i - 1]![1]));
+    const total = lens[lens.length - 1]!;
+    const n = Math.max(7, Math.round(total / px(LACE_M.scallopM)));
+    const pts: [number, number][] = [];
+    for (let k = 0, j = 0; k <= n; k++)
+    {
+        const want = (total * k) / n;
+        while (j < lens.length - 2 && lens[j + 1]! < want) j++;
+        const f = (want - lens[j]!) / ((lens[j + 1]! - lens[j]!) || 1);
+        pts.push([fine[j]![0] + (fine[j + 1]![0] - fine[j]![0]) * f, fine[j]![1] + (fine[j + 1]![1] - fine[j]![1]) * f]);
+    }
+    const mid = [cx, topY - depth * 0.45] as const;
+    const out = (x: number, y: number, nx: number, ny: number) => ((x - mid[0]) * nx + (y - mid[1]) * ny >= 0 ? 1 : -1);
+    const scallop = total / n;
+
+    c.beginPath();
+    c.moveTo(cx - half, topY);
+    c.lineTo(pts[0]![0], pts[0]![1]);
+    const holes: [number, number][] = [];
+    for (let k = 0; k < n; k++)
+    {
+        const [ax, ay] = pts[k]!, [bx, by] = pts[k + 1]!;
+        const dx = bx - ax, dy = by - ay, len = Math.hypot(dx, dy) || 1;
+        let nx = -dy / len, ny = dx / len;
+        const sgn = out((ax + bx) / 2, (ay + by) / 2, nx, ny);
+        nx *= sgn; ny *= sgn;
+        c.quadraticCurveTo((ax + bx) / 2 + nx * scallop * 0.7, (ay + by) / 2 + ny * scallop * 0.7, bx, by);
+        holes.push([(ax + bx) / 2 - nx * scallop * 0.55, (ay + by) / 2 - ny * scallop * 0.55]);
+    }
+    c.closePath();
+    c.fillStyle = PALETTE.lace;
+    c.fill();
+    c.save();
+    c.lineWidth = HOUSE_LINE_PX.detail * 1.1;
+    c.strokeStyle = PALETTE.walnut;
+    c.globalAlpha = 0.5;
+    c.stroke();
+    c.restore();
+
+    // The pattern: lace holes in the scallops (not on the folded-over top edge), a stitched line
+    // inside them, a rosette in the middle.
+    c.fillStyle = PALETTE.thread;
+    const r = Math.max(1, scallop * 0.17);
+    for (const [hx, hy] of holes)
+    {
+        c.beginPath();
+        c.arc(hx, hy, r, 0, Math.PI * 2);
+        c.fill();
+    }
+    c.save();
+    c.strokeStyle = PALETTE.thread;
+    c.lineWidth = Math.max(1, scallop * 0.12);
+    c.setLineDash([scallop * 0.35, scallop * 0.3]);
+    c.beginPath();
+    for (const [i, [hx, hy]] of holes.entries())
+    {
+        const ix = mid[0] + (hx - mid[0]) * 0.8, iy = mid[1] + (hy - mid[1]) * 0.8;
+        if (i === 0) c.moveTo(ix, iy); else c.lineTo(ix, iy);
+    }
+    c.stroke();
+    c.restore();
+    const rr = Math.min(depth * 0.2, width * 0.09);
+    c.save();
+    c.strokeStyle = PALETTE.thread;
+    c.lineWidth = Math.max(1, rr * 0.28);
+    c.beginPath();
+    c.arc(mid[0], mid[1], rr, 0, Math.PI * 2);
+    c.stroke();
+    c.restore();
+    for (let i = 0; i < 6; i++)
+    {
+        const a = (i / 6) * Math.PI * 2;
+        disc(c, mid[0] + Math.cos(a) * rr * 1.75, mid[1] + Math.sin(a) * rr * 1.75, Math.max(0.8, rr * 0.3), PALETTE.thread, false);
+    }
+    disc(c, mid[0], mid[1], Math.max(0.9, rr * 0.38), PALETTE.thread, false);
+}
+
+/**
+ * The lobby's back wall seen from the front (FR-37): a walnut top, cream wallpaper with faint
+ * stripes, a çini tile band along the skirting, a window with lace curtains, a framed picture
+ * over the sofa between two hanging çini plates, and a wall clock.
+ */
+function backWall(c: Ctx, wl: Wall)
+{
+    const d = LOBBY_DECOR_M;
+    const x0 = px(wl.x), y0 = px(wl.y), w = px(wl.w), h = px(wl.h);
+    const top = px(d.wallTop), band = px(d.tileBand);
+    c.fillStyle = RENDER_COLORS.wallpaper;
+    c.fillRect(x0, y0, w, h);
+    c.fillStyle = RENDER_COLORS.wallpaperStripe;
+    for (let x = x0 + px(d.stripe) / 2; x < x0 + w; x += px(d.stripe)) c.fillRect(x, y0 + top, 3, h - top - band);
+    // Çini band: blue tiles with a lace diamond, between two walnut lines.
+    const by = y0 + h - band;
+    c.fillStyle = PALETTE.cini;
+    c.fillRect(x0, by, w, band);
+    c.fillStyle = PALETTE.lace;
+    for (let x = x0; x < x0 + w; x += band)
+    {
+        c.beginPath();
+        c.moveTo(x + band / 2, by + band * 0.2);
+        c.lineTo(x + band * 0.8, by + band / 2);
+        c.lineTo(x + band / 2, by + band * 0.8);
+        c.lineTo(x + band * 0.2, by + band / 2);
+        c.fill();
+    }
+    line(c, x0, by, x0 + w, by, HOUSE_LINE_PX.outline);
+    line(c, x0, y0 + h, x0 + w, y0 + h, HOUSE_LINE_PX.outline);
+    // The wall's top edge, as thick as the other walls.
+    roundRect(c, x0, y0, w, top, px(WALL_CORNER_RADIUS_M));
+    c.fillStyle = RENDER_COLORS.wall;
+    c.fill();
+    const faceY = y0 + top, faceH = h - top - band;
+    // Window with lace curtains.
+    {
+        const wx = px(d.window.x), ww = px(d.window.w), wy = faceY + faceH * 0.12, wh = faceH * 0.78;
+        shape(c, RENDER_COLORS.woodDark, wx, wy, ww, wh, 4);
+        shape(c, RENDER_COLORS.water, wx + 4, wy + 4, ww - 8, wh - 8, 2);
+        line(c, wx + ww / 2, wy + 4, wx + ww / 2, wy + wh - 4, 2);
+        for (const side of [0, 1])
+        {
+            const cx = side ? wx + ww - 2 : wx + 2, dir = side ? -1 : 1;
+            c.beginPath();
+            c.moveTo(cx, wy - 2);
+            c.lineTo(cx + dir * ww * 0.3, wy - 2);
+            c.quadraticCurveTo(cx + dir * ww * 0.12, wy + wh * 0.5, cx + dir * ww * 0.2, wy + wh + 2);
+            c.lineTo(cx, wy + wh + 2);
+            c.closePath();
+            c.fillStyle = PALETTE.lace;
+            c.fill();
+            c.lineWidth = HOUSE_LINE_PX.detail;
+            c.strokeStyle = RENDER_COLORS.outline;
+            c.stroke();
+        }
+    }
+    // Framed picture: hills and a sun.
+    {
+        const pw = px(d.picture.w), ph = faceH * 0.66, pxx = px(d.picture.cx) - pw / 2, py = faceY + faceH * 0.16;
+        shape(c, RENDER_COLORS.wood, pxx, py, pw, ph, 3);
+        c.save();
+        roundRect(c, pxx + 5, py + 5, pw - 10, ph - 10, 2);
+        c.clip();
+        c.fillStyle = '#F7E3B5';
+        c.fillRect(pxx, py, pw, ph);
+        disc(c, pxx + pw * 0.72, py + ph * 0.38, ph * 0.13, PALETTE.saffron, false);
+        c.fillStyle = PALETTE.olive;
+        c.beginPath();
+        c.moveTo(pxx, py + ph);
+        c.quadraticCurveTo(pxx + pw * 0.3, py + ph * 0.35, pxx + pw * 0.6, py + ph * 0.8);
+        c.quadraticCurveTo(pxx + pw * 0.8, py + ph * 0.5, pxx + pw, py + ph * 0.7);
+        c.lineTo(pxx + pw, py + ph);
+        c.fill();
+        c.restore();
+        roundRect(c, pxx + 5, py + 5, pw - 10, ph - 10, 2);
+        c.lineWidth = HOUSE_LINE_PX.detail;
+        c.strokeStyle = RENDER_COLORS.outline;
+        c.stroke();
+    }
+    // Two çini plates on the wall: lace with a blue six-petal flower.
+    for (const pcx of d.plates)
+    {
+        const cx = px(pcx), cy = faceY + faceH * 0.48, rr = faceH * 0.26;
+        disc(c, cx, cy, rr, PALETTE.lace);
+        c.fillStyle = PALETTE.cini;
+        for (let i = 0; i < 6; i++)
+        {
+            const a = (i * Math.PI) / 3;
+            c.beginPath();
+            c.ellipse(cx + Math.cos(a) * rr * 0.42, cy + Math.sin(a) * rr * 0.42, rr * 0.3, rr * 0.16, a, 0, Math.PI * 2);
+            c.fill();
+        }
+        disc(c, cx, cy, rr * 0.16, PALETTE.saffron, false);
+    }
+    // Wall clock.
+    {
+        const cx = px(d.clock), cy = faceY + faceH * 0.45, rr = faceH * 0.3;
+        disc(c, cx, cy, rr, RENDER_COLORS.wood);
+        disc(c, cx, cy, rr * 0.78, PALETTE.lace);
+        line(c, cx, cy, cx, cy - rr * 0.55, 2);
+        line(c, cx, cy, cx + rr * 0.4, cy + rr * 0.1, 2);
+        disc(c, cx, cy, 2, RENDER_COLORS.outline, false);
     }
 }
 
@@ -454,22 +708,29 @@ function door(c: Ctx, d: Rect)
     disc(c, nx, ny, 1.2, PALETTE.ink, false);
 }
 
-/** The house at `scale` × PX_PER_M (scale 2 stays sharp when the canvas is scaled up later). */
-export function paintHouse(art: HouseArt, scale: number): HTMLCanvasElement
+/** What paintHouse reads from a map: the house's or the lobby's (FR-37). */
+export type PaintMap = Pick<MapData, 'width' | 'height' | 'rooms' | 'walls' | 'door'>;
+
+/**
+ * A map at `scale` × PX_PER_M (scale 2 stays sharp when the canvas is scaled up later): the
+ * house by default, or the lobby with its own rugs.
+ */
+export function paintHouse(art: HouseArt, scale: number, map: PaintMap = HOUSE_MAP, rugs: readonly Rect[] = RUGS_M): HTMLCanvasElement
 {
     const canvas = document.createElement('canvas');
-    canvas.width = Math.ceil(px(HOUSE_MAP.width) * scale);
-    canvas.height = Math.ceil(px(HOUSE_MAP.height) * scale);
+    canvas.width = Math.ceil(px(map.width) * scale);
+    canvas.height = Math.ceil(px(map.height) * scale);
     const c = canvas.getContext('2d')!;
     c.scale(scale, scale);
     c.lineJoin = 'round';
     c.lineCap = 'round';
-    for (const room of HOUSE_MAP.rooms) floor(c, room);
-    for (const r of RUGS_M) rug(c, r, art.kilim);
-    doorway(c, HOUSE_MAP.door);
-    for (const w of HOUSE_MAP.walls)
+    for (const room of map.rooms) floor(c, room);
+    for (const r of rugs) rug(c, r, art.kilim);
+    doorway(c, map.door);
+    for (const w of map.walls)
     {
         if (w.kind === 'furniture') furniture(c, w, art);
+        else if (w.name === 'back_wall') backWall(c, w);
         else
         {
             roundRect(c, px(w.x), px(w.y), px(w.w), px(w.h), px(WALL_CORNER_RADIUS_M));
@@ -477,6 +738,6 @@ export function paintHouse(art: HouseArt, scale: number): HTMLCanvasElement
             c.fill();
         }
     }
-    door(c, HOUSE_MAP.door);
+    door(c, map.door);
     return canvas;
 }

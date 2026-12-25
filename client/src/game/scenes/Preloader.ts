@@ -3,6 +3,7 @@ import {
     FONTS,
     HOUSE_RENDER_SCALE,
     KIT_RASTER_SCALE,
+    LOBBY_MAP,
     PLAYER_COLORS,
     PLATE_RENDER_RADIUS_M,
     PX_PER_M,
@@ -10,10 +11,13 @@ import {
 import { kitSvg, loadKit, svgImage, type KitName } from '../../art/kit';
 import { paintFoodPlate, paintHouse } from '../../art/house';
 import { alive } from '../characterTextures';
+import { session } from '../../net/session';
 
 /** Texture keys. Coat and shoes have one texture per player colour: `coat-0`, `shoes-3`… */
 export const TEX = {
     house: 'house',
+    /** FR-37: the lobby's living room. */
+    lobby: 'lobby',
     plate: 'plate',
     /** FR-36: the plate held out to a Guest, with cookies and lokum on it. */
     foodPlate: 'food-plate',
@@ -105,9 +109,14 @@ export class Preloader extends Scene
                 ITEM_VISUAL.shoes = visualBounds(shoes);
             }
         }));
-        if (alive(this.textures) && !this.textures.exists(TEX.house))
+        // FR-37: in the lobby, the living room; in a round, the house (only the one shown is painted).
+        const lobby = session.room?.phase === 'lobby';
+        const key = lobby ? TEX.lobby : TEX.house;
+        if (alive(this.textures) && !this.textures.exists(key))
         {
-            this.textures.addCanvas(TEX.house, paintHouse({ kilim, doily }, HOUSE_RENDER_SCALE));
+            this.textures.addCanvas(key, lobby
+                ? paintHouse({ kilim, doily }, HOUSE_RENDER_SCALE, LOBBY_MAP, LOBBY_MAP.rugs)
+                : paintHouse({ kilim, doily }, HOUSE_RENDER_SCALE));
         }
     }
 }

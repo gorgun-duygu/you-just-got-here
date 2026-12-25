@@ -152,3 +152,62 @@ describe('SnapshotBuffer: adaptive delay', () => {
     expect(sb.renderTime(7_000)).toBe(500 - 100);
   });
 });
+
+describe('SnapshotBuffer: a quiet lobby (FR-37)', () => {
+  // The server's side: a snapshot every tick while someone walks; when everyone stops, one last
+  // snapshot marked quiet and then nothing; when someone moves again, first a snapshot of the
+  // still room (now), then the ticks. Constant 30 ms latency: no jitter at all.
+  const TICK = 50, LAT = 30, SPEED = 2; // m/s
+  function run() {
+    const buf = new SnapshotBuffer(64, 100, 150);
+    let x = 0, tick = 0;
+    const frames: { local: number; x: number; margin: number | null; target: number; delay: number | null }[] = [];
+    const arrivals: [number, Snapshot][] = [];
+    const send = (t: number, quiet = false) => arrivals.push([t + LAT, { ...snap(++tick, t, [av('a', x)]), ...(quiet ? { quiet: true } : {}) }]);
+    for (let t = 1000; t <= 2000; t += TICK) { send(t, t === 2000); x += SPEED * TICK / 1000; }
+    x -= SPEED * TICK / 1000; // stood still at the last quiet snapshot's spot
+    send(12000); // wakes up: the still room first
+    for (let t = 12050; t <= 13000; t += TICK) { x += SPEED * TICK / 1000; send(t); }
+    let next = 0;
+    for (let local = 1000; local <= 13300; local += 16) {
+      while (next < arrivals.length && arrivals[next]![0] <= local) { buf.push(arrivals[next]![1], arrivals[next]![0]); next++; }
+      if (next === 0) continue;
+      frames.push({ local, x: buf.sample(local).get('a')!.x, margin: buf.marginMs(local), target: buf.targetDelayMs(), delay: buf.delayMs(local) });
+    }
+    return frames;
+  }
+
+  it('does not grow the delay over the pause', () => {
+    for (const f of run()) expect(f.target).toBe(100);
+  });
+
+  it('never reports running out while quiet', () => {
+    const frames = run();
+    const pause = frames.filter((f) => f.local > 2200 && f.local < 12000);
+    expect(pause.length).toBeGreaterThan(500);
+    for (const f of pause) expect(f.margin).toBeNull();
+    const walking = frames.filter((f) => (f.local > 1200 && f.local < 2000) || (f.local > 12200 && f.local < 13000));
+    for (const f of walking) expect(f.margin!).toBeGreaterThanOrEqual(0);
+  });
+
+  it('starts moving again without a jump or a slow slide', () => {
+    const frames = run();
+    let worst = 0;
+    for (let i = 1; i < frames.length; i++) worst = Math.max(worst, Math.abs(frames[i]!.x - frames[i - 1]!.x));
+    // 16 ms frames at 2 m/s: 0.032 m a frame; a jump would be a whole tick's move or more at once.
+    expect(worst).toBeLessThanOrEqual(SPEED * 0.016 * 1.05);
+    // Same delay after the pause as before it (no clock correction sliding the picture).
+    const before = frames.find((f) => f.local > 1900)!.delay!, after = frames.find((f) => f.local > 12500)!.delay!;
+    expect(Math.abs(after - before)).toBeLessThan(1);
+  });
+
+  it('a round started from an idle lobby begins with the normal delay', () => {
+    const buf = new SnapshotBuffer(64, 100, 150);
+    buf.push({ ...snap(1, 1000, [av('a', 0)]), quiet: true }, 1030);
+    buf.clear(); // round:start
+    buf.push(snap(1, 60_000, [av('a', 5)]), 60_030);
+    expect(buf.targetDelayMs()).toBe(100);
+    expect(buf.delayMs(60_030)).toBeCloseTo(100);
+    expect(buf.quiet()).toBe(false);
+  });
+});

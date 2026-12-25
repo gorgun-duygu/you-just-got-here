@@ -1,16 +1,18 @@
-import { useState, useSyncExternalStore } from 'react';
+import { useState, useSyncExternalStore, type ReactNode } from 'react';
 import { getSettings, setSetting, subscribeSettings } from '../settings';
 import { t } from '../i18n/t';
 import { useTouchMode } from './touchMode';
 
 // FR-28: a small ⚙ popover with the local sound and camera-shake switches (saved in this browser only).
 /** `inline`: sits in the play screen's right column instead of fixed at the top-right of the page. */
-export function SettingsButton({ inline = false }: { inline?: boolean }) {
+/** `before`: another round button at the start of the row (the phone lobby's ☰, FR-37). */
+export function SettingsButton({ inline = false, before }: { inline?: boolean; before?: ReactNode }) {
     const [open, setOpen] = useState(false);
     const settings = useSyncExternalStore(subscribeSettings, getSettings);
     return (
         <div className={inline ? 'settings inline' : 'settings'}>
             <div className="settings-row" data-cam-avoid="top">
+            {before}
             <FullscreenButton />
             <button
                 className="settings-btn"

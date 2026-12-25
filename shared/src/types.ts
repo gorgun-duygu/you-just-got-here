@@ -166,7 +166,7 @@ export interface InputMsg {
 }
 
 /** Animation state. `offered`: rooted by a plate offer; `eating`: accepted a plate; `frozen`: held by the stare (FR-13); `flattered`: Host after a compliment (FR-19). */
-export type Anim = 'idle' | 'walking' | 'offered' | 'eating' | 'frozen' | 'flattered';
+export type Anim = 'idle' | 'walking' | 'offered' | 'eating' | 'frozen' | 'flattered' | 'sitting';
 
 export interface AvatarState {
   id: string;
@@ -176,6 +176,8 @@ export interface AvatarState {
   /** Facing angle in radians. */
   facing: number;
   anim: Anim;
+  /** Lobby only (FR-37): the seat this player sits on (a name from LOBBY_MAP.seats), while `sitting`. */
+  seat?: string;
   /** While `offered`: refusal presses counted so far (0–3), for the prompt dots and bubbles. */
   refusals?: number;
   /** Guests only: fullness 0–4 (FR-11), for the HUD meter and the rounder avatar. */
@@ -213,6 +215,11 @@ export interface Snapshot {
    * minus any removed for being away too long (FR-17).
    */
   escapes: { count: number; guestsAtStart: number };
+  /**
+   * Lobby only (FR-37): the server sends nothing more until something changes (everyone stood
+   * still). The silence after it is not network trouble: clients don't count it as late.
+   */
+  quiet?: boolean;
 }
 
 /** `ev:guestEscaped` — a Guest got out (FR-07). */

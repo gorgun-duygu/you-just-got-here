@@ -28,6 +28,8 @@ export interface Look {
     eating: boolean;
     /** Frozen by the stare: the whole drawing turns a light icy blue. */
     frozen?: boolean;
+    /** Sitting on a lobby seat (FR-37): body and head lower, legs bent (side) or short (front). */
+    sitting?: boolean;
 }
 
 /** The frame every part is drawn in, and how big it is in the house (m). */
@@ -36,6 +38,8 @@ export const CHAR_FRAME = { w: 100, h: 150, widthM: CHARACTER_RENDER.widthM } as
 export const CHAR_GROUND_Y = 146;
 /** The top of the head (y): name tags and bubbles go above this. */
 export const CHAR_TOP_Y = 20;
+/** How far the body and head sink when sitting (frame units). */
+export const SIT_DROP = 20;
 /** The floor shadow under the feet (frame units); the facing pointer sits on its rim. */
 export const CHAR_SHADOW = { cx: 50, cy: 143, rx: 30, ry: 10 } as const;
 
@@ -173,7 +177,7 @@ function guestBody(l: Look): string {
         ? torsoSide(l.fullness, BELLY_Y, COAT_HEM, 1.5, true)
         : torsoFront(W.shoulder + 0.5, W.belly + 1.5, W.belly * 0.92, BELLY_Y, COAT_HEM);
     const sleeve = l.coat ? coat : 'url(#k)';
-    const a = arms(l.view, l.fullness, l.holding, 107);
+    const a = l.sitting && !l.holding ? sittingArms(l) : arms(l.view, l.fullness, l.holding, 107);
     const backElbows = l.view === 'back' && l.holding;
     // Sleeves are drawn over the body (full width, like the side view); only the elbows seen from
     // behind while holding a plate go behind it.
@@ -196,8 +200,35 @@ function guestBody(l: Look): string {
         }
     }
     if (l.coat) out += coatOver(l, coatTorso, coat);
+    if (l.sitting) out += lap(l);
     for (const arm of armFront) out += drawArm(arm);
     return out;
+}
+
+/**
+ * Sitting (in the body's own frame, before it sinks by SIT_DROP): seen from above, the thighs
+ * come towards us over the lower jumper. From the front, two thighs ending in knees; from the side,
+ * one thigh going forward (the far one just behind it). From the back the seat hides them.
+ */
+function lap(l: Look): string {
+    const edge = `stroke="${INK}" stroke-width="${SW}"`;
+    if (l.view === 'front') {
+        return `<rect x="32.5" y="103" width="17" height="19" rx="7.5" fill="${TROUSERS}" ${edge}/>`
+            + `<rect x="50.5" y="103" width="17" height="19" rx="7.5" fill="${TROUSERS}" ${edge}/>`;
+    }
+    if (l.view === 'side') {
+        return `<rect x="38" y="101" width="31" height="13" rx="6.5" fill="${shade(TROUSERS, 0.8)}" ${edge}/>`
+            + `<rect x="42" y="104" width="31" height="13" rx="6.5" fill="${TROUSERS}" ${edge}/>`;
+    }
+    return '';
+}
+
+/** Sitting arms: the hands rest on the knees (front) or the thigh (side). */
+function sittingArms(l: Look): [number, number, number, number][] {
+    const { shoulder: S } = widths(l.fullness);
+    if (l.view === 'side') return [[47, 79, 57, 104]];
+    if (l.view === 'front') return [[50 - S - 2, 78, 40, 108], [50 + S + 2, 78, 60, 108]];
+    return arms('back', l.fullness, false, 107);
 }
 
 /**
@@ -283,8 +314,10 @@ function hostBody(l: Look): string {
     return out;
 }
 
+const sunk = (l: Look, s: string) => (l.sitting ? `<g transform="translate(0 ${SIT_DROP})">${s}</g>` : s);
+
 export function bodySvg(l: Look): string {
-    return l.role === 'host' ? hostBody(l) : guestBody(l);
+    return sunk(l, l.role === 'host' ? hostBody(l) : guestBody(l));
 }
 
 // ---- legs and feet ----------------------------------------------------------------------------
@@ -314,8 +347,22 @@ function trouserLeg(x: number, far: boolean): string {
     return `<rect x="${f1(x - 6.2)}" y="108" width="12.4" height="29" rx="4" fill="${far ? shade(TROUSERS, 0.8) : TROUSERS}" stroke="${INK}" stroke-width="${SW}"/>`;
 }
 
+/**
+ * Sitting legs (the thighs are part of the body, see lap): from the front only the feet show
+ * under the knees; from the side the shin goes down to the foot; from the back the seat hides them.
+ */
+function sittingLeg(l: Look, id: Leg): string {
+    if (l.view === 'back') return '';
+    if (l.view === 'front') return foot(id === 'a' ? 41 : 59, 143, l, false);
+    const far = id === 'a';
+    const dx = far ? -4 : 0;
+    return `<rect x="${62 + dx}" y="${far ? 126 : 128}" width="11" height="13" rx="4" fill="${far ? shade(TROUSERS, 0.8) : TROUSERS}" stroke="${INK}" stroke-width="${SW}"/>`
+        + foot(66 + dx, far ? 140 : 142, l, true, far);
+}
+
 /** One leg with its foot (or both when `leg` is left out). */
 export function feetSvg(l: Look, leg?: Leg): string {
+    if (l.sitting && l.role === 'guest') return (['a', 'b'] as const).filter((id) => !leg || leg === id).map((id) => sittingLeg(l, id)).join('');
     const side = l.view === 'side';
     const legs: [Leg, number, number, number, boolean][] = side
         ? [['a', 44, 42, 140, true], ['b', 52, 53, 141, false]]
@@ -423,8 +470,8 @@ function hostHeadSide(eating: boolean): string {
 }
 
 export function headSvg(l: Look): string {
-    if (l.role === 'host') return l.view === 'front' ? hostHeadFront(l.eating) : l.view === 'back' ? hostHeadBack() : hostHeadSide(l.eating);
-    return l.view === 'front' ? guestHeadFront(l.eating) : l.view === 'back' ? guestHeadBack() : guestHeadSide(l.eating);
+    if (l.role === 'host') return sunk(l, l.view === 'front' ? hostHeadFront(l.eating) : l.view === 'back' ? hostHeadBack() : hostHeadSide(l.eating));
+    return sunk(l, l.view === 'front' ? guestHeadFront(l.eating) : l.view === 'back' ? guestHeadBack() : guestHeadSide(l.eating));
 }
 
 // ---- whole character (for the sheet; the game stacks the parts) ------------------------------

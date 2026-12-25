@@ -2,7 +2,7 @@ import { useEffect, useRef } from 'react';
 import { COUNTDOWN_MS, RECONNECT_GUEST_MS, RECONNECT_HOST_MS } from '@yjgh/shared';
 import { IRefPhaserGame, PhaserGame } from './PhaserGame';
 import { Home } from './ui/Home';
-import { Lobby } from './ui/Lobby';
+import { LobbyScreen } from './ui/LobbyScreen';
 import { RoleCard } from './ui/RoleCard';
 import { Hud } from './ui/Hud';
 import { Results } from './ui/Results';
@@ -84,7 +84,8 @@ function App()
     const turnPhone = touch && portrait && inRound;
 
     // FR-30: no pinch zoom during a round on a touch screen (Home and the lobby stay zoomable).
-    const lockZoom = touch && inRound;
+    // FR-37: also in the walkable lobby on a phone held sideways (the joystick).
+    const lockZoom = touch && (inRound || (room?.phase === 'lobby' && phone && !portrait));
     useEffect(() => {
         const meta = document.querySelector<HTMLMetaElement>('meta[name="viewport"]');
         if (!meta || !lockZoom) return;
@@ -97,7 +98,7 @@ function App()
     if (!room || !me) {
         screen = <Home error={error} connected={connected} onResult={applyJoin} />;
     } else if (room.phase === 'lobby') {
-        screen = <Lobby room={room} me={me} error={error} onLeave={leave} />;
+        screen = <LobbyScreen room={room} me={me} error={error} onLeave={leave} />;
     } else if (room.phase === 'countdown') {
         const hostId = round?.hostId ?? room.hostId;
         screen = hostId
@@ -141,7 +142,8 @@ function App()
             {turnPhone && <TurnPhone />}
             <DebugOverlay />
             {/* In a round, ⚙ sits in the right column instead (see above). */}
-            {!(room && me && (room.phase === 'playing' || room.phase === 'results')) && <SettingsButton />}
+            {/* In the lobby, LobbyScreen places it (the phone's corner has the ☰ menu too, FR-37). */}
+            {!(room && me && (room.phase === 'playing' || room.phase === 'results' || room.phase === 'lobby')) && <SettingsButton />}
             {room && me && <MicPrompt />}
             {reconnectingSince !== null && !connected && (
                 <Reconnecting since={reconnectingSince} keepMs={keepMs} idle={idleDropped} />

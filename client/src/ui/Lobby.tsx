@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import { createPortal } from 'react-dom';
 import {
     MAX_PLAYERS,
     MIN_PLAYERS,
@@ -11,24 +12,35 @@ import {
 } from '@yjgh/shared';
 import { setReady, startRound } from '../net/socket';
 import { inviteUrl } from '../net/invite';
-import { isTouchMode } from './touchMode';
 import { t } from '../i18n/t';
+import { useInvite, type Invite } from './useInvite';
 import { PlayerVoice, SelfMic } from './Voice';
 import { HowToPlay } from './HowToPlay';
+
+/**
+ * FR-37: where the panel sits. `list`: today's lobby on its own (while the room's art loads, and
+ * on a phone held upright). `side`: next to the walkable room on a computer (narrower, the
+ * volume slider under the name). `drawer`: in the phone's ☰ drawer over the room.
+ */
+export type LobbyVariant = 'list' | 'side' | 'drawer';
 
 interface Props {
     room: RoomState;
     me: string;
     error: ErrorMsg | null;
     onLeave: () => void;
+    variant?: LobbyVariant;
+    /** Shared with the phone's code chip, so a blocked clipboard shows the link here. */
+    invite?: Invite;
+    /** Phone held upright: a hint to turn it to walk around. */
+    turnHint?: boolean;
 }
 
-export function Lobby({ room, me, error, onLeave }: Props) {
-    const [copied, setCopied] = useState(false);
-    const [linkCopied, setLinkCopied] = useState(false);
-    /** Shown only if the clipboard is blocked: the link in a field, selected, to copy by hand. */
-    const [linkShown, setLinkShown] = useState(false);
+export function Lobby({ room, me, error, onLeave, variant = 'list', invite: shared, turnHint = false }: Props) {
+    const own = useInvite(room.code);
+    const { copied, linkCopied, linkShown, copyCode, shareLink } = shared ?? own;
     const [howTo, setHowTo] = useState(false);
+    const twoLine = variant !== 'list';
 
     const self = room.players.find((p) => p.id === me);
     const isCreator = room.creatorId === me;
@@ -42,39 +54,8 @@ export function Lobby({ room, me, error, onLeave }: Props) {
             ? t('lobby.waitingReady')
             : t('lobby.needPlayers', { min: room.minPlayers, guests: Math.max(room.minPlayers - 1, 0) });
 
-    const copyCode = async () => {
-        try {
-            await navigator.clipboard.writeText(room.code);
-            setCopied(true);
-            setTimeout(() => setCopied(false), 1500);
-        } catch {
-            // Clipboard can be blocked (e.g. insecure context); the code is still on screen.
-        }
-    };
-
-    // Phones: the system share menu (WhatsApp, Messages…). Desktop: copy the full link.
-    const shareLink = async () => {
-        const url = inviteUrl(room.code);
-        if (isTouchMode() && typeof navigator.share === 'function') {
-            try {
-                await navigator.share({ title: t('share.title'), text: t('share.text', { code: room.code }), url });
-                return;
-            } catch (e) {
-                if ((e as Error)?.name === 'AbortError') return; // the player closed the menu
-                // share failed for another reason: fall back to copying
-            }
-        }
-        try {
-            await navigator.clipboard.writeText(url);
-            setLinkCopied(true);
-            setTimeout(() => setLinkCopied(false), 2000);
-        } catch {
-            setLinkShown(true);
-        }
-    };
-
     return (
-        <div className="panel lobby">
+        <div className={`panel lobby ${variant}`}>
             <div className="room-code">
                 <span className="label">{t('lobby.roomCode')}</span>
                 <span className="code" aria-label={t('lobby.roomCode')}>{room.code}</span>
@@ -109,7 +90,7 @@ export function Lobby({ room, me, error, onLeave }: Props) {
                 {room.players.map((p) => {
                     const isRoomCreator = p.id === room.creatorId;
                     return (
-                        <li key={p.id} className={p.id === me ? 'me' : undefined}>
+                        <li key={p.id} className={[p.id === me && 'me', twoLine && 'two-line'].filter(Boolean).join(' ') || undefined}>
                             <span className="dot" style={{ background: PLAYER_COLORS[p.colorIndex] }} aria-hidden>
                                 {initialOf(p.nickname)}
                             </span>
@@ -150,12 +131,16 @@ export function Lobby({ room, me, error, onLeave }: Props) {
                         <p className="hint">{t('lobby.waitingCreator', { name: creator?.nickname ?? '…' })}</p>
                     </>
                 )}
-                <button className="button" onClick={() => setHowTo(true)}>{t('how.open')}</button>
-                <button className="button link" onClick={onLeave}>{t('lobby.leave')}</button>
+                <div className="lobby-more">
+                    <button className="button" onClick={() => setHowTo(true)}>{t('how.open')}</button>
+                    <button className="button link" onClick={onLeave}>{t('lobby.leave')}</button>
+                </div>
             </div>
 
+            {turnHint && <p className="hint turn-hint">{t('lobby.turnToWalk')}</p>}
             {error && <p className="error" role="alert">{t(`error.${error.code}`, { min: room.minPlayers, guests: Math.max(room.minPlayers - 1, 0) })}</p>}
-            {howTo && <HowToPlay onClose={() => setHowTo(false)} />}
+            {/* On top of everything, also when the panel is in the closed phone drawer. */}
+            {howTo && createPortal(<HowToPlay onClose={() => setHowTo(false)} />, document.body)}
         </div>
     );
 }

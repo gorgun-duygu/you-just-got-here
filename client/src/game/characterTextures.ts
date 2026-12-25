@@ -12,7 +12,7 @@ export const VIEWS: readonly View[] = ['front', 'back', 'side'];
 
 /** The texture key for one part of a look: only what changes that part is in it. */
 export function partKey(part: Part, l: Look): string {
-    const fz = l.frozen ? '|ice' : '';
+    const fz = (l.frozen ? '|ice' : '') + (l.sitting ? '|sit' : '');
     if (part === 'head') return `ch|head|${l.role}|${l.view}|${l.eating ? 'eat' : ''}${fz}`;
     if (part === 'body') {
         if (l.role === 'host') return `ch|body|host|${l.view}|${l.holding ? 'hold' : ''}${fz}`;

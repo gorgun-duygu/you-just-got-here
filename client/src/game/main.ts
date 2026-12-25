@@ -14,6 +14,10 @@ const config: Phaser.Types.Core.GameConfig = {
     height: HOUSE_MAP.height * PX_PER_M * GAME_RENDER_SCALE,
     parent: 'game-container',
     backgroundColor: RENDER_COLORS.page,
+    // Sounds play through our own audio module (audio/sfx.ts), never Phaser's: no sound manager,
+    // so no AudioContext per game (the lobby and each round make a new game) and no late
+    // suspend/resume on a closed context when the tab becomes visible (an "Uncaught (in promise)").
+    audio: { noAudio: true },
     scale: {
         mode: Scale.FIT,
         autoCenter: Scale.CENTER_BOTH,

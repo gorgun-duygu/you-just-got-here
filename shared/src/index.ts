@@ -21,3 +21,5 @@ export * from './interp';
 export * from './netStats';
 export * from './hud';
 export * from './results';
+export * from './language';
+export * from './kick';

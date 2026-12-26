@@ -518,6 +518,10 @@ export const NAME_TAG_COLORS = {
 /** FR-03: 1 Host + 2 Guests. With 2 Guests the win rule (more than half) means both must escape. */
 export const MIN_PLAYERS = 3;
 export const MAX_PLAYERS = 6;
+/** Kick: a player the room creator removed from the lobby can't rejoin that room for this long (ms). */
+export const KICK_BAN_MS = 10 * 60_000;
+/** Home re-counts the minutes left of a kick ban this often (ms). */
+export const KICK_WAIT_TICK_MS = 15_000;
 /** Lobby hint only: below this many players the lobby says "Best with … or more" (Start still works). */
 export const RECOMMENDED_PLAYERS = 4;
 

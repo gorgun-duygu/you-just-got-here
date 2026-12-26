@@ -5,6 +5,7 @@ import {
     type ErrorMsg,
     type GuestEscapedMsg,
     type JoinResult,
+    type KickedMsg,
     type RoomState,
     type RoundEndMsg,
     type RoundStartMsg,
@@ -13,6 +14,7 @@ import { rejoinSaved, socket } from '../net/socket';
 import { setMe } from '../net/session';
 import { syncVoice } from '../net/voice';
 import { clearResume, loadResume } from '../net/resume';
+import { noteKicked, rememberKick } from '../net/kicked';
 
 export interface RoomView {
     /** My player id in the room, or null before create/join. */
@@ -77,6 +79,17 @@ export function useRoom() {
         const onEscaped = (msg: GuestEscapedMsg) =>
             setView((v) => (msg.guestId === v.me ? { ...v, escapedMe: true } : v));
         const onError = (error: ErrorMsg) => setView((v) => ({ ...v, error }));
+        // Kick: the room creator removed us. Remember it in this browser (any tab, any nickname),
+        // forget the place, and go back to Home with the message.
+        const onKicked = (msg: KickedMsg) => {
+            rememberKick(msg.code, msg.banMs);
+            noteKicked(msg.code);
+            clearResume();
+            setMe(null);
+            setView((v) => ({ ...v, ...LEFT, error: { code: 'KICKED' } }));
+            socket.disconnect(); // a fresh connection, as after Leave (voice and snapshots stop)
+            socket.connect();
+        };
         const onAfk = (msg: AfkPromptMsg) => setView((v) => ({ ...v, afkUntil: performance.now() + msg.dropInMs }));
         // FR-17: on every (re)connect, take back the place this tab had, if any.
         const onConnect = () => {
@@ -106,6 +119,7 @@ export function useRoom() {
         socket.on(S2C.GuestEscaped, onEscaped);
         socket.on(S2C.Error, onError);
         socket.on(S2C.AfkPrompt, onAfk);
+        socket.on(S2C.Kicked, onKicked);
         socket.on('connect', onConnect);
         if (socket.connected) onConnect();
         socket.on('disconnect', onDisconnect);
@@ -116,6 +130,7 @@ export function useRoom() {
             socket.off(S2C.GuestEscaped, onEscaped);
             socket.off(S2C.Error, onError);
             socket.off(S2C.AfkPrompt, onAfk);
+            socket.off(S2C.Kicked, onKicked);
             socket.off('connect', onConnect);
             socket.off('disconnect', onDisconnect);
         };

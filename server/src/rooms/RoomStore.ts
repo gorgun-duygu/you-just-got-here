@@ -45,6 +45,8 @@ export interface Room {
   phase: Phase;
   /** Join order. */
   players: Player[];
+  /** Kick: session token → server ms when its ban ends. Lives as long as the room. */
+  bans: Map<string, number>;
   /** Set when the last player leaves; the sweep deletes the room after ROOM_EMPTY_TTL_MS. */
   emptySince?: number;
   /** Rounds started so far. */
@@ -83,7 +85,7 @@ export class RoomStore {
 
   create(): Room {
     const code = generateRoomCode((c) => this.rooms.has(c));
-    const room: Room = { id: randomUUID(), code, creatorId: '', phase: 'lobby', players: [], roundNo: 0, hostOrder: [] };
+    const room: Room = { id: randomUUID(), code, creatorId: '', phase: 'lobby', players: [], roundNo: 0, hostOrder: [], bans: new Map() };
     this.rooms.set(code, room);
     return room;
   }

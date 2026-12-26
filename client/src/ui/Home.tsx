@@ -2,6 +2,7 @@ import { useEffect, useState, type FormEvent } from 'react';
 import {
     MAX_PLAYERS,
     NICKNAME_MAX_LEN,
+    KICK_WAIT_TICK_MS,
     PEEK_REPEAT_MS,
     inviteCode,
     type RoomPeekRes,
@@ -16,6 +17,8 @@ import { t } from '../i18n/t';
 import { Credits } from './Credits';
 import { HowToPlay } from './HowToPlay';
 import { useSamsungDarkTip } from './samsungDark';
+import { LanguagePicker } from './LanguagePicker';
+import { kickMinutesLeft, lastKickedRoom } from '../net/kicked';
 
 
 interface Props {
@@ -48,6 +51,22 @@ function useInvite(connected: boolean) {
     return { invite, peek };
 }
 
+/**
+ * Kick: minutes until this browser may join the room typed in (or, with an empty field, the one it
+ * was just removed from), ticking down while Home is open.
+ */
+function useKickWait(code: string): { code: string; minutes: number } {
+    const [, tick] = useState(0);
+    const shown = code.length === ROOM_CODE_LENGTH ? code : lastKickedRoom() ?? code;
+    const minutes = kickMinutesLeft(shown);
+    useEffect(() => {
+        if (minutes <= 0) return;
+        const id = setInterval(() => tick((n) => n + 1), KICK_WAIT_TICK_MS);
+        return () => clearInterval(id);
+    }, [minutes > 0]);
+    return { code: shown, minutes };
+}
+
 export function Home({ error, connected, onResult }: Props) {
     const { invite, peek } = useInvite(connected);
     const [nickname, setNickname] = useState('');
@@ -55,7 +74,9 @@ export function Home({ error, connected, onResult }: Props) {
     // The invite's state only counts while the code field still holds the invite's code.
     const status = invite && code === invite ? peek?.status : undefined;
     const returning = status === 'returning';
-    const blocked = status === 'full' || status === 'playing' || status === 'gone';
+    // Kick: this browser was removed from the room in the code field (any tab, any nickname).
+    const kickWait = useKickWait(code);
+    const blocked = status === 'full' || status === 'playing' || status === 'gone' || status === 'kicked' || kickWait.minutes > 0;
 
     // Welcome back: fill in the nickname this place belongs to (unless the player already typed one).
     useEffect(() => {
@@ -87,7 +108,9 @@ export function Home({ error, connected, onResult }: Props) {
         join();
     };
 
-    const note = invite && code === invite && status && status !== 'limited'
+    const note = kickWait.minutes > 0
+        ? t('kick.blocked', { code: kickWait.code, minutes: kickWait.minutes })
+        : invite && code === invite && status && status !== 'limited'
         ? status === 'returning'
             ? t('invite.returning', { name: peek?.nickname ?? nickname })
             : t(`invite.${status}`, { code: invite, max: MAX_PLAYERS })
@@ -105,6 +128,7 @@ export function Home({ error, connected, onResult }: Props) {
 
     const links = (
         <>
+            <LanguagePicker className="home-lang" />
             <div className="home-links">
                 <button className="link-btn" onClick={() => setHowTo(true)}>{t('how.open')}</button>
                 <button className="link-btn" onClick={() => setCredits(true)}>{t('home.credits')}</button>
@@ -166,7 +190,9 @@ export function Home({ error, connected, onResult }: Props) {
             {invited && createBtn}
 
             {!connected && <p className="hint">{t('conn.offline')}</p>}
-            {error && <p className="error" role="alert">{t(`error.${error.code}`)}</p>}
+            {error && !(error.code === 'KICKED' && kickWait.minutes > 0) && (
+                <p className="error" role="alert">{t(`error.${error.code}`, { code: kickWait.code, minutes: kickWait.minutes })}</p>
+            )}
             {links}
         </div>
     );

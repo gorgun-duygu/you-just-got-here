@@ -10,7 +10,7 @@ import {
     type ErrorMsg,
     type RoomState,
 } from '@yjgh/shared';
-import { setReady, startRound } from '../net/socket';
+import { setReady, startRound, kickPlayer } from '../net/socket';
 import { inviteUrl } from '../net/invite';
 import { t } from '../i18n/t';
 import { useInvite, type Invite } from './useInvite';
@@ -40,6 +40,7 @@ export function Lobby({ room, me, error, onLeave, variant = 'list', invite: shar
     const own = useInvite(room.code);
     const { copied, linkCopied, linkShown, copyCode, shareLink } = shared ?? own;
     const [howTo, setHowTo] = useState(false);
+    const [confirmKick, setConfirmKick] = useState<string | null>(null);
     const twoLine = variant !== 'list';
 
     const self = room.players.find((p) => p.id === me);
@@ -90,7 +91,7 @@ export function Lobby({ room, me, error, onLeave, variant = 'list', invite: shar
                 {room.players.map((p) => {
                     const isRoomCreator = p.id === room.creatorId;
                     return (
-                        <li key={p.id} className={[p.id === me && 'me', twoLine && 'two-line'].filter(Boolean).join(' ') || undefined}>
+                        <li key={p.id} className={[p.id === me && 'me', twoLine && 'two-line', confirmKick === p.id && 'confirming'].filter(Boolean).join(' ') || undefined}>
                             <span className="dot" style={{ background: PLAYER_COLORS[p.colorIndex] }} aria-hidden>
                                 {initialOf(p.nickname)}
                             </span>
@@ -105,8 +106,20 @@ export function Lobby({ room, me, error, onLeave, variant = 'list', invite: shar
                                     : <span className={p.isReady ? 'status ready' : 'status'}>
                                         {p.isReady ? `✓ ${t('lobby.ready')}` : t('lobby.notReady')}
                                     </span>}
+                                {/* Kick: the room creator can remove anyone else, after a confirm step. */}
+                                {isCreator && p.id !== me && (
+                                    <button className="kick-btn" aria-label={t('kick.remove', { name: p.nickname })} title={t('kick.remove', { name: p.nickname })}
+                                        aria-expanded={confirmKick === p.id} onClick={() => setConfirmKick((id) => (id === p.id ? null : p.id))}>✕</button>
+                                )}
                             </span>
-                            {p.id === me ? <SelfMic /> : <PlayerVoice id={p.id} name={p.nickname} withVolume />}
+                            {/* The confirm step takes the voice control's place, so the row never grows or moves. */}
+                            {confirmKick === p.id ? (
+                                <div className="kick-confirm" role="alertdialog" aria-label={t('kick.confirm', { name: p.nickname })}>
+                                    <span className="kick-q">{t('kick.confirm', { name: p.nickname })}</span>
+                                    <button className="button small danger" onClick={() => { kickPlayer(p.id); setConfirmKick(null); }}>{t('kick.yes')}</button>
+                                    <button className="button small" autoFocus onClick={() => setConfirmKick(null)}>{t('kick.no')}</button>
+                                </div>
+                            ) : p.id === me ? <SelfMic /> : <PlayerVoice id={p.id} name={p.nickname} withVolume />}
                         </li>
                     );
                 })}

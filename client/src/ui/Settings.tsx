@@ -2,6 +2,7 @@ import { useState, useSyncExternalStore, type ReactNode } from 'react';
 import { getSettings, setSetting, subscribeSettings } from '../settings';
 import { t } from '../i18n/t';
 import { useTouchMode } from './touchMode';
+import { LanguagePicker } from './LanguagePicker';
 
 // FR-28: a small ⚙ popover with the local sound and camera-shake switches (saved in this browser only).
 /** `inline`: sits in the play screen's right column instead of fixed at the top-right of the page. */
@@ -29,6 +30,7 @@ export function SettingsButton({ inline = false, before }: { inline?: boolean; b
             {open && (
                 <div className="panel settings-pop" role="dialog" aria-label={t('settings.title')}>
                     <h2>{t('settings.title')}</h2>
+                    <LanguagePicker />
                     <label className="toggle">
                         <input type="checkbox" checked={settings.sound} onChange={(e) => setSetting('sound', e.target.checked)} />
                         <span>{t('settings.sound')}</span>

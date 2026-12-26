@@ -1,5 +1,7 @@
 // Socket.io event names (PRD §12.5). Client and server use only these constants.
 import type {
+  KickReq,
+  KickedMsg,
   AfkPromptMsg,
   ComplimentMsg,
   CreateRoomReq,
@@ -40,6 +42,7 @@ export const C2S = {
   RoomStart: 'room:start',
   RoomAgain: 'room:again',
   RoomToLobby: 'room:toLobby',
+  /** Kick: the room creator removes a player from the lobby (not in PRD §12.5's payloads). */
   RoomKick: 'room:kick',
   Input: 'input',
   /** Not in PRD §12.5 (which has PeerJS's voice:peerId): a WebRTC offer/answer/ICE candidate for one player (FR-16). */
@@ -73,6 +76,8 @@ export const S2C = {
   /** Not in PRD §12.5: FR-17's "Still there?" prompt, to one idle player. */
   AfkPrompt: 'net:afk',
   RoundEnd: 'round:end',
+  /** Not in PRD §12.5: to the player the room creator removed from the lobby (Kick). */
+  Kicked: 'room:kicked',
   Error: 'error',
 } as const;
 
@@ -93,6 +98,7 @@ export interface ClientToServerEvents {
   [C2S.RoomAgain]: () => void;
   /** Creator, on the results screen: everyone back to the lobby (FR-15). */
   [C2S.RoomToLobby]: () => void;
+  [C2S.RoomKick]: (req: KickReq) => void;
   [C2S.Input]: (msg: InputMsg) => void;
   [C2S.VoiceSignal]: (msg: VoiceSignalOut) => void;
   [C2S.VoiceIce]: (ack: (msg: IceServersMsg) => void) => void;
@@ -116,5 +122,6 @@ export interface ServerToClientEvents {
   [S2C.VoiceSignal]: (msg: VoiceSignalIn) => void;
   [S2C.AfkPrompt]: (msg: AfkPromptMsg) => void;
   [S2C.RoundEnd]: (msg: RoundEndMsg) => void;
+  [S2C.Kicked]: (msg: KickedMsg) => void;
   [S2C.Error]: (err: ErrorMsg) => void;
 }

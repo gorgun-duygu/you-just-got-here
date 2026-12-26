@@ -286,6 +286,7 @@ input:focus { outline: 3px solid var(--saffron); outline-offset: 1px; }
 .ability.filling .ring-bg { stroke: var(--cream); }
 .ability.filling .ring-fg { stroke: var(--olive); }
 .ring text { fill: var(--ink); font-weight: 800; font-size: 15px; }
+.ring text.glyph { font-size: 24px; fill: var(--kilim); } /* the compliment's ♥, about as big as the kit icons */
 
 /* FR-19: the Host's "Flattered!" banner, in the left column while a compliment blocks her abilities. */
 .hud-banner {
@@ -896,3 +897,45 @@ kbd.keycap {
 /* Room for the hint under the room, so it never covers the door. */
 .lobby-screen.walk:not(.phone-walk) .lobby-room #game-container { bottom: 30px; }
 .lobby-room .walk-hint { bottom: 0; margin: 0; }
+
+/* Kick: the creator's ✕ on other players' rows; its confirm step stands where the voice control was. */
+.kick-btn {
+    flex: none; width: 26px; height: 26px; margin-left: 8px; border-radius: 50%; display: inline-grid; place-items: center;
+    background: var(--lace); color: var(--kilim); border: 2px solid var(--walnut); font: inherit; font-weight: 800; font-size: 0.8rem; cursor: pointer;
+}
+.kick-btn:hover, .kick-btn[aria-expanded="true"] { background: var(--kilim); color: var(--lace); }
+.kick-btn:focus-visible { outline: 3px solid var(--saffron); outline-offset: 2px; }
+.players li > .kick-confirm {
+    display: flex; flex-wrap: nowrap; align-items: center; gap: 6px; min-width: 0; justify-self: stretch;
+    font-size: 0.8rem; font-weight: 700; line-height: 1.15;
+}
+/* Up to two short lines, never taller than the volume slider's row. */
+/* As tall as the voice control it replaces (its round button), so the row keeps its height. */
+.players li > .kick-confirm { min-height: 34px; }
+.lobby.side .players li.two-line > .kick-confirm, #app.phone .lobby .players li > .kick-confirm { min-height: 30px; }
+.kick-confirm > .kick-q { flex: 1 1 auto; min-width: 0; overflow: hidden; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow-wrap: anywhere; }
+.kick-confirm > .button.small { flex: none; padding: 3px 10px; font-size: 0.8rem; line-height: 1.2; box-shadow: 0 2px 0 var(--walnut); }
+/* One-line rows (phone drawer, narrow list): the question takes the name's place too; its text names the player. */
+.players li.confirming:not(.two-line) > .name,
+.players li.confirming:not(.two-line) > .row-status { display: none; }
+.players li.confirming:not(.two-line) > .kick-confirm { grid-column: 2 / -1; grid-row: 1 / -1; }
+.button.danger { background: var(--kilim); color: var(--lace); }
+
+/* FR-21: English | Türkçe. */
+.lang-picker { display: inline-flex; align-self: center; border: 2px solid var(--walnut); border-radius: 999px; overflow: hidden; background: var(--lace); }
+.lang-btn { font: inherit; font-weight: 700; font-size: 0.875rem; padding: 4px 12px; border: none; background: none; color: var(--walnut); cursor: pointer; }
+.lang-btn + .lang-btn { border-left: 2px solid var(--walnut); }
+.lang-btn.on { background: var(--saffron); color: var(--ink); }
+.lang-btn:focus-visible { outline: 3px solid var(--cini); outline-offset: -3px; }
+.settings-pop .lang-picker { align-self: flex-start; }
+
+/* The room's place while its art is drawn: the room's shape in floor colours, no spinner. */
+.room-placeholder { position: absolute; inset: 0; z-index: 3; display: grid; place-items: center; background: var(--cream); pointer-events: none; container-type: size; }
+.lobby-screen.walk:not(.phone-walk) .room-placeholder { bottom: 30px; }
+.room-placeholder-box {
+    /* As big as fits, 12 : 7 like the room. */
+    width: min(100cqw, 100cqh * 12 / 7); aspect-ratio: 12 / 7; display: grid; place-items: center; box-sizing: border-box;
+    border: 10px solid var(--walnut); border-radius: 4px; background: var(--lace);
+    color: var(--muted); font-weight: 700;
+}
+.lobby-screen.phone-walk .room-placeholder-box { border-width: 6px; }

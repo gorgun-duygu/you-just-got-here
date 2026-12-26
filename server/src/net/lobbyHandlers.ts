@@ -41,6 +41,11 @@ import {
   type JoinResult,
   type RoundResult,
   type ServerToClientEvents,
+  KICK_BAN_MS,
+  banUntil,
+  isBanned,
+  kickRefusal,
+  pruneBans,
 } from '@yjgh/shared';
 import {
   createSim, drainEvents, markAway, markBack, roundResult, roundSummary, startClock, stepSim, stopSim,
@@ -58,19 +63,6 @@ interface SocketData {
 export type GameServer = Server<ClientToServerEvents, ServerToClientEvents, never, SocketData>;
 type GameSocket = Socket<ClientToServerEvents, ServerToClientEvents, never, SocketData>;
 
-// Player-facing wording from PRD FR-02 / FR-03.
-const MESSAGES: Record<ErrorCode, string> = {
-  ROOM_NOT_FOUND: 'Room not found',
-  ROOM_FULL: 'Room is full',
-  ROUND_IN_PROGRESS: 'Round in progress — try again in a moment',
-  INVALID_NICKNAME: 'Nickname must be 2–16 characters',
-  INVALID_CODE: 'Room codes are 4 letters',
-  NOT_CREATOR: 'Only the room creator can do that',
-  CANNOT_START: 'Not everyone is ready yet',
-  TOO_FEW_PLAYERS: 'Not enough players',
-  RATE_LIMITED: 'Too many tries — wait a minute',
-};
-
 /** Same machine: local dev and the e2e bots open many rooms quickly, so they skip the join limit. */
 const LOOPBACK = new Set(['127.0.0.1', '::1', '::ffff:127.0.0.1']);
 
@@ -84,7 +76,7 @@ function clientIp(socket: GameSocket): string {
   return socket.handshake.address;
 }
 
-const err = (code: ErrorCode): ErrorMsg => ({ code, message: MESSAGES[code] });
+const err = (code: ErrorCode): ErrorMsg => ({ code }); // FR-21: a code, worded by each client
 const nameOf = (room: Room, id: string): string => room.players.find((p) => p.id === id)?.nickname ?? id;
 const fail = (code: ErrorCode): JoinResult => ({ ok: false, error: err(code) });
 
@@ -424,6 +416,9 @@ export function registerLobbyHandlers(
       if (!code) return ack(fail('INVALID_CODE'));
       const room = store.get(code);
       if (!room) return ack(fail('ROOM_NOT_FOUND'));
+      // Kick: a removed player's token stays out of this room until the ban ends.
+      pruneBans(room.bans, Date.now());
+      if (isSessionToken(req?.token) && isBanned(room.bans.get(req.token), Date.now())) return ack(fail('KICKED'));
       // FR-17: a known token takes the player's place back, in any phase.
       const returning = isSessionToken(req?.token) ? room.players.find((p) => p.token === req.token) : undefined;
       if (returning) {
@@ -477,6 +472,32 @@ export function registerLobbyHandlers(
       const tooFew = againError(room.players.length, minPlayers);
       if (tooFew) return socket.emit(S2C.Error, err(tooFew));
       startRound(room); // no Ready check: everyone just played
+    });
+
+    // Kick: the room creator removes a player from the lobby. The player is told, leaves the
+    // room, and their token is banned for KICK_BAN_MS (their browser remembers it too).
+    socket.on(C2S.RoomKick, (req) => {
+      const room = socket.data.roomCode ? store.get(socket.data.roomCode) : undefined;
+      const by = socket.data.playerId;
+      if (!room || !by) return;
+      const targetId = typeof req?.playerId === 'string' ? req.playerId : '';
+      const refused = kickRefusal(room, by, targetId);
+      if (refused === 'NOT_CREATOR') return socket.emit(S2C.Error, err('NOT_CREATOR'));
+      if (refused) return; // not in the lobby, themselves, or already gone
+      const target = room.players.find((p) => p.id === targetId)!;
+      const now = Date.now();
+      pruneBans(room.bans, now);
+      room.bans.set(target.token, banUntil(now));
+      const sock = io.sockets.sockets.get(target.socketId);
+      if (sock) {
+        sock.emit(S2C.Kicked, { code: room.code, banMs: KICK_BAN_MS });
+        sock.leave(room.code);
+        sock.data = {};
+      }
+      clearTimeout(target.awayTimer);
+      store.removePlayer(room, target.id);
+      console.log(`[room ${room.code}] ${target.nickname} removed by the creator (${room.players.length} players)`);
+      broadcast(room);
     });
 
     socket.on(C2S.RoomToLobby, () => {

@@ -24,8 +24,8 @@ interface Props {
  * right. A phone held sideways: the room fills the screen, with the room code, the menu, the
  * joystick and Ready/Start floating in its corners; the rest of the panel in a ☰ drawer. A phone
  * held upright: today's list lobby, with a hint to turn it.
- * While the room's art is still being drawn, the list lobby shows (people can already get ready,
- * share the link and talk); then the same panel moves aside, so nothing in it is lost.
+ * The layout is there from the first frame: while the room's art is still being drawn, a calm
+ * placeholder stands where the room will be, and the panel (Ready, sharing, voice) already works.
  */
 export function LobbyScreen({ room, me, error, onLeave }: Props) {
     const phone = useSmallTouch();
@@ -38,7 +38,7 @@ export function LobbyScreen({ room, me, error, onLeave }: Props) {
     useEffect(() => { if (!walkable) setRoomShown(false); }, [walkable]);
     useEffect(() => () => clearTouchInput(), []);
 
-    const walk = walkable && roomShown;
+    const walk = walkable;
     const phoneWalk = walk && phone;
     const variant = !walk ? 'list' : phone ? 'drawer' : 'side';
     const cls = ['lobby-screen', walk && 'walk', phoneWalk && 'phone-walk', drawer && phoneWalk && 'drawer-open'].filter(Boolean).join(' ');
@@ -47,6 +47,11 @@ export function LobbyScreen({ room, me, error, onLeave }: Props) {
             {walkable && (
                 <div className="lobby-room">
                     <PhaserGame currentActiveScene={() => setRoomShown(true)} />
+                    {!roomShown && (
+                        <div className="room-placeholder" aria-live="polite">
+                            <div className="room-placeholder-box"><span>{t('lobby.roomLoading')}</span></div>
+                        </div>
+                    )}
                     {walk && !touch && <WalkHint />}
                 </div>
             )}

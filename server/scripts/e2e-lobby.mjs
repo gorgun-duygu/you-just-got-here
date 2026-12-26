@@ -49,5 +49,39 @@ check('start succeeds -> countdown', B.last.phase === 'countdown' && F.last.phas
 const late = await ack(G, 'room:join', { code, nickname: 'Gul' });
 check('join mid-round -> ROUND_IN_PROGRESS', !late.ok && late.error.code === 'ROUND_IN_PROGRESS');
 
+// Kick: only in the lobby. This room is counting down: the creator can't remove anyone now.
+const kickedEvents = [];
+C.on('room:kicked', (m) => kickedEvents.push(m));
+B.emit('room:kick', { playerId: C.last.players.find((p) => p.nickname === 'Cem')?.id ?? '' }); await wait(200);
+check('kick outside the lobby is ignored', kickedEvents.length === 0 && B.last.players.length === 5);
+
 for (const s of [B, C, D, E, F, G]) s.disconnect();
+
+// Kick in the lobby: a fresh room.
+const [K1, K2, K3, K4] = await Promise.all([client(), client(), client(), client()]);
+const kc = await ack(K1, 'room:create', { nickname: 'Kaya' });
+const kcode = kc.state.code;
+const k2 = await ack(K2, 'room:join', { code: kcode, nickname: 'Bo' });
+const k3 = await ack(K3, 'room:join', { code: kcode, nickname: 'Duru' });
+const got = [];
+K2.on('room:kicked', (m) => got.push(m));
+K2.on('room:state', () => {});
+await wait(150);
+K3.emit('room:kick', { playerId: k2.playerId }); await wait(200);
+check('kick: a non-creator cannot remove anyone', K3.errors.at(-1)?.code === 'NOT_CREATOR' && K1.last.players.length === 3 && got.length === 0);
+K1.emit('room:kick', { playerId: kc.playerId }); await wait(150);
+check('kick: the creator cannot remove themselves', K1.last.players.length === 3);
+K1.emit('room:kick', { playerId: k2.playerId }); await wait(250);
+check('kick: the player is told, with the room and the 10-minute ban', got.length === 1 && got[0].code === kcode && got[0].banMs === 10 * 60_000, JSON.stringify(got));
+check('kick: the player is gone for everyone else', K1.last.players.length === 2 && K3.last.players.every((p) => p.id !== k2.playerId));
+const back = await ack(K2, 'room:join', { code: kcode, nickname: 'Bo', token: k2.token });
+check('kick: rejoining with the token is refused (KICKED)', !back.ok && back.error.code === 'KICKED', JSON.stringify(back.error ?? back.ok));
+const peek = await ack(K4, 'room:peek', { code: kcode, token: k2.token });
+check('kick: the invite link with that token says kicked', peek.status === 'kicked', peek.status);
+const other = await ack(K4, 'room:join', { code: kcode, nickname: 'Ece' });
+check('kick: others can still join and play on', other.ok && K1.last.players.length === 3);
+K3.emit('room:ready', { ready: true }); K4.emit('room:ready', { ready: true }); await wait(150);
+K1.emit('room:start'); await wait(200);
+check('kick: the room still starts a round', K1.last.phase === 'countdown');
+for (const s of [K1, K2, K3, K4]) s.disconnect();
 done('lobby');

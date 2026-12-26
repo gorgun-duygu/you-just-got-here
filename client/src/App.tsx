@@ -3,6 +3,7 @@ import { COUNTDOWN_MS, RECONNECT_GUEST_MS, RECONNECT_HOST_MS } from '@yjgh/share
 import { IRefPhaserGame, PhaserGame } from './PhaserGame';
 import { Home } from './ui/Home';
 import { LobbyScreen } from './ui/LobbyScreen';
+import { useLanguage } from './i18n/t';
 import { RoleCard } from './ui/RoleCard';
 import { Hud } from './ui/Hud';
 import { Results } from './ui/Results';
@@ -25,6 +26,8 @@ import { DebugOverlay } from './ui/DebugOverlay';
 // no room → Home, lobby → Lobby, countdown → role card, playing → Phaser game.
 function App()
 {
+    // FR-21: a language change re-renders everything from here (nothing remounts).
+    useLanguage();
     const {
         me, room, round, error, connected, escapedMe, result, resultAt, applyJoin,
         reconnectingSince, idleDropped, afkUntil, dismissAfk,

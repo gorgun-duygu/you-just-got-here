@@ -138,6 +138,14 @@
   "error.INVALID_CODE": "Room codes are 4 letters",
   "error.NOT_CREATOR": "Only the room creator can do that",
   "error.CANNOT_START": "Not everyone is ready yet",
+  "error.KICKED": "You were removed from this room.",
+  "error.NO_ANSWER": "The server didn't answer. Try again in a moment.",
+  "kick.blocked": "You were removed from room {code}. You can join it again in {minutes} min.",
+  "kick.remove": "Remove {name}",
+  "kick.confirm": "Remove {name}?",
+  "kick.yes": "Remove",
+  "kick.no": "Cancel",
+  "invite.kicked": "You were removed from room {code}.",
   "error.TOO_FEW_PLAYERS": "Need at least {min} players (1 Host + {guests} Guests)",
   "settings.title": "Settings",
   "settings.sound": "Sound effects",
@@ -193,5 +201,9 @@
   "touch.exitFullscreen": "Leave full screen",
   "touch.voiceList": "Voice: other players",
   "phone.turn": "Turn your phone",
-  "phone.turnHint": "Rounds are played sideways. Your place in the round is kept."
+  "phone.turnHint": "Rounds are played sideways. Your place in the round is kept.",
+  "settings.language": "Language",
+  "lang.en": "English",
+  "lang.tr": "Türkçe",
+  "lobby.roomLoading": "Getting the living room ready…"
 }

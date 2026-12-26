@@ -8,6 +8,7 @@ import {
   type ServerToClientEvents,
 } from '@yjgh/shared';
 import { loadResume, newestTokenForRoom, saveResume, tokenFor } from './resume';
+import { kickMinutesLeft } from './kicked';
 
 // VITE_SERVER_URL wins if set. Otherwise: the dev client (Vite, port 8080) talks to the dev server
 // on DEFAULT_SERVER_PORT, and a production build talks to the server it was loaded from.
@@ -35,7 +36,7 @@ socket.on('connect_error', (err) => {
     console.warn('[socket] connect error:', err.message);
 });
 
-const TIMEOUT: JoinResult = { ok: false, error: { code: 'ROOM_NOT_FOUND', message: 'Server did not answer' } };
+const TIMEOUT: JoinResult = { ok: false, error: { code: 'NO_ANSWER' } };
 
 /** Remembers the session token from a successful answer (FR-17). */
 function remember(res: JoinResult, nickname: string): JoinResult {
@@ -53,6 +54,8 @@ export async function createRoom(nickname: string): Promise<JoinResult> {
 
 /** Joins a room. A token saved for this code + nickname (FR-17) takes our old place back if we have one. */
 export async function joinRoom(code: string, nickname: string, token = tokenFor(code, nickname)): Promise<JoinResult> {
+    // Kick: removed from this room in this browser, under any nickname or tab: don't even ask.
+    if (kickMinutesLeft(code) > 0) return { ok: false, error: { code: 'KICKED' } };
     try {
         const req = token ? { code, nickname, token } : { code, nickname };
         return remember(await socket.timeout(ACK_TIMEOUT_MS).emitWithAck(C2S.RoomJoin, req), nickname);
@@ -63,6 +66,7 @@ export async function joinRoom(code: string, nickname: string, token = tokenFor(
 
 /** Invite link: can we join this room now (or rejoin it with a saved token)? Never joins. */
 export async function peekRoom(code: string, token = newestTokenForRoom(code)): Promise<RoomPeekRes> {
+    if (kickMinutesLeft(code) > 0) return { status: 'kicked' };
     try {
         return await socket.timeout(ACK_TIMEOUT_MS).emitWithAck(C2S.RoomPeek, token ? { code, token } : { code });
     } catch {
@@ -82,4 +86,8 @@ export function setReady(ready: boolean): void {
 
 export function startRound(): void {
     socket.emit(C2S.RoomStart);
+}
+
+export function kickPlayer(playerId: string): void {
+    socket.emit(C2S.RoomKick, { playerId });
 }

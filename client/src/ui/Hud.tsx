@@ -21,6 +21,7 @@ import { t } from '../i18n/t';
 import type { KitName } from '../art/kit';
 import { KitArt } from './KitArt';
 import { useTouchMode } from './touchMode';
+import { TOUCH_GLYPH } from './TouchControls';
 
 // In-round HUD (FR-14). Pure rendering of the newest snapshot: no game rules here.
 
@@ -81,7 +82,7 @@ export function Hud({ me, hostId, escapedMe }: HudProps) {
                         {...cooldownOf(mine?.plateReadyAt, snap.t, PLATE_COOLDOWN_MS)} />
                     <Ability keyName="Q" label={t('hud.tea')} blocked={flattered} icon="tea-glass"
                         {...cooldownOf(mine?.teaReadyAt, snap.t, TEA_COOLDOWN_MS)} />
-                    <Ability keyName="R" label={t('hud.stare')} blocked={flattered}
+                    <Ability keyName="R" label={t('hud.stare')} blocked={flattered} icon="eye"
                         {...cooldownOf(mine?.stareReadyAt, snap.t, STARE_COOLDOWN_MS)} />
                 </div>
             )}
@@ -89,10 +90,10 @@ export function Hud({ me, hostId, escapedMe }: HudProps) {
                 <div className="hud-abilities">
                     {mine?.complimentHoldMs !== undefined ? (
                         // Holding F: the ring fills up over the 1 s hold.
-                        <Ability keyName="F" label={t('hud.compliment')}
+                        <Ability keyName="F" label={t('hud.compliment')} glyph={TOUCH_GLYPH.compliment.glyph}
                             fill={Math.min(1, mine.complimentHoldMs / COMPLIMENT_HOLD_MS)} />
                     ) : (
-                        <Ability keyName="F" label={t('hud.compliment')}
+                        <Ability keyName="F" label={t('hud.compliment')} glyph={TOUCH_GLYPH.compliment.glyph}
                             {...cooldownOf(mine?.complimentReadyAt, snap.t, COMPLIMENT_COOLDOWN_MS)} />
                     )}
                 </div>
@@ -130,9 +131,11 @@ export interface AbilityProps {
     blocked?: boolean;
     /** Art kit icon shown in the ring while the ability is ready (FR-31). */
     icon?: KitName;
+    /** A text symbol in the ring while ready, when there is no kit icon (the compliment's ♥, as on touch). */
+    glyph?: string;
 }
 
-export function Ability({ keyName, label, left = 0, secondsLeft = 0, fill, blocked = false, icon }: AbilityProps) {
+export function Ability({ keyName, label, left = 0, secondsLeft = 0, fill, blocked = false, icon, glyph }: AbilityProps) {
     const r = (HUD_RING_PX - HUD_RING_STROKE_PX) / 2;
     const c = 2 * Math.PI * r;
     const showIcon = icon !== undefined && left <= 0 && fill === undefined;
@@ -146,8 +149,9 @@ export function Ability({ keyName, label, left = 0, secondsLeft = 0, fill, block
                         strokeDasharray={`${(fill ?? left) * c} ${c}`}
                         transform={`rotate(-90 ${HUD_RING_PX / 2} ${HUD_RING_PX / 2})`} />
                 )}
-                <text x="50%" y="50%" dominantBaseline="central" textAnchor="middle">
-                    {showIcon ? '' : left > 0 ? secondsLeft : keyName === 'Space' ? '␣' : keyName}
+                <text x="50%" y="50%" dominantBaseline="central" textAnchor="middle" className={glyph && left <= 0 ? 'glyph' : undefined}>
+                    {/* The key itself is written once, under the ring. */}
+                    {showIcon ? '' : left > 0 ? secondsLeft : glyph ?? (keyName === 'Space' ? '␣' : keyName)}
                 </text>
             </svg>
             {showIcon && <KitArt name={icon} className="ring-icon" />}

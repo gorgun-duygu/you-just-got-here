@@ -7,6 +7,7 @@ import {
   ROOM_CODE_ALPHABET,
   ROOM_CODE_LENGTH,
 } from './constants';
+import { isBanned } from './kick';
 import type { ErrorCode, RoomPeekRes } from './types';
 
 /**
@@ -119,14 +120,17 @@ export function inviteCode(search: string): string | null {
 export interface PeekableRoom {
   phase: string;
   players: readonly { token: string; nickname: string }[];
+  /** Kick bans: session token → server ms when it ends. */
+  bans?: ReadonlyMap<string, number>;
 }
 
 /**
  * Invite link: can this browser join (or rejoin) the room now? A token that still holds a place wins
  * over 'full' and 'playing', the same as in a real join (FR-17). Never changes the room.
  */
-export function peekRoom(room: PeekableRoom | undefined, token?: string): RoomPeekRes {
+export function peekRoom(room: PeekableRoom | undefined, token?: string, now = Date.now()): RoomPeekRes {
   if (!room) return { status: 'gone' };
+  if (token && isBanned(room.bans?.get(token), now)) return { status: 'kicked' };
   const mine = token ? room.players.find((p) => p.token === token) : undefined;
   if (mine) return { status: 'returning', nickname: mine.nickname };
   if (room.phase !== 'lobby') return { status: 'playing' };

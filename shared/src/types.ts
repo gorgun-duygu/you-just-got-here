@@ -49,11 +49,26 @@ export type ErrorCode =
   | 'CANNOT_START'
   /** Fewer players than the start minimum (e.g. "One more round!" after someone left). */
   | 'TOO_FEW_PLAYERS'
-  | 'RATE_LIMITED';
+  | 'RATE_LIMITED'
+  /** Kick: removed from this room by its creator, and the 10 minutes aren't over. */
+  | 'KICKED'
+  /** Client only: the server didn't answer in time. */
+  | 'NO_ANSWER';
 
+/** Kick: the room creator removes this player from the lobby. */
+export interface KickReq {
+  playerId: string;
+}
+
+/** Kick: you were removed. The browser remembers the room until the ban ends (banMs from now). */
+export interface KickedMsg {
+  code: string;
+  banMs: number;
+}
+
+/** FR-21: the server sends a code only, never a sentence; each client shows it in its own language. */
 export interface ErrorMsg {
   code: ErrorCode;
-  message: string;
 }
 
 export interface CreateRoomReq {
@@ -81,7 +96,7 @@ export interface RoomPeekReq {
  * - returning: the token still holds a place (FR-17), so the player can take it back in any phase
  * - limited: too many peeks from this IP; Home just shows the normal form
  */
-export type RoomPeekStatus = 'open' | 'full' | 'playing' | 'gone' | 'returning' | 'limited';
+export type RoomPeekStatus = 'open' | 'full' | 'playing' | 'gone' | 'returning' | 'limited' | 'kicked';
 
 export interface RoomPeekRes {
   status: RoomPeekStatus;

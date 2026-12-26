@@ -1,4 +1,4 @@
-import { ICE_CHIME, KETTLE, PLATE_RING, SFX_LEVEL, SFX_VOLUME, STARE_WHOOP } from '@yjgh/shared';
+import { ICE_CHIME, KETTLE, PLATE_RING, SFX_LEVEL, SFX_VOLUME, SLICE_CRUNCH, STARE_WHOOP, WATERMELON_CHOP } from '@yjgh/shared';
 import { getSettings, subscribeSettings } from '../settings';
 
 // FR-28 sound cues: one small Web Audio module shared by React and Phaser. Browsers only allow
@@ -231,4 +231,55 @@ export function playKettle(): void {
     }
     lfo.start(t0);
     lfo.stop(t0 + dur);
+}
+
+/** A short burst of band-passed white noise (a chop, a crunch grain), `delay` s from now. */
+function noiseBurst(ms: number, bandHz: number, q: number, level: number, delay: number): void {
+    const c = ctx!;
+    const t0 = c.currentTime + delay;
+    const len = Math.max(1, Math.round((c.sampleRate * ms) / 1000));
+    const buf = c.createBuffer(1, len, c.sampleRate);
+    const data = buf.getChannelData(0);
+    for (let i = 0; i < len; i++) data[i] = Math.random() * 2 - 1;
+    const src = c.createBufferSource();
+    src.buffer = buf;
+    const band = c.createBiquadFilter();
+    band.type = 'bandpass';
+    band.frequency.value = bandHz;
+    band.Q.value = q;
+    const g = c.createGain();
+    g.gain.setValueAtTime(level, t0);
+    g.gain.exponentialRampToValueAtTime(0.0001, t0 + ms / 1000);
+    src.connect(band).connect(g).connect(master!);
+    src.start(t0);
+    src.stop(t0 + ms / 1000);
+}
+
+/** FR-38: the watermelon is cut: a few fresh knife chops, each with a soft thunk on the board. */
+export function playWatermelonCut(): void {
+    if (!ready()) return;
+    const w = WATERMELON_CHOP;
+    for (let i = 0; i < w.chops; i++) {
+        const delay = (i * w.gapMs) / 1000;
+        noiseBurst(w.ms, w.bandHz, w.q, w.level, delay);
+        const c = ctx!;
+        const t0 = c.currentTime + delay;
+        const osc = c.createOscillator();
+        osc.type = 'sine';
+        osc.frequency.setValueAtTime(w.thunkHz, t0);
+        osc.frequency.exponentialRampToValueAtTime(w.thunkHz * 0.6, t0 + w.thunkMs / 1000);
+        const g = c.createGain();
+        g.gain.setValueAtTime(w.level * 0.8, t0);
+        g.gain.exponentialRampToValueAtTime(0.0001, t0 + w.thunkMs / 1000);
+        osc.connect(g).connect(master!);
+        osc.start(t0);
+        osc.stop(t0 + w.thunkMs / 1000);
+    }
+}
+
+/** FR-38: a slice eaten: a small, quick crunch. */
+export function playSliceCrunch(): void {
+    if (!ready()) return;
+    const s = SLICE_CRUNCH;
+    for (let i = 0; i < s.grains; i++) noiseBurst(s.ms, s.bandHz * (1 - i * 0.08), s.q, s.level * (1 - i * 0.15), (i * s.gapMs) / 1000);
 }

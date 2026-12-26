@@ -7,6 +7,7 @@ import {
     STARE_COOLDOWN_MS,
     TEA_COOLDOWN_MS,
     TOUCH,
+    WATERMELON_LATE_MS,
 } from '@yjgh/shared';
 import { clearTouchInput, spacePress, touchInput } from '../net/touchInput';
 import { t } from '../i18n/t';
@@ -19,12 +20,13 @@ import type { KitName } from '../art/kit';
 // sends that through the same input message as the keyboard. No rules here.
 
 /** What each on-screen button shows: an art-kit icon, or a short glyph. Shared with the touch legend. */
-export const TOUCH_GLYPH: Record<'use' | 'compliment' | 'plate' | 'tea' | 'stare', { icon?: KitName; glyph?: string }> = {
+export const TOUCH_GLYPH: Record<'use' | 'compliment' | 'plate' | 'tea' | 'stare' | 'watermelon', { icon?: KitName; glyph?: string }> = {
     use: { icon: 'coat' },
     compliment: { glyph: '♥' },
     plate: { icon: 'plate' },
     tea: { icon: 'tea-glass' },
     stare: { icon: 'eye' },
+    watermelon: { icon: 'watermelon' },
 };
 
 /** A drawn joystick (base + knob), for the touch legend. */
@@ -114,6 +116,7 @@ function Buttons({ me, hostId }: { me: string; hostId: string }) {
     const mine = snap?.avatars.find((a) => a.id === me);
     const now = snap?.t ?? 0;
     const flattered = isHost && (mine?.flatteredUntil ?? 0) > now;
+    const late = snap !== null && snap.endsAt - now <= WATERMELON_LATE_MS;
     const offered = !isHost && mine?.anim === 'offered';
 
     // While a plate is held out to me I can't move or use anything else: one big button instead.
@@ -127,6 +130,9 @@ function Buttons({ me, hostId }: { me: string; hostId: string }) {
                     ring={cooldownOf(mine?.teaReadyAt, now, TEA_COOLDOWN_MS)} />
                 <HoldButton className="b-left" bit={ACTION.stare} label={t('touch.stare')} glyph="stare" blocked={flattered}
                     ring={cooldownOf(mine?.stareReadyAt, now, STARE_COOLDOWN_MS)} />
+                {/* FR-38: smaller, in the corner farthest from Plate, so a slip on Plate never wastes it. */}
+                <HoldButton className="b-corner" bit={ACTION.watermelon} label={t('touch.watermelon')} glyph="watermelon"
+                    blocked={flattered || late} done={mine?.watermelonUsed === true} ring={{}} />
             </>
         );
     } else if (offered) {
@@ -156,11 +162,12 @@ interface ButtonProps {
     glyph: keyof typeof TOUCH_GLYPH;
     ring: Pick<AbilityProps, 'left' | 'secondsLeft' | 'fill'>;
     blocked?: boolean;
+    done?: boolean;
 }
 
-function ButtonFace({ label, glyph, ring, blocked }: Omit<ButtonProps, 'className'>) {
+function ButtonFace({ label, glyph, ring, blocked, done }: Omit<ButtonProps, 'className'>) {
     const g = TOUCH_GLYPH[glyph];
-    return <Ability keyName={g.glyph ?? ''} label={label} icon={g.icon} blocked={blocked} {...ring} />;
+    return <Ability keyName={g.glyph ?? ''} label={label} icon={g.icon} blocked={blocked} done={done} {...ring} />;
 }
 
 /** A held button: its ACTION bit is on while this finger stays down. */

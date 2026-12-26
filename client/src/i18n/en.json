@@ -205,5 +205,15 @@
   "settings.language": "Language",
   "lang.en": "English",
   "lang.tr": "Türkçe",
-  "lobby.roomLoading": "Getting the living room ready…"
+  "lobby.roomLoading": "Getting the living room ready…",
+  "bubble.watermelon": "We were just about to cut the watermelon!",
+  "bubble.butTheWatermelon": "But the watermelon…!",
+  "bubble.sliceEaten": "Mmm, so sweet!",
+  "hud.watermelon": "Watermelon",
+  "hud.sliceOwed": "Eat a slice",
+  "hud.watermelonBanner": "Eat a slice at the table first!",
+  "role.keyWatermelon": "Watermelon",
+  "role.keyWatermelonHint": "nobody leaves without a slice (once per round)",
+  "touch.watermelon": "Watermelon",
+  "how.guestWatermelon": "When Auntie cuts the watermelon, eat a slice at the table"
 }

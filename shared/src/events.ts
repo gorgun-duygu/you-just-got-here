@@ -26,6 +26,9 @@ import type {
   StareMsg,
   TeaBlockedMsg,
   TeaBrewedMsg,
+  WatermelonCutMsg,
+  SliceEatenMsg,
+  WatermelonBlockedMsg,
   RoomPeekReq,
   RoomPeekRes,
 } from './types';
@@ -65,6 +68,10 @@ export const S2C = {
   Stare: 'ev:stare',
   /** Not in PRD §12.5: FR-19's compliment (and rescue), sent as a discrete event. */
   Compliment: 'ev:compliment',
+  /** Not in PRD §12.5: FR-38's watermelon, a slice eaten, and "But the watermelon…!" at the door. */
+  WatermelonCut: 'ev:watermelonCut',
+  SliceEaten: 'ev:sliceEaten',
+  WatermelonBlocked: 'ev:watermelonBlocked',
   ItemPicked: 'ev:itemPicked',
   GuestEscaped: 'ev:guestEscaped',
   /** Not in PRD §12.5: FR-07's "Where are my shoes?!" bubble, sent as a discrete event. */
@@ -116,6 +123,9 @@ export interface ServerToClientEvents {
   [S2C.PlateAccepted]: (msg: PlateAcceptedMsg) => void;
   [S2C.TeaBrewed]: (msg: TeaBrewedMsg) => void;
   [S2C.TeaBlocked]: (msg: TeaBlockedMsg) => void;
+  [S2C.WatermelonCut]: (msg: WatermelonCutMsg) => void;
+  [S2C.SliceEaten]: (msg: SliceEatenMsg) => void;
+  [S2C.WatermelonBlocked]: (msg: WatermelonBlockedMsg) => void;
   [S2C.Stare]: (msg: StareMsg) => void;
   [S2C.Compliment]: (msg: ComplimentMsg) => void;
   [S2C.LatencyPing]: (ack: () => void) => void;

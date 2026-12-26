@@ -47,6 +47,8 @@ export interface GoodbyeInput {
   missing: readonly ItemKind[];
   /** isDoorLocked() for this tick. */
   locked: boolean;
+  /** FR-38: the Guest still owes a watermelon slice. */
+  owesSlice?: boolean;
 }
 
 export interface GoodbyeResult {
@@ -56,22 +58,26 @@ export interface GoodbyeResult {
   missingBubble: ItemKind[] | null;
   /** True once per E press at the locked door while carrying both items ("…but the tea!"). */
   teaBubble: boolean;
+  /** FR-38: true once per E press at the door while carrying both items but owing a slice ("But the watermelon…!"). */
+  watermelonBubble: boolean;
 }
 
 /**
  * Advances a goodbye by one tick. It runs while E is held at the door, standing still,
- * carrying both items, with the door unlocked; after GOODBYE_HOLD_MS the Guest escapes.
- * Letting go, moving, leaving the door or the door locking starts over. (A plate offer or
+ * carrying both items, with the door unlocked and no watermelon slice owed (FR-38); after
+ * GOODBYE_HOLD_MS the Guest escapes. Letting go, moving, leaving the door or the door locking starts over. (A plate offer or
  * a freeze resets it too: the caller sets null.)
  */
 export function stepGoodbye(hold: GoodbyeHold, p: GoodbyeInput): GoodbyeResult {
   const missingBubble = p.pressed && p.atDoor && p.missing.length > 0 ? [...p.missing] : null;
-  // A missing item is the bigger problem, so its bubble wins over the tea's.
-  const teaBubble = p.pressed && p.atDoor && p.missing.length === 0 && p.locked;
-  if (!p.using || p.moving || !p.atDoor || p.missing.length > 0 || p.locked) {
-    return { hold: null, escaped: false, missingBubble, teaBubble };
+  // A missing item is the bigger problem, then the slice (the door opening won't help), then the tea.
+  const owes = p.owesSlice === true;
+  const watermelonBubble = p.pressed && p.atDoor && p.missing.length === 0 && owes;
+  const teaBubble = p.pressed && p.atDoor && p.missing.length === 0 && !owes && p.locked;
+  if (!p.using || p.moving || !p.atDoor || p.missing.length > 0 || p.locked || owes) {
+    return { hold: null, escaped: false, missingBubble, teaBubble, watermelonBubble };
   }
   const h = hold ?? { since: p.now };
-  if (p.now - h.since >= GOODBYE_HOLD_MS) return { hold: null, escaped: true, missingBubble: null, teaBubble: false };
-  return { hold: h, escaped: false, missingBubble: null, teaBubble: false };
+  if (p.now - h.since >= GOODBYE_HOLD_MS) return { hold: null, escaped: true, missingBubble: null, teaBubble: false, watermelonBubble: false };
+  return { hold: h, escaped: false, missingBubble: null, teaBubble: false, watermelonBubble: false };
 }

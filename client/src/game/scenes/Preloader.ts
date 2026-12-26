@@ -22,6 +22,8 @@ export const TEX = {
     /** FR-36: the plate held out to a Guest, with cookies and lokum on it. */
     foodPlate: 'food-plate',
     teaGlass: 'tea-glass',
+    /** FR-38: one watermelon slice. */
+    watermelon: 'watermelon',
     coat: (colorIndex: number) => `coat-${colorIndex}`,
     shoes: (colorIndex: number) => `shoes-${colorIndex}`,
 } as const;
@@ -90,11 +92,12 @@ export class Preloader extends Scene
         // A game destroyed while this was loading (React remounting it) has nothing to add to.
         const add = (key: string, img: HTMLImageElement) => { if (alive(this.textures) && !this.textures.exists(key)) this.textures.addImage(key, img); };
 
-        const [plate, teaGlass, doily, kilim] = await Promise.all([
-            icon('plate'), icon('tea-glass'), icon('doily'), icon('kilim-tile'),
+        const [plate, teaGlass, doily, kilim, watermelon] = await Promise.all([
+            icon('plate'), icon('tea-glass'), icon('doily'), icon('kilim-tile'), icon('watermelon'),
         ]);
         add(TEX.plate, plate);
         add(TEX.teaGlass, teaGlass);
+        add(TEX.watermelon, watermelon);
         const side = Math.round(PLATE_RENDER_RADIUS_M * 2 * PX_PER_M * KIT_RASTER_SCALE);
         const foodPlate = paintFoodPlate(await icon('plate'), side);
         if (alive(this.textures) && !this.textures.exists(TEX.foodPlate)) this.textures.addCanvas(TEX.foodPlate, foodPlate);

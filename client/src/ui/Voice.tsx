@@ -81,7 +81,13 @@ export function SelfMic() {
     }
     if (v.mic === 'blocked') return <span className="voice-note">{t('voice.blocked')}</span>;
     if (v.mic === 'declined') {
-        return <button className="button small" onClick={() => void allowMic()}>{t('voice.turnOn')}</button>;
+        // Phones under 700 px wide: just the mic icon (the word is kept for screen readers).
+        return (
+            <button className="button small turn-on" aria-label={t('voice.turnOn')} title={t('voice.turnOn')} onClick={() => void allowMic()}>
+                <span className="turn-on-icon"><VoiceIcon kind="mic" off /></span>
+                <span className="turn-on-word">{t('voice.turnOn')}</span>
+            </button>
+        );
     }
     return null;
 }

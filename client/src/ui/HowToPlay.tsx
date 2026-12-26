@@ -26,6 +26,8 @@ export function HowToPlay({ onClose }: { onClose: () => void }) {
                         <h2>{t('how.guest')}</h2>
                         <p className="how-goal">{t('how.guestGoal')}</p>
                         <KeyLegend role="guest" />
+                        {/* FR-38: Guests read about the watermelon here only (their role card stays short). */}
+                        <p className="how-note"><KitArt name="watermelon" className="how-note-icon" /> {t('how.guestWatermelon')}</p>
                         <p className="warn-strip">{t('role.warnEyes')}</p>
                     </section>
                     <section className="how-role host">

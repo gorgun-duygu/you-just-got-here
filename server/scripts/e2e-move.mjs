@@ -11,18 +11,22 @@ for (const [i, s] of rest.entries()) {
   ids.push(r.playerId);
   s.emit('room:ready', { ready: true });
 }
+// Round snapshots only: the walkable lobby (FR-37) sends its own (endsAt 0), and one of those
+// can land just before the round starts. Every check below reads the round's.
 const snaps = [];
-A.on('snapshot', (s) => snaps.push(s));
+A.on('snapshot', (s) => { if (s.endsAt > 0) snaps.push(s); });
 await wait(150);
 A.emit('room:start');
 await wait(300);
 
 // Input during the countdown is ignored.
 A.emit('input', { seq: 1, moveX: 1, moveY: 0, actions: 0 });
-await wait(5000); // past the 5 s countdown (COUNTDOWN_MS)
-check('phase is playing', A.last.phase === 'playing');
+// Wait for the round's first snapshot (after the 5 s countdown, COUNTDOWN_MS), then count 0.5 s of them.
+for (const end = Date.now() + 8000; snaps.length === 0 && Date.now() < end; ) await wait(20);
+check('phase is playing', A.last.phase === 'playing' && snaps.length > 0);
+const n0 = snaps.length;
 await wait(500);
-check('snapshots arrive (~20 Hz)', snaps.length >= 7 && snaps.length <= 13, `${snaps.length} in 0.5 s`);
+check('snapshots arrive (~20 Hz)', snaps.length - n0 >= 7 && snaps.length - n0 <= 13, `${snaps.length - n0} in 0.5 s`);
 const hostId = A.round.hostId;
 const first = snaps[0];
 check('snapshot has all 4 avatars', first?.avatars.length === 4);

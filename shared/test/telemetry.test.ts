@@ -30,7 +30,7 @@ const end: RoundEndMsg = {
 const input = {
   roomId: 'room-uuid-9',
   playedMs: 72_349,
-  counts: { teaUses: 2, stareUses: 3, stareFreezes: 4 },
+  counts: { teaUses: 2, stareUses: 3, stareFreezes: 4, watermelonUses: 1 },
   rttsMs: [40, 61, 80],
   worstRttMs: 212.4,
   lateSnapshotPct: 1.25,
@@ -62,6 +62,7 @@ describe('roundTelemetry', () => {
       stareFreezes: 4,
       compliments: 1,
       rescues: 1,
+      watermelonUses: 1,
       avgRttMs: 60,
       worstRttMs: 212,
       lateSnapshotPct: 1.3,

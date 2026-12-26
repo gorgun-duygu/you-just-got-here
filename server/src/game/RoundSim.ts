@@ -75,6 +75,15 @@ import {
   type TeaBlockedMsg,
   type TeaBrewedMsg,
   type Snapshot,
+  canCutWatermelon,
+  nearTable,
+  stepSlice,
+  watermelonTable,
+  type Rect,
+  type SliceEatenMsg,
+  type SliceHold,
+  type WatermelonBlockedMsg,
+  type WatermelonCutMsg,
 } from '@yjgh/shared';
 
 /** A plate offer in progress on one Guest (PRD §12.4 PlateOffer). */
@@ -111,6 +120,10 @@ export interface GuestState {
   complimentReadyAt: number;
   /** FR-19: compliment (F held next to the Host) in progress. */
   compliment: ComplimentHold;
+  /** FR-38: still owes a watermelon slice (no goodbye until eaten). Kept while away. */
+  owesSlice: boolean;
+  /** FR-38: eating the slice (E held at the table) in progress. */
+  slice: SliceHold;
   // Escape time lives in RoundSim.escaped (the avatar leaves the sim).
 }
 
@@ -125,6 +138,8 @@ export interface HostState {
   flatteredUntil: number;
   /** FR-19: no new compliment lands before this server ms (Flattered + 6 s). */
   complimentImmuneUntil: number;
+  /** FR-38: the watermelon was cut this round (once per round). */
+  watermelonUsed: boolean;
 }
 
 /**
@@ -187,11 +202,14 @@ export interface SimEvents {
   teaBlocked: TeaBlockedMsg[];
   stare: StareMsg[];
   compliment: ComplimentMsg[];
+  watermelonCut: WatermelonCutMsg[];
+  sliceEaten: SliceEatenMsg[];
+  watermelonBlocked: WatermelonBlockedMsg[];
 }
 
 const noEvents = (): SimEvents => ({
   itemPicked: [], guestEscaped: [], missingItem: [], plateOffered: [], plateRefused: [], plateAccepted: [],
-  teaBrewed: [], teaBlocked: [], stare: [], compliment: [],
+  teaBrewed: [], teaBlocked: [], stare: [], compliment: [], watermelonCut: [], sliceEaten: [], watermelonBlocked: [],
 });
 
 export interface RoundSim {
@@ -212,6 +230,9 @@ export interface RoundSim {
   items: ItemState[];
   /** Front door (FR-07); the Host's tea (FR-12) sets lockedUntil. */
   door: DoorState;
+  /** FR-38: the table the watermelon tray goes on, and whether it has been cut. */
+  table: Rect;
+  watermelonCut: boolean;
   /** Counter for offer ids. */
   offersMade: number;
   /** FR-15: per-Guest numbers for the results screen, in join order. Kept even after a Guest escapes or leaves. */
@@ -251,6 +272,8 @@ export function createSim(
       digestFrom: 0,
       complimentReadyAt: 0,
       compliment: null,
+      owesSlice: false,
+      slice: null,
     };
     avatars.set(id, {
       id,
@@ -264,7 +287,7 @@ export function createSim(
       awaySince: null,
       lastInputAt: 0,
       afkPrompted: false,
-      ...(isHost ? { host: { plateReadyAt: 0, teaReadyAt: 0, stareReadyAt: 0, flatteredUntil: 0, complimentImmuneUntil: 0 } } : { guest }),
+      ...(isHost ? { host: { plateReadyAt: 0, teaReadyAt: 0, stareReadyAt: 0, flatteredUntil: 0, complimentImmuneUntil: 0, watermelonUsed: false } } : { guest }),
     });
   });
   const guests = playerIds.filter((id) => id !== hostId).map((id) => ({ id, start: starts.get(id)! }));
@@ -279,9 +302,11 @@ export function createSim(
     removed: new Set(),
     items: spawnItems(guests, map, rng),
     door: { rect: map.door, lockedUntil: 0 },
+    table: watermelonTable(map),
+    watermelonCut: false,
     offersMade: 0,
     stats: new Map(guests.map((g) => [g.id, noStats()])),
-    counts: { teaUses: 0, stareUses: 0, stareFreezes: 0 },
+    counts: { teaUses: 0, stareUses: 0, stareFreezes: 0, watermelonUses: 0 },
     events: noEvents(),
     avatars,
   };
@@ -311,6 +336,7 @@ export function markAway(sim: RoundSim, id: string, now: number): void {
     a.guest.pickup = null;
     a.guest.goodbye = null;
     a.guest.compliment = null;
+    a.guest.slice = null;
   }
 }
 
@@ -373,10 +399,12 @@ function stepGuestGoodbye(sim: RoundSim, a: SimAvatar, g: GuestState, now: numbe
     atDoor: atDoor(a.mover, sim.door),
     missing: missingItems(a.id, sim.items),
     locked: isDoorLocked(sim.door, now),
+    owesSlice: g.owesSlice,
   });
   g.goodbye = r.hold;
   if (r.missingBubble) sim.events.missingItem.push({ guestId: a.id, missing: r.missingBubble });
   if (r.teaBubble) sim.events.teaBlocked.push({ guestId: a.id });
+  if (r.watermelonBubble) sim.events.watermelonBlocked.push({ guestId: a.id });
   if (!r.escaped) return;
   sim.escaped.set(a.id, now);
   sim.avatars.delete(a.id);
@@ -395,6 +423,47 @@ function stepHostTea(sim: RoundSim, a: SimAvatar, h: HostState, now: number): vo
   h.teaReadyAt = brewed.teaReadyAt;
   sim.counts.teaUses += 1;
   sim.events.teaBrewed.push({ hostId: a.id, lockedUntil: brewed.lockedUntil, lockMs: brewed.lockedUntil - now });
+}
+
+/** FR-38: slices still on the tray = Guests in the house (in the sim, away included) who owe one. */
+export const slicesLeft = (sim: RoundSim): number =>
+  [...sim.avatars.values()].filter((o) => o.guest?.owesSlice).length;
+
+/**
+ * FR-38: an F press by the Host cuts the watermelon, once per round, not in the last 30 s and
+ * not while Flattered. Every Guest still in the house (away ones too) owes a slice, and any
+ * goodbye in progress resets. Escaped Guests have left the sim, so they owe nothing.
+ */
+function stepHostWatermelon(sim: RoundSim, a: SimAvatar, h: HostState, now: number): void {
+  if ((a.actionEdges & ACTION.watermelon) === 0) return;
+  if (!canCutWatermelon({ used: h.watermelonUsed, flattered: isFlattered(h.flatteredUntil, now), now, endsAt: sim.endsAt })) return;
+  h.watermelonUsed = true;
+  sim.watermelonCut = true;
+  sim.counts.watermelonUses += 1;
+  const owing: string[] = [];
+  for (const o of sim.avatars.values()) {
+    if (!o.guest) continue;
+    o.guest.owesSlice = true;
+    o.guest.goodbye = null;
+    owing.push(o.id);
+  }
+  sim.events.watermelonCut.push({ hostId: a.id, owing });
+}
+
+/** FR-38: advance eating this Guest's slice. E picks up an own item in reach first. */
+function stepGuestSlice(sim: RoundSim, a: SimAvatar, g: GuestState, now: number): void {
+  const r = stepSlice(g.slice, {
+    now,
+    using: hasAction(a.input, ACTION.use),
+    moving: isMoving(a.input),
+    inReach: nearTable(a.mover, sim.table),
+    owes: g.owesSlice,
+    itemInReach: g.pickup !== null || pickupTarget(a.id, a.mover, sim.items) !== null,
+  });
+  g.slice = r.hold;
+  if (!r.eaten) return;
+  g.owesSlice = false;
+  sim.events.sliceEaten.push({ guestId: a.id, left: slicesLeft(sim) });
 }
 
 /**
@@ -418,6 +487,7 @@ function stepHostStare(sim: RoundSim, a: SimAvatar, h: HostState, now: number): 
     g.pickup = null; // the freeze interrupts a pickup, goodbye or compliment in progress (FR-07, FR-19)
     g.goodbye = null;
     g.compliment = null;
+    g.slice = null; // and eating a slice (FR-38)
   }
   h.stareReadyAt = now + STARE_COOLDOWN_MS;
   sim.counts.stareUses += 1; // a miss counts too
@@ -454,6 +524,7 @@ function stepHostPlate(sim: RoundSim, a: SimAvatar, h: HostState, now: number, r
   g.pickup = null; // the offer interrupts a pickup, goodbye or compliment in progress (FR-06, FR-07, FR-19)
   g.goodbye = null;
   g.compliment = null;
+  g.slice = null; // and eating a slice (FR-38)
   h.plateReadyAt = now + PLATE_COOLDOWN_MS;
   sim.events.plateOffered.push({
     offerId: offer.id, hostId: a.id, guestId: target.id, windowEndsAt: offer.windowEndsAt, windowMs,
@@ -570,6 +641,7 @@ export function stepSim(sim: RoundSim, now: number, rttOf: RttOf = () => undefin
   for (const a of sim.avatars.values()) {
     if (!a.host || a.awaySince !== null) continue;
     stepHostTea(sim, a, a.host, now);
+    stepHostWatermelon(sim, a, a.host, now);
     stepHostStare(sim, a, a.host, now);
   }
   // Copy: an escaping Guest is deleted from the map during the loop.
@@ -582,11 +654,13 @@ export function stepSim(sim: RoundSim, now: number, rttOf: RttOf = () => undefin
         g.pickup = null;
         g.goodbye = null;
         g.compliment = null;
+        g.slice = null;
       }
     } else if (g && isHeld(g, now)) {
       g.pickup = null;
       g.goodbye = null;
       g.compliment = null;
+      g.slice = null;
     } else {
       const mul = g ? fullnessSpeed(g.fullness) : a.host && isFlattered(a.host.flatteredUntil, now) ? FLATTERED_SPEED : 1;
       a.mover = stepMovement(a.mover, a.input, dt, sim.map.walls, mul);
@@ -596,6 +670,7 @@ export function stepSim(sim: RoundSim, now: number, rttOf: RttOf = () => undefin
       // Pickup and goodbye never both progress: items aren't in the hall, and a Guest
       // carrying both has nothing left to pick up.
       stepGuestPickup(sim, a, g, now);
+      stepGuestSlice(sim, a, g, now);
       stepGuestGoodbye(sim, a, g, now);
       if (sim.avatars.has(a.id)) stepGuestCompliment(sim, a, g, now); // not if they just escaped
     }
@@ -620,6 +695,9 @@ export function stepSim(sim: RoundSim, now: number, rttOf: RttOf = () => undefin
       ...(a.guest?.offer ? { refusals: refusalsOf(a.guest.offer) } : {}),
       ...(a.guest ? { fullness: a.guest.fullness, complimentReadyAt: a.guest.complimentReadyAt } : {}),
       ...(a.guest?.compliment ? { complimentHoldMs: now - a.guest.compliment.since } : {}),
+      ...(a.guest?.owesSlice ? { owesSlice: true as const } : {}),
+      ...(a.guest?.slice ? { sliceHoldMs: now - a.guest.slice.since } : {}),
+      ...(a.host?.watermelonUsed ? { watermelonUsed: true as const } : {}),
       ...(a.awaySince !== null ? { away: true } : {}),
       ...(a.host ? {
         plateReadyAt: a.host.plateReadyAt,
@@ -631,6 +709,7 @@ export function stepSim(sim: RoundSim, now: number, rttOf: RttOf = () => undefin
     items: sim.items.map((i) => ({ ...i, x: roundForSnapshot(i.x), y: roundForSnapshot(i.y) })),
     door: { lockedUntil: sim.door.lockedUntil },
     escapes: { count: sim.escaped.size, guestsAtStart: guestsCounted(sim.guestsAtStart, sim.removed.size) },
+    ...(sim.watermelonCut ? { watermelon: { left: slicesLeft(sim) } } : {}),
   };
 }
 

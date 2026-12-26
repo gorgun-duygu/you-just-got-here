@@ -28,7 +28,7 @@ export const COLLISION_EPSILON_M = 1e-6;
  * Bits of InputMsg.actions (PRD §12.5). `use` (E) is sent while the key is held;
  * the others are wired up as their blocks are built.
  */
-export const ACTION = { plate: 1, refuse: 2, use: 4, tea: 8, stare: 16, compliment: 32 } as const;
+export const ACTION = { plate: 1, refuse: 2, use: 4, tea: 8, stare: 16, compliment: 32, watermelon: 64 } as const;
 /** All known action bits; anything else in an input is dropped. */
 export const ACTION_MASK = Object.values(ACTION).reduce((m, b) => m | b, 0);
 
@@ -72,6 +72,18 @@ export const FLATTERED_MS = 2500;
 export const FLATTERED_SPEED = 0.5;
 /** After a Flattered state ends, the Host can't be complimented for this long (ms) — FR-19. */
 export const FLATTER_IMMUNE_MS = 6000;
+
+// FR-38 "We were just about to cut the watermelon!": the Host's F, once per round.
+/** Not in the last this-many ms of the round (exactly this much left is too late) — FR-38. */
+export const WATERMELON_LATE_MS = 30_000;
+/** A Guest holds E this long (ms) at the table to eat their slice — FR-38. */
+export const WATERMELON_EAT_MS = 1000;
+/** A Guest must be this close (m, centre to the edge of the table's box) to eat — FR-38. */
+export const WATERMELON_RANGE_M = 1.2;
+/** The furniture (by its name in the map's walls layer) the tray goes on — FR-38. */
+export const WATERMELON_TABLE = 'coffee_table';
+/** The "Eat a slice at the table first!" banner stays this long (ms). Client only — FR-38. */
+export const WATERMELON_BANNER_MS = 3000;
 
 /** The Host can plate a Guest whose centre is at most this far away (m) — FR-09. */
 export const PLATE_RANGE_M = 1.5;
@@ -361,6 +373,8 @@ export const HUD_RING_STROKE_PX = 4;
 /** Speech bubble / prompt look. Client rendering only. */
 export const BUBBLE_STYLE = {
   fontPx: 16,
+  /** Gap (CSS px) kept between a bubble and the edge of what's on screen; near an edge it slides sideways or down. */
+  edgeGapPx: 6,
   /** Bubble border width (px). */
   borderPx: 2.5,
   paddingPx: 6,
@@ -387,7 +401,12 @@ export const BUBBLE_COLORS = {
  * so the house sits there and everything that must show on top of it is above 0.
  */
 /** Draw order. Characters share one layer and are sorted by their feet (y) inside it. */
-export const RENDER_DEPTH = { house: 0, item: 1, cone: 2, character: 3, teapot: 6, nameTag: 6.5, bubble: 7, doorArrow: 8 } as const;
+export const RENDER_DEPTH = { house: 0, item: 1, tray: 1.5, cone: 2, character: 3, teapot: 6, nameTag: 6.5, bubble: 7, doorArrow: 8 } as const;
+/**
+ * FR-38: the watermelon tray on the coffee table: an oval tray (m) with the slices still owed in a
+ * row on it, each sliceM wide; and the small slice drawn on the phone's table arrow (px). Client only.
+ */
+export const WATERMELON_TRAY = { wM: 1.7, hM: 0.8, rimPx: 3, sliceM: 0.42, arrowSlicePx: 20 } as const;
 /** Tea glass drawn over the locked door (FR-12): size (m), and gap (m) between the door and the glass. Client rendering only. */
 export const TEAPOT_RENDER = {
   sizeM: 0.7,
@@ -411,6 +430,10 @@ export const ITEM_RENDER_SIZE_M = 0.9;
  * bounds: it reaches pad (fraction of the item size) past them, swings ±pulse, one cycle per periodMs, at this line width (px) and opacity. Client rendering only.
  */
 export const MY_ITEM_RING = { pad: 0.08, pulse: 0.08, periodMs: 1400, linePx: 3, alpha: 0.85 } as const;
+/** The ring shows only while you are within this distance (m) of the item (Day 7). Client only. */
+export const OWN_ITEM_RING_M = 4;
+/** The ring fades in or out over this long (ms). Client only. */
+export const OWN_ITEM_RING_FADE_MS = 400;
 
 // FR-28 cues: client rendering and sound only, no game rule reads these.
 /** Master volume (0–1) of the sound effects, and each sound's own level. */
@@ -453,6 +476,12 @@ export const PLATE_RING = { partialsHz: [2350, 3720, 5480], ms: 650, delayMs: 35
 export const STARE_WHOOP = { fromHz: 380, toHz: 1250, ms: 300, vibratoHz: 18, vibratoDepthHz: 25, level: 0.2 } as const;
 /** An icy chime on each frozen Guest: partials (Hz), ring-out ms, ms between Guests, delay after the sting starts, level. */
 export const ICE_CHIME = { partialsHz: [1975, 2960, 3950], ms: 420, staggerMs: 90, delayMs: 300, level: 0.09 } as const;
+/**
+ * FR-38, synthesized: the watermelon being cut (a few knife chops: band-passed noise bursts with a
+ * low "thunk" on the board) and a slice eaten (a short crunch of noise grains). Counts, ms, Hz, levels.
+ */
+export const WATERMELON_CHOP = { chops: 3, gapMs: 150, ms: 70, bandHz: 2600, q: 1.4, thunkHz: 150, thunkMs: 90, level: 0.5 } as const;
+export const SLICE_CRUNCH = { grains: 4, gapMs: 55, ms: 40, bandHz: 3400, q: 0.9, level: 0.35 } as const;
 /** FR-28: camera shake when the door locks or a Guest escapes (≤ 150 ms; intensity is a fraction of the view). */
 export const CAMERA_SHAKE = { ms: 140, intensity: 0.006 } as const;
 /**

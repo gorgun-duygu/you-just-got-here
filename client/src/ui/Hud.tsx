@@ -10,6 +10,8 @@ import {
     TEA_COOLDOWN_MS,
     COMPLIMENT_COOLDOWN_MS,
     COMPLIMENT_HOLD_MS,
+    WATERMELON_EAT_MS,
+    WATERMELON_LATE_MS,
     cooldownLeft,
     formatClock,
     majorityNeeded,
@@ -51,6 +53,9 @@ export function Hud({ me, hostId, escapedMe }: HudProps) {
     const mine = snap.avatars.find((a) => a.id === me);
     const flattered = isHost && (mine?.flatteredUntil ?? 0) > snap.t;
     const has = (kind: ItemKind) => snap.items.some((i) => i.ownerId === me && i.kind === kind && i.carried);
+    // FR-38: a slice still owed (and how far along eating it is); the banner just after the cut.
+    const owes = !isHost && !escapedMe && mine?.owesSlice === true;
+    const banner = owes && performance.now() < session.watermelonBannerUntil;
 
     return (
         <>
@@ -64,8 +69,20 @@ export function Hud({ me, hostId, escapedMe }: HudProps) {
                     <>
                         <ItemRow kind="coat" label={t('hud.coat')} ok={has('coat')} />
                         <ItemRow kind="shoes" label={t('hud.shoes')} ok={has('shoes')} />
+                        {owes && (
+                            // Eating fills the row's background (no extra width, so it never wraps or grows).
+                            // Narrow phones: just the slice icon and ✗, like the coat and shoes.
+                            <div className={`hud-row slice-owed${mine?.sliceHoldMs !== undefined ? ' eating' : ''}`}
+                                style={mine?.sliceHoldMs !== undefined
+                                    ? { ['--eat' as string]: `${Math.min(100, (mine.sliceHoldMs / WATERMELON_EAT_MS) * 100)}%` }
+                                    : undefined}>
+                                <KitArt name="watermelon" className="slice-icon" alt={t('hud.sliceOwed')} />
+                                <span className="item-word slice-word">{t('hud.sliceOwed')}</span>
+                                <span className="cross slice-cross" aria-hidden>✗</span>
+                            </div>
+                        )}
                         <div className="hud-row">
-                            <span>{t('hud.fullness')}</span>
+                            <span className="fullness-word">{t('hud.fullness')}</span>
                             <span className="pips">
                                 {Array.from({ length: FULLNESS_MAX }, (_, i) => (
                                     <span key={i} className={`pip${i < (mine?.fullness ?? 0) ? ' full' : ''}`} />
@@ -76,6 +93,8 @@ export function Hud({ me, hostId, escapedMe }: HudProps) {
                 )}
             </div>
             {flattered && <div className="hud-banner" role="status">{t('hud.flattered')}</div>}
+            {/* FR-38: at the top, never over my avatar's refusal prompt or the "No, thank you!" button. */}
+            {banner && <div className="hud-banner watermelon" role="status" data-cam-avoid="top">{t('hud.watermelonBanner')}</div>}
             {isHost && !touch && (
                 <div className="hud-abilities">
                     <Ability keyName="Space" label={t('hud.plate')} blocked={flattered} icon="plate"
@@ -84,6 +103,8 @@ export function Hud({ me, hostId, escapedMe }: HudProps) {
                         {...cooldownOf(mine?.teaReadyAt, snap.t, TEA_COOLDOWN_MS)} />
                     <Ability keyName="R" label={t('hud.stare')} blocked={flattered} icon="eye"
                         {...cooldownOf(mine?.stareReadyAt, snap.t, STARE_COOLDOWN_MS)} />
+                    <Ability keyName="F" label={t('hud.watermelon')} icon="watermelon" done={mine?.watermelonUsed === true}
+                        blocked={flattered || left <= WATERMELON_LATE_MS} />
                 </div>
             )}
             {!isHost && !escapedMe && !touch && (
@@ -127,6 +148,8 @@ export interface AbilityProps {
     secondsLeft?: number;
     /** A hold in progress, 0 → 1 (drawn filling up instead of a cooldown). */
     fill?: number;
+    /** FR-38: used up for this round (the watermelon): a ✓ instead of the icon, greyed out. */
+    done?: boolean;
     /** Can't be used right now for another reason (the Host is Flattered). */
     blocked?: boolean;
     /** Art kit icon shown in the ring while the ability is ready (FR-31). */
@@ -135,12 +158,12 @@ export interface AbilityProps {
     glyph?: string;
 }
 
-export function Ability({ keyName, label, left = 0, secondsLeft = 0, fill, blocked = false, icon, glyph }: AbilityProps) {
+export function Ability({ keyName, label, left = 0, secondsLeft = 0, fill, blocked = false, icon, glyph, done = false }: AbilityProps) {
     const r = (HUD_RING_PX - HUD_RING_STROKE_PX) / 2;
     const c = 2 * Math.PI * r;
-    const showIcon = icon !== undefined && left <= 0 && fill === undefined;
+    const showIcon = icon !== undefined && left <= 0 && fill === undefined && !done;
     return (
-        <div className={`ability${left > 0 || blocked ? ' cooling' : ''}${fill !== undefined ? ' filling' : ''}`}>
+        <div className={`ability${left > 0 || blocked || done ? ' cooling' : ''}${fill !== undefined ? ' filling' : ''}${done ? ' used' : ''}`}>
             <span className="ring-wrap">
             <svg className="ring" width={HUD_RING_PX} height={HUD_RING_PX} viewBox={`0 0 ${HUD_RING_PX} ${HUD_RING_PX}`}>
                 <circle className="ring-bg" cx={HUD_RING_PX / 2} cy={HUD_RING_PX / 2} r={r} strokeWidth={HUD_RING_STROKE_PX} />
@@ -151,7 +174,7 @@ export function Ability({ keyName, label, left = 0, secondsLeft = 0, fill, block
                 )}
                 <text x="50%" y="50%" dominantBaseline="central" textAnchor="middle" className={glyph && left <= 0 ? 'glyph' : undefined}>
                     {/* The key itself is written once, under the ring. */}
-                    {showIcon ? '' : left > 0 ? secondsLeft : glyph ?? (keyName === 'Space' ? '␣' : keyName)}
+                    {done ? '✓' : showIcon ? '' : left > 0 ? secondsLeft : glyph ?? (keyName === 'Space' ? '␣' : keyName)}
                 </text>
             </svg>
             {showIcon && <KitArt name={icon} className="ring-icon" />}

@@ -28,6 +28,8 @@ export interface RoundTelemetry {
   stareFreezes: number;
   compliments: number;
   rescues: number;
+  /** FR-38: watermelons cut (0 or 1). */
+  watermelonUses: number;
   /** Average smoothed round trip of the players (ms, whole), or null if none was measured. */
   avgRttMs: number | null;
   /** The longest single round trip measured during the round, any player (ms, whole), or null. */
@@ -39,7 +41,7 @@ export interface RoundTelemetry {
 /** The keys a line may have, in order. Tests check a line has exactly these. */
 export const TELEMETRY_KEYS = [
   'ts', 'roomId', 'roundNo', 'winner', 'reason', 'durationS', 'guestsAtStart', 'escapes', 'offers',
-  'platesAccepted', 'refusals', 'teaUses', 'stareUses', 'stareFreezes', 'compliments', 'rescues', 'avgRttMs',
+  'platesAccepted', 'refusals', 'teaUses', 'stareUses', 'stareFreezes', 'compliments', 'rescues', 'watermelonUses', 'avgRttMs',
   'worstRttMs', 'lateSnapshotPct',
 ] as const satisfies readonly (keyof RoundTelemetry)[];
 
@@ -48,6 +50,8 @@ export interface AbilityCounts {
   teaUses: number;
   stareUses: number;
   stareFreezes: number;
+  /** FR-38. */
+  watermelonUses: number;
 }
 
 export interface TelemetryInput {
@@ -90,6 +94,7 @@ export function roundTelemetry(end: RoundEndMsg, i: TelemetryInput): RoundTeleme
     stareFreezes: i.counts.stareFreezes,
     compliments: sum(g.map((x) => x.compliments)),
     rescues: sum(g.map((x) => x.rescues)),
+    watermelonUses: i.counts.watermelonUses,
     avgRttMs: i.rttsMs.length > 0 ? Math.round(sum(i.rttsMs) / i.rttsMs.length) : null,
     worstRttMs: i.worstRttMs == null ? null : Math.round(i.worstRttMs),
     lateSnapshotPct: i.lateSnapshotPct == null ? null : Math.round(i.lateSnapshotPct * 10) / 10,

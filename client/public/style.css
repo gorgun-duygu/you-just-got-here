@@ -698,6 +698,9 @@ kbd.keycap {
     #app.phone .role-card .key-row { padding: 3px 2px; }
     #app.phone .role-card .warn-strip { grid-column: 2; grid-row: 5; width: 100%; margin: 0; padding: 4px 8px; }
     #app.phone .role-card .hint { grid-column: 2; grid-row: 6; margin: 0; }
+    /* FR-38: the Host's card has five rows; its touch chips are all round, so their column is narrow
+       and each hint gets a line of its own width. (The Guest's "No, thank you!" chip needs the wide one.) */
+    #app.phone .role-card.host .key-legend.touch .key-row { grid-template-columns: 40px minmax(0, 1fr); gap: 10px; }
 
     /* Like the other screens: clear of the corner buttons (⚙, voice) on the right. */
     #app.phone .results-overlay { padding: 8px var(--corner) 8px calc(12px + env(safe-area-inset-left)); }
@@ -740,6 +743,11 @@ kbd.keycap {
         #app.phone .role-card .key-row { padding: 1px 2px; font-size: 0.875rem; }
         #app.phone .role-card .warn-strip { padding: 2px 8px; font-size: 0.875rem; }
         #app.phone .role-card .hint { font-size: 0.875rem; }
+        #app.phone .role-card.host .key-legend.touch .key-row { grid-template-columns: 30px minmax(0, 1fr); gap: 8px; }
+        #app.phone .role-card.host .chip-btn, #app.phone .role-card.host .stick-glyph { width: 28px; height: 28px; }
+        #app.phone .role-card.host .chip-btn img { width: 18px; height: 18px; }
+        #app.phone .role-card.host .key-hint { font-size: 0.78rem; line-height: 1.15; }
+        #app.phone .role-card.host .key-row dd { line-height: 1.1; }
     }
 
     #app.phone .mic-prompt { bottom: 8px; padding: 12px 16px; gap: 8px; width: min(520px, var(--phone-w)); }
@@ -939,3 +947,37 @@ kbd.keycap {
     color: var(--muted); font-weight: 700;
 }
 .lobby-screen.phone-walk .room-placeholder-box { border-width: 6px; }
+
+/* FR-38 watermelon. The Host's fourth button on touch: smaller, in the corner farthest from Plate. */
+.touch-btn.b-corner { right: 118px; bottom: 116px; }
+.touch-btn.b-corner .ring { width: 48px; height: 48px; }
+.touch-btn.b-corner .ability-label { font-size: 0.72rem; }
+/* Used up for the round: greyed, a ✓ in the ring. */
+.ability.used .ring circle.ring-bg { fill: #E9E2D6; }
+.ability.used .ring text { fill: var(--olive); font-size: 22px; }
+.ability.used .ability-label { text-decoration: line-through; text-decoration-thickness: 1.5px; }
+/* The slice still owed, in the Guest HUD, with a small bar while it's being eaten. */
+.hud-row.slice-owed { color: var(--kilim); font-weight: 800; white-space: nowrap; border-radius: 6px; margin: 0 -4px; padding: 0 4px; }
+.hud-row.slice-owed .slice-icon { display: block; flex: none; width: 22px; height: 22px; object-fit: contain; }
+.hud-row.slice-owed .slice-cross { display: none; }
+/* Eating: the row fills from the left, behind its text. */
+.hud-row.slice-owed.eating { background: linear-gradient(to right, var(--kilim-soft) var(--eat), transparent var(--eat)); }
+@media (max-width: 760px) {
+    .play.phone .hud-row.slice-owed { margin: 0; padding: 0 2px; }
+    .play.phone .hud-row.slice-owed .slice-icon { width: 18px; height: 18px; }
+    .play.phone .hud-row.slice-owed .slice-cross { display: inline; }
+}
+.hud-banner.watermelon { background: #F9D3CF; }
+/* How to play, Guests: the watermelon line. */
+.how-note { display: flex; align-items: center; gap: 8px; margin: 6px 0 0; font-weight: 700; }
+.how-note-icon { width: 24px; height: 24px; flex: none; }
+
+/* Phones under 700 px wide (667, 640, 568): the round's top strip needs the room. The "turn the
+   mic on" button shows only its icon and "Fullness" only its circles. */
+.turn-on-icon { display: none; }
+@media (max-width: 699.98px) {
+    .play.phone .turn-on { padding: 6px 10px; display: inline-flex; align-items: center; }
+    .play.phone .turn-on-icon { display: inline-flex; }
+    .play.phone .turn-on-word { display: none; }
+    .play.phone .hud .fullness-word { display: none; }
+}

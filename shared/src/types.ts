@@ -209,6 +209,12 @@ export interface AvatarState {
   complimentReadyAt?: number;
   /** Guests only, while holding F: how long (ms) the hold has run so far, for the HUD (FR-19). */
   complimentHoldMs?: number;
+  /** Guests only (FR-38): set while this Guest still owes a watermelon slice. */
+  owesSlice?: true;
+  /** Guests only, while eating a slice: how long (ms) the hold has run so far, for the HUD (FR-38). */
+  sliceHoldMs?: number;
+  /** Host only (FR-38): the watermelon was used this round. */
+  watermelonUsed?: true;
   /** FR-17: the player dropped out and may come back; the avatar is frozen with a "reconnecting…" tag. */
   away?: boolean;
 }
@@ -230,6 +236,8 @@ export interface Snapshot {
    * minus any removed for being away too long (FR-17).
    */
   escapes: { count: number; guestsAtStart: number };
+  /** FR-38: set once the watermelon is cut: slices still on the tray (= Guests in the house who owe one). */
+  watermelon?: { left: number };
   /**
    * Lobby only (FR-37): the server sends nothing more until something changes (everyone stood
    * still). The silence after it is not network trouble: clients don't count it as late.
@@ -307,6 +315,23 @@ export interface ComplimentMsg {
 
 /** `ev:teaBlocked` — a Guest with both items pressed E at the locked door ("…but the tea!"). */
 export interface TeaBlockedMsg {
+  guestId: string;
+}
+
+/** `ev:watermelonCut` — FR-38: the Host cut the watermelon; these Guests now owe a slice. */
+export interface WatermelonCutMsg {
+  hostId: string;
+  owing: string[];
+}
+
+/** `ev:sliceEaten` — FR-38: a Guest ate their slice; `left` slices remain on the tray. */
+export interface SliceEatenMsg {
+  guestId: string;
+  left: number;
+}
+
+/** `ev:watermelonBlocked` — FR-38: E at the door while owing a slice ("But the watermelon…!"). */
+export interface WatermelonBlockedMsg {
   guestId: string;
 }
 

@@ -2,7 +2,18 @@
 // scene only calls sampleSnapshots() and draws the result.
 import { INTERP_ADAPT, TICK_HZ } from './constants';
 import { percentile } from './netStats';
-import type { Anim, AvatarState, Snapshot } from './types';
+import type { Anim, AvatarState, Phase, Snapshot } from './types';
+
+/**
+ * Whether a snapshot belongs to the room's phase: the walkable lobby's (FR-37, endsAt 0) only in
+ * the lobby, a round's (endsAt > 0) only in the countdown, the round and its results. A late one
+ * from the other side is dropped, so a lobby position never lands in the house (or the reverse).
+ * No phase known yet (before the join answer): kept.
+ */
+export function snapshotFitsPhase(snap: Snapshot, phase: Phase | undefined): boolean {
+  if (phase === undefined) return true;
+  return phase === 'lobby' ? snap.endsAt === 0 : snap.endsAt > 0;
+}
 
 const TAU = Math.PI * 2;
 

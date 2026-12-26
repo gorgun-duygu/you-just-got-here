@@ -205,5 +205,15 @@
   "settings.language": "Dil",
   "lang.en": "English",
   "lang.tr": "Türkçe",
-  "lobby.roomLoading": "Oturma odası hazırlanıyor…"
+  "lobby.roomLoading": "Oturma odası hazırlanıyor…",
+  "bubble.watermelon": "Daha karpuz kesecektik!",
+  "bubble.butTheWatermelon": "Ama karpuz…!",
+  "bubble.sliceEaten": "Mmm, bal gibi!",
+  "hud.watermelon": "Karpuz",
+  "hud.sliceOwed": "Karpuz ye",
+  "hud.watermelonBanner": "Önce masadan bir dilim karpuz ye!",
+  "role.keyWatermelon": "Karpuz",
+  "role.keyWatermelonHint": "bir dilim yemeden kimse çıkamaz (elde bir kez)",
+  "touch.watermelon": "Karpuz",
+  "how.guestWatermelon": "Teyze karpuz kesince masadan bir dilim ye"
 }

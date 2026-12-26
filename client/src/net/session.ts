@@ -5,12 +5,15 @@ import {
     S2C,
     SNAPSHOT_BUFFER_SIZE,
     SnapshotBuffer,
+    snapshotFitsPhase,
+    WATERMELON_BANNER_MS,
     type RoomState,
+    type Snapshot,
 } from '@yjgh/shared';
 import { socket } from './socket';
 import { loadResume } from './resume';
 import { noteSnapshot, resetSnapshotGaps } from './netDebug';
-import { playKettle, playPlateOffer, playSfx, playStare } from '../audio/sfx';
+import { playKettle, playPlateOffer, playSfx, playSliceCrunch, playStare, playWatermelonCut } from '../audio/sfx';
 
 // Latest server state, kept outside React so the Phaser scene can read it every frame.
 // Listeners are registered at module load, so nothing is missed while the scene mounts.
@@ -33,7 +36,9 @@ export type Cue =
     | { kind: 'stare'; id: string; frozen: string[] }
     | { kind: 'compliment'; id: string; rescued: string | null }
     | { kind: 'item'; id: string; itemId: string }
-    | { kind: 'escape'; at: { x: number; y: number } | null };
+    | { kind: 'escape'; at: { x: number; y: number } | null }
+    | { kind: 'watermelon' }
+    | { kind: 'slice'; id: string };
 
 export const session = {
     /** My player id, set from the create/join answer. */
@@ -43,6 +48,8 @@ export const session = {
     /** Bubbles from discrete events, by player id. (Bubbles that follow state, like the refusal lines, come from the snapshot.) */
     bubbles: new Map<string, Bubble>(),
     cues: [] as Cue[],
+    /** FR-38: until when (local ms) my "Eat a slice at the table first!" banner shows. */
+    watermelonBannerUntil: 0,
 };
 
 /** Queue a visual cue (dropped if nothing draws them, so the queue can't grow without a scene). */
@@ -81,16 +88,23 @@ function forgetPositions(): void {
     session.snapshots.clear();
     session.bubbles.clear();
     session.cues.length = 0;
+    session.watermelonBannerUntil = 0;
     resetSnapshotGaps();
 }
 socket.on(S2C.RoundStart, forgetPositions);
-socket.on(S2C.Snapshot, (snap) => {
+socket.on(S2C.Snapshot, (snap) => { onSnapshot(snap); });
+/** Returns whether the snapshot was kept (dev builds expose it, to check that a stray one is dropped). */
+function onSnapshot(snap: Snapshot): boolean {
+    // A late lobby snapshot once the round has started (or a round one back in the lobby) is dropped.
+    if (!snapshotFitsPhase(snap, session.room?.phase)) return false;
     const now = performance.now();
     // FR-37: after a quiet lobby snapshot, the silence was on purpose: not a late gap.
     if (session.snapshots.quiet()) resetSnapshotGaps();
     session.snapshots.push(snap, now);
     noteSnapshot(now);
-});
+    return true;
+}
+if (import.meta.env.DEV) (window as unknown as { __yjghFeedSnapshot?: typeof onSnapshot }).__yjghFeedSnapshot = onSnapshot;
 // Latency ping (FR-10 fairness): answer at once so the server can time the round trip.
 socket.on(S2C.LatencyPing, (ack) => ack());
 // FR-14: a bubble for every rule event so far. (The refusal lines 1–2 follow the snapshot.)
@@ -141,6 +155,19 @@ socket.on(S2C.Compliment, (ev) => {
     playSfx('compliment');
     cue({ kind: 'compliment', id: ev.hostId, rescued: ev.rescuedGuestId });
 });
+// FR-38: the watermelon. The Host's line for everyone; a short banner for the Guests who now owe a slice.
+socket.on(S2C.WatermelonCut, (ev) => {
+    showBubble(ev.hostId, 'bubble.watermelon');
+    playWatermelonCut();
+    if (session.me && ev.owing.includes(session.me)) session.watermelonBannerUntil = performance.now() + WATERMELON_BANNER_MS;
+    cue({ kind: 'watermelon' });
+});
+socket.on(S2C.SliceEaten, (ev) => {
+    showBubble(ev.guestId, 'bubble.sliceEaten');
+    playSliceCrunch();
+    cue({ kind: 'slice', id: ev.guestId });
+});
+socket.on(S2C.WatermelonBlocked, (ev) => showBubble(ev.guestId, 'bubble.butTheWatermelon'));
 socket.on(S2C.RoundEnd, () => playSfx('roundEnd'));
 socket.on(S2C.TeaBlocked, (ev) => showBubble(ev.guestId, 'bubble.butTheTea'));
 socket.on('disconnect', () => {

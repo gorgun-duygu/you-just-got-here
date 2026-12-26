@@ -14,6 +14,7 @@ These are the source drawings from the visual-direction mockups. Use them as Pha
 | `shoes.svg` | 40 × 40 | A pair of trainers, side view. Front shoe `#E8A33D` = owner colour; back shoe is a darker shade of it (`#C98A2E` here). |
 | `plate.svg` | 40 × 40 | Plate with a lace rim (plate offers). |
 | `eye.svg` | 40 × 40 | A wide-open eye with a çini iris: the Host's Stare (R) button and legend icon. |
+| `watermelon.svg` | 40 × 40 | A watermelon slice (Day 7, drawn for this game): the Host's Watermelon (F) button, the slice owed in the Guest HUD, the tray. |
 | `tea-glass.svg` | 40 × 40 | Tulip tea glass on a çini saucer, with steam: the tea / door-lock icon and the Q ability. |
 | `kilim-tile.svg` | 26 × 26 | Repeating kilim pattern for rugs. |
 | `floor-tile.svg` | 30 × 30 | Repeating floor tile (living room / hall). Give each room its own floor tone. |

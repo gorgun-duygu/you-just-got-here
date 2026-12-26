@@ -27,7 +27,9 @@ import {
   S2C,
   TELEMETRY_FILE_NAME,
   TELEMETRY_KEYS,
+  WATERMELON_EAT_MS,
   boxAround,
+  watermelonTable,
   inPlateCone,
   lineOfSight,
   offersBalance,
@@ -75,7 +77,8 @@ class Bot {
     s.on(S2C.Snapshot, (snap) => { this.snap = snap; });
     const record = (name: string) => (msg: unknown) => this.events.push({ name, msg, at: Date.now() });
     for (const ev of [S2C.RoundStart, S2C.RoundEnd, S2C.PlateOffered, S2C.PlateRefused, S2C.PlateAccepted,
-      S2C.ItemPicked, S2C.GuestEscaped, S2C.MissingItem, S2C.Compliment, S2C.TeaBrewed, S2C.Error] as const) {
+      S2C.ItemPicked, S2C.GuestEscaped, S2C.MissingItem, S2C.Compliment, S2C.TeaBrewed, S2C.Error,
+      S2C.WatermelonCut, S2C.SliceEaten, S2C.WatermelonBlocked] as const) {
       (s as any).on(ev, record(ev));
     }
     (s as any).on(S2C.RoomState, (st: any) => { this.phase = st.phase; this.room = st; });
@@ -339,6 +342,50 @@ async function main(): Promise<void> {
     A.snap!.items.filter((i) => i.carried).every((i) => i.ownerId === A.id || i.ownerId === B.id)
       && A.snap!.items.filter((i) => i.carried).length === 4);
 
+  // --- 4c. The watermelon (FR-38), cut together with tea while B is mid-goodbye ----------------------
+  await walkTo(B, DOOR_SPOT, 0.2, `${B.name} → door (for the goodbye)`);
+  await B.setInput({ x: 0, y: 0 }, ACTION.use);
+  await wait(GOODBYE_HOLD_MS * 0.5); // half-way through the goodbye…
+  since = Date.now();
+  await host.setInput({ x: 0, y: 0 }, ACTION.watermelon | ACTION.tea); // …the Host presses F and Q at once
+  await host.stop();
+  const cut = await B.waitFor(S2C.WatermelonCut, () => true, 1500, since);
+  const tea = await B.waitFor(S2C.TeaBrewed, () => true, 1500, since);
+  check('F cuts the watermelon: every Guest in the house owes a slice',
+    cut !== null && cut.hostId === host.id && [A.id, B.id, C.id].every((id) => cut.owing.includes(id)), JSON.stringify(cut));
+  check('tea in the same moment works too', tea !== null);
+  await wait(GOODBYE_HOLD_MS); // B still holds E at the door, long enough to have escaped
+  check(`${B.name}'s goodbye was reset: still in the house`, !B.events.some((e) => e.name === S2C.GuestEscaped));
+  await B.stop();
+  since = Date.now();
+  await B.setInput({ x: 0, y: 0 }, ACTION.use); // a new E press at the (locked) door
+  const blocked = await B.waitFor(S2C.WatermelonBlocked, (m) => m.guestId === B.id, 1500, since);
+  await B.stop();
+  check(`${B.name} at the door owing a slice → "But the watermelon…!"`, blocked !== null);
+  check('the snapshot shows the slices and who owes one',
+    B.snap?.watermelon?.left === 3 && B.me()?.owesSlice === true && host.me()?.watermelonUsed === true, JSON.stringify(B.snap?.watermelon));
+  await host.setInput({ x: 0, y: 0 }, ACTION.watermelon); // once per round
+  await host.stop();
+  await wait(300);
+  check('a second F does nothing', host.events.filter((e) => e.name === S2C.WatermelonCut).length === 1);
+  const table = watermelonTable(HOUSE_MAP);
+  const sides = [{ x: table.x - 0.6, y: table.y + table.h / 2 }, { x: table.x + table.w + 0.6, y: table.y + table.h / 2 }];
+  for (const [i, g] of [A, B].entries()) {
+    await walkTo(g, sides[i]!, 0.2, `${g.name} → the watermelon table`);
+    since = Date.now();
+    const full = g.me()?.fullness;
+    await g.setInput({ x: 0, y: 0 }, ACTION.use);
+    const ate = await g.waitFor(S2C.SliceEaten, (m) => m.guestId === g.id, WATERMELON_EAT_MS + 1500, since);
+    await g.stop();
+    await wait(150);
+    check(`${g.name} holds E at the table for 1 s and eats a slice (${2 - i} left), no fullness`,
+      ate?.left === 2 - i && g.me()?.owesSlice === undefined && g.me()?.fullness === full, JSON.stringify(ate));
+  }
+  await wait(200);
+  check(`${C.name} (never at the table) still owes one; the tray shows 1`, C.me()?.owesSlice === true && C.snap?.watermelon?.left === 1);
+  // The tea's lock is still on: wait it out, then the door lets them go.
+  while (host.snap && host.snap.t < host.snap.door.lockedUntil) await wait(100);
+
   // --- 5. Escapes → guests win ------------------------------------------------------------------
   for (const g of [A, B]) {
     await walkTo(g, DOOR_SPOT, 0.2, `${g.name} → door`);
@@ -374,7 +421,8 @@ async function main(): Promise<void> {
   check('telemetry: round 1 numbers match the results',
     t1.line?.winner === 'guests' && t1.line.reason === 'escapes' && t1.line.guestsAtStart === 3 && t1.line.escapes === 2
       && t1.line.offers === 3 && t1.line.platesAccepted === 1 && t1.line.refusals === 1
-      && t1.line.compliments === 1 && t1.line.rescues === 1 && t1.line.teaUses === 0 && t1.line.stareUses === 0
+      && t1.line.compliments === 1 && t1.line.rescues === 1 && t1.line.teaUses === 1 && t1.line.stareUses === 0
+      && t1.line.watermelonUses === 1
       && t1.line.durationS > 0 && typeof t1.line.avgRttMs === 'number');
   check('telemetry: no nickname, player id, token or room code in it', anonymous(t1.raw, bots, code));
 

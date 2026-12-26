@@ -23,3 +23,4 @@ export * from './hud';
 export * from './results';
 export * from './language';
 export * from './kick';
+export * from './watermelon';

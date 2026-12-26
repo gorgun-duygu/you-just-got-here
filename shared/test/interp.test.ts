@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { INTERP_ADAPT, SnapshotBuffer, lerpAngle, sampleSnapshots, type AvatarState, type Snapshot } from '../src';
+import { INTERP_ADAPT, SnapshotBuffer, lerpAngle, sampleSnapshots, snapshotFitsPhase, type AvatarState, type Snapshot } from '../src';
 
 const av = (id: string, x: number, y = 0, facing = 0, anim: AvatarState['anim'] = 'walking'): AvatarState => ({
   id, x, y, facing, anim,
@@ -209,5 +209,22 @@ describe('SnapshotBuffer: a quiet lobby (FR-37)', () => {
     expect(buf.targetDelayMs()).toBe(100);
     expect(buf.delayMs(60_030)).toBeCloseTo(100);
     expect(buf.quiet()).toBe(false);
+  });
+});
+
+describe('snapshotFitsPhase: a late snapshot from the other phase is dropped', () => {
+  const lobby = snap(10, 1000, [av('a', 5.25, 5.8)]);
+  const round = { ...snap(1, 2000, [av('a', 18, 4.5)]), endsAt: 182_000 };
+  it('lobby snapshots only in the lobby', () => {
+    expect(snapshotFitsPhase(lobby, 'lobby')).toBe(true);
+    for (const p of ['countdown', 'playing', 'results'] as const) expect(snapshotFitsPhase(lobby, p)).toBe(false);
+  });
+  it('round snapshots only once the round has started', () => {
+    expect(snapshotFitsPhase(round, 'lobby')).toBe(false);
+    for (const p of ['countdown', 'playing', 'results'] as const) expect(snapshotFitsPhase(round, p)).toBe(true);
+  });
+  it('before the phase is known, anything goes', () => {
+    expect(snapshotFitsPhase(lobby, undefined)).toBe(true);
+    expect(snapshotFitsPhase(round, undefined)).toBe(true);
   });
 });

@@ -19,6 +19,7 @@ export const HOST_KEYS: KeyRow[] = [
     { keys: ['Space'], action: 'role.keyPlate', hint: 'role.keyPlateHint' },
     { keys: ['Q'], action: 'role.keyTea', hint: 'role.keyTeaHint' },
     { keys: ['R'], action: 'role.keyStare', hint: 'role.keyStareHint' },
+    { keys: ['F'], action: 'role.keyWatermelon', hint: 'role.keyWatermelonHint' },
 ];
 
 /** FR-30, touch mode: the on-screen control in place of the keycaps. */
@@ -35,6 +36,7 @@ const HOST_TOUCH: TouchRow[] = [
     { control: 'plate', action: 'role.keyPlate', hint: 'role.touchPlateHint' },
     { control: 'tea', action: 'role.keyTea', hint: 'role.keyTeaHint' },
     { control: 'stare', action: 'role.keyStare', hint: 'role.keyStareHint' },
+    { control: 'watermelon', action: 'role.keyWatermelon', hint: 'role.keyWatermelonHint' },
 ];
 
 function TouchControlChip({ control }: { control: TouchRow['control'] }) {

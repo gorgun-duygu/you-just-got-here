@@ -25,6 +25,10 @@ import {
     LOBBY_MAP,
     ITEM_RENDER_SIZE_M,
     MY_ITEM_RING,
+    OWN_ITEM_RING_FADE_MS,
+    OWN_ITEM_RING_M,
+    WATERMELON_TRAY,
+    watermelonTable,
     PLATE_CONE_HALF_ANGLE_RAD,
     PLATE_RANGE_M,
     PLATE_RENDER_RADIUS_M,
@@ -114,6 +118,8 @@ interface NameTag {
 interface ItemSprite {
     img: GameObjects.Image;
     ring: GameObjects.Graphics | null;
+    /** The ring's fade, 0–1: it shows only while I'm within OWN_ITEM_RING_M (Day 7). */
+    fade: number;
     /** Offset (px) from the item's box centre to the centre of its visible drawing. */
     dx: number;
     dy: number;
@@ -125,6 +131,9 @@ interface Label {
     text: GameObjects.Text;
     /** Text currently drawn, so the box is only redrawn when it changes. */
     shown: string;
+    /** The box's size (px), for keeping it on screen. */
+    w: number;
+    h: number;
 }
 
 /** How often (ms) the phone canvas is checked against its container. */
@@ -170,6 +179,12 @@ export class Game extends Scene
     private fitCheckAt = -Infinity;
     /** FR-30: points to the front door when it is off screen (phones only). */
     private doorArrow: GameObjects.Graphics | null = null;
+    /** FR-38: while I owe a slice the arrow points to the table instead, with a small slice on it. */
+    private arrowSlice: GameObjects.Image | null = null;
+    /** FR-38: the watermelon tray on the coffee table, redrawn when the slices left change. */
+    private tray: { g: GameObjects.Graphics; slices: GameObjects.Image[]; left: number } | null = null;
+    /** Local ms of the last frame, for the own-item ring's fade. */
+    private lastFrameAt = 0;
     /** Dev-only check hook: the follow camera centres on this point (m) instead of me. */
     private followAt: { x: number; y: number } | null = null;
     /** FR-37: the walkable lobby (the living room, everyone a Guest) instead of a round. */
@@ -252,8 +267,10 @@ export class Game extends Scene
             x = Number(k.right.isDown || k.d.isDown) - Number(k.left.isDown || k.a.isDown);
             y = Number(k.down.isDown || k.s.isDown) - Number(k.up.isDown || k.w.isDown);
             // Held keys as ACTION bits; the server decides what they do (pickup, goodbye…).
+            // F: the Guest's compliment, or the Host's watermelon (FR-38).
+            const fBit = this.iAmHost() ? ACTION.watermelon : ACTION.compliment;
             actions = (k.use.isDown ? ACTION.use : 0) | (k.tea.isDown ? ACTION.tea : 0)
-                | (k.stare.isDown ? ACTION.stare : 0) | (k.compliment.isDown ? ACTION.compliment : 0);
+                | (k.stare.isDown ? ACTION.stare : 0) | (k.compliment.isDown ? fBit : 0);
         }
         // FR-30: the on-screen joystick and buttons go through the same input message. Keys win
         // for movement if both are used at once; held buttons add their bits.
@@ -265,8 +282,8 @@ export class Game extends Scene
         sendInput(x, y, actions | touchInput.actions);
         const now = performance.now();
         this.updateView(now);
-        this.drawItems(session.snapshots.latest()?.items ?? [], now);
         const poses = session.snapshots.sample(now);
+        this.drawItems(session.snapshots.latest()?.items ?? [], now, session.me ? poses.get(session.me) : undefined);
         if (session.room?.phase === 'playing') noteFrame(now, session.snapshots, this.game.loop.actualFps); // ?debug=1 only
         // State that isn't interpolated (refusals, fullness) comes from the newest snapshot, so
         // e.g. the refusing player's dots fill without the interpolation delay.
@@ -277,8 +294,52 @@ export class Game extends Scene
         this.drawBubbles(poses, latest, now);
         this.drawRefusePrompt(poses, latest);
         this.drawTeapot(session.snapshots.latest(), now);
+        this.drawTray(session.snapshots.latest());
         this.followCamera(poses);
-        this.drawDoorArrow();
+        this.drawDoorArrow(latest.get(session.me ?? '')?.owesSlice === true);
+    }
+
+    /** In a round, as the Host (in the lobby everyone is a Guest). */
+    private iAmHost (): boolean
+    {
+        return !this.lobby && session.room !== null && session.me !== null && session.room.hostId === session.me;
+    }
+
+    /**
+     * FR-38: the tray on the coffee table, with one slice per Guest who still owes one. Drawn once
+     * the watermelon is cut (the snapshot says how many are left), and redrawn when that changes.
+     */
+    private drawTray (snap: Snapshot | undefined)
+    {
+        const left = this.lobby ? undefined : snap?.watermelon?.left;
+        if (left === undefined)
+        {
+            if (this.tray) { this.tray.g.destroy(); for (const s of this.tray.slices) s.destroy(); this.tray = null; }
+            return;
+        }
+        if (this.tray && this.tray.left === left) return;
+        const t = watermelonTable(HOUSE_MAP);
+        const cx = this.ox + this.px(t.x + t.w / 2), cy = this.oy + this.px(t.y + t.h / 2);
+        if (!this.tray)
+        {
+            const g = this.add.graphics().setDepth(RENDER_DEPTH.tray);
+            const w = this.px(WATERMELON_TRAY.wM), h = this.px(WATERMELON_TRAY.hM);
+            g.fillStyle(hex(PALETTE.saffron));
+            g.fillEllipse(cx, cy, w, h);
+            g.lineStyle(WATERMELON_TRAY.rimPx, hex(RENDER_COLORS.outline));
+            g.strokeEllipse(cx, cy, w, h);
+            g.fillStyle(hex(PALETTE.lace));
+            g.fillEllipse(cx, cy, w * 0.84, h * 0.74);
+            this.tray = { g, slices: [], left: -1 };
+        }
+        for (const s of this.tray.slices) s.destroy();
+        const size = this.px(WATERMELON_TRAY.sliceM);
+        // A row across the tray; with many slices they overlap a little, never past the rim.
+        const span = this.px(WATERMELON_TRAY.wM) * 0.84 - size;
+        const step = left > 1 ? Math.min(size * 0.9, span / (left - 1)) : 0;
+        this.tray.slices = Array.from({ length: left }, (_, i) =>
+            this.add.image(cx + (i - (left - 1) / 2) * step, cy, TEX.watermelon).setDisplaySize(size, size).setDepth(RENDER_DEPTH.tray));
+        this.tray.left = left;
     }
 
     // ---- FR-30: view (whole house vs. follow camera) ----------------------------------------
@@ -423,15 +484,19 @@ export class Game extends Scene
         };
     }
 
-    /** FR-30: an arrow at the edge of the clear screen area, pointing to the front door when it's off screen. */
-    private drawDoorArrow ()
+    /**
+     * FR-30: an arrow at the edge of the clear screen area, pointing to the front door when it's
+     * off screen. FR-38: while I owe a slice it points to the table instead, with a small slice on it.
+     */
+    private drawDoorArrow (toTable: boolean)
     {
         if (!this.follow)
         {
             this.doorArrow?.setVisible(false);
+            this.arrowSlice?.setVisible(false);
             return;
         }
-        const d = HOUSE_MAP.door;
+        const d = toTable ? watermelonTable(HOUSE_MAP) : HOUSE_MAP.door;
         const dx = this.px(d.x + d.w / 2), dy = this.px(d.y + d.h / 2);
         const css = this.cameras.main.zoom / GAME_RENDER_SCALE;
         const inset = (TOUCH.doorArrowInsetPx + TOUCH.doorArrowPx / 2) / css;
@@ -454,16 +519,27 @@ export class Game extends Scene
             this.doorArrow = g;
         }
         this.doorArrow.setVisible(!inside);
+        if (!this.arrowSlice) this.arrowSlice = this.add.image(0, 0, TEX.watermelon).setDepth(RENDER_DEPTH.doorArrow);
+        this.arrowSlice.setVisible(!inside && toTable);
         if (inside) return;
         // From the middle of the clear area towards the door, stopped at the area's edge.
         const cx = c.x + c.w / 2, cy = c.y + c.h / 2;
         const vx = dx - cx, vy = dy - cy;
         const hx = Math.max(1, c.w / 2 - inset), hy = Math.max(1, c.h / 2 - inset);
         const k = Math.min(hx / Math.max(1e-6, Math.abs(vx)), hy / Math.max(1e-6, Math.abs(vy)));
+        const ax = cx + vx * k, ay = cy + vy * k;
         this.doorArrow
-            .setPosition(cx + vx * k, cy + vy * k)
+            .setPosition(ax, ay)
             .setRotation(Math.atan2(vy, vx))
             .setScale(TOUCH.doorArrowPx / css);
+        if (toTable)
+        {
+            // The slice sits just inside the arrow's tail, towards the middle of the screen.
+            const len = Math.hypot(vx, vy) || 1;
+            const back = (TOUCH.doorArrowPx * 0.55 + WATERMELON_TRAY.arrowSlicePx / 2) / css;
+            const s = WATERMELON_TRAY.arrowSlicePx / css;
+            this.arrowSlice.setPosition(ax - (vx / len) * back, ay - (vy / len) * back).setDisplaySize(s, s);
+        }
     }
 
     /** Dev-only (scripted checks): centre the follow camera on a point (m), or on me again with null. */
@@ -484,7 +560,7 @@ export class Game extends Scene
             color,
             resolution: GAME_RENDER_SCALE, // sharp under the camera zoom
         }).setOrigin(0.5).setDepth(RENDER_DEPTH.bubble);
-        return { bg, text, shown: '' };
+        return { bg, text, shown: '', w: 0, h: 0 };
     }
 
     /**
@@ -507,11 +583,35 @@ export class Game extends Scene
             label.bg.lineStyle(BUBBLE_STYLE.borderPx, hex(border));
             label.bg.strokeRoundedRect(-w / 2, -h / 2, w, h, BUBBLE_STYLE.cornerPx);
             label.shown = str;
+            label.w = w;
+            label.h = h;
         }
         const half = label.text.height / 2 + BUBBLE_STYLE.paddingPx;
-        const cy = anchor === 'bottom' ? y - half : anchor === 'top' ? y + half : y;
-        label.bg.setPosition(x, cy);
-        label.text.setPosition(x, cy);
+        let cy = anchor === 'bottom' ? y - half : anchor === 'top' ? y + half : y;
+        let cx = x;
+        // Always whole on screen: near an edge the box slides sideways (or down from the top, or
+        // up from the bottom). On phones it keeps clear of the HUD strip and the buttons; a box
+        // too wide for that gap uses the whole view instead.
+        const clear = this.visibleArea();
+        const whole = this.cameras.main.worldView;
+        const gap = BUBBLE_STYLE.edgeGapPx / (this.cameras.main.zoom / GAME_RENDER_SCALE);
+        const fit = (c: number, size: number, spans: [number, number][]) =>
+        {
+            const [lo, span] = spans.find(([, s]) => size + 2 * gap <= s) ?? spans[spans.length - 1]!;
+            return size + 2 * gap >= span ? lo + span / 2 : Math.min(Math.max(c, lo + gap + size / 2), lo + span - gap - size / 2);
+        };
+        cx = fit(cx, label.w, [[clear.x, clear.w], [whole.x, whole.width]]);
+        cy = fit(cy, label.h, [[clear.y, clear.h], [whole.y, whole.height]]);
+        label.bg.setPosition(cx, cy);
+        label.text.setPosition(cx, cy);
+    }
+
+    /** What's on screen (world px): on phones the part clear of the HUD strip and buttons, else the whole view. */
+    private visibleArea (): { x: number; y: number; w: number; h: number }
+    {
+        if (this.follow) return this.clearView();
+        const v = this.cameras.main.worldView;
+        return { x: v.x, y: v.y, w: v.width, h: v.height };
     }
 
     /** Screen y (px) where a bubble's bottom edge goes: just over the speaker's name tag. */
@@ -721,14 +821,20 @@ export class Game extends Scene
             ring.lineStyle(MY_ITEM_RING.linePx, hex(PLAYER_COLORS[i] ?? RENDER_COLORS.outline), MY_ITEM_RING.alpha);
             ring.strokeCircle(0, 0, s * (vb.r + MY_ITEM_RING.pad));
         }
-        return { img, ring, dx: vb.dx * s, dy: vb.dy * s };
+        ring?.setAlpha(0);
+        return { img, ring, fade: 0, dx: vb.dx * s, dy: vb.dy * s };
     }
 
-    /** Items on the floor; carried ones are hidden. Items don't move, so the newest snapshot is enough. */
-    private drawItems (items: readonly ItemState[], now: number)
+    /**
+     * Items on the floor; carried ones are hidden. Items don't move, so the newest snapshot is enough.
+     * My own items' ring fades in while I'm within OWN_ITEM_RING_M of them and out beyond that.
+     */
+    private drawItems (items: readonly ItemState[], now: number, mePos: { x: number; y: number } | undefined)
     {
         const seen = new Set<string>();
         const pulse = 1 + MY_ITEM_RING.pulse * Math.sin((now / MY_ITEM_RING.periodMs) * Math.PI * 2);
+        const fadeStep = Math.min(1, Math.max(0, now - this.lastFrameAt) / OWN_ITEM_RING_FADE_MS);
+        this.lastFrameAt = now;
         for (const item of items)
         {
             seen.add(item.id);
@@ -740,7 +846,12 @@ export class Game extends Scene
             }
             const x = this.ox + this.px(item.x), y = this.oy + this.px(item.y);
             g.img.setPosition(x, y).setVisible(!item.carried);
-            g.ring?.setPosition(x + g.dx, y + g.dy).setScale(pulse).setVisible(!item.carried);
+            if (g.ring)
+            {
+                const near = mePos !== undefined && Math.hypot(mePos.x - item.x, mePos.y - item.y) <= OWN_ITEM_RING_M;
+                g.fade = near ? Math.min(1, g.fade + fadeStep) : Math.max(0, g.fade - fadeStep);
+                g.ring.setPosition(x + g.dx, y + g.dy).setScale(pulse).setAlpha(g.fade).setVisible(!item.carried && g.fade > 0);
+            }
         }
         for (const [id, g] of this.items)
         {
@@ -885,6 +996,21 @@ export class Game extends Scene
                 this.burst(p.x, p.y, PALETTE.saffron, this.px(AVATAR_SIZE / 2), CUE_FX.ringGrowPx * 1.5);
                 this.burst(door.x, door.y, PALETTE.lace, this.px(HOUSE_MAP.door.w / 2));
                 this.shake();
+                break;
+            }
+            case 'watermelon': {
+                // FR-38: the tray lands on the table with a red and green ring.
+                const tb = watermelonTable(HOUSE_MAP);
+                const p = this.toPx({ x: tb.x + tb.w / 2, y: tb.y + tb.h / 2 });
+                this.burst(p.x, p.y, PALETTE.kilim, this.px(WATERMELON_TRAY.wM / 2));
+                this.burst(p.x, p.y, PALETTE.olive, this.px(WATERMELON_TRAY.wM / 2), CUE_FX.ringGrowPx * 1.5);
+                break;
+            }
+            case 'slice': {
+                // A slice flies from the tray to the Guest who ate it.
+                const tb = watermelonTable(HOUSE_MAP);
+                const from = this.toPx({ x: tb.x + tb.w / 2, y: tb.y + tb.h / 2 });
+                this.fly(TEX.watermelon, this.px(WATERMELON_TRAY.sliceM), from, at(c.id));
                 break;
             }
         }

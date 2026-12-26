@@ -245,6 +245,18 @@ export function registerLobbyHandlers(
         io.to(room.code).emit(S2C.TeaBlocked, ev);
         console.log(`[room ${room.code}] ${nameOf(room, ev.guestId)}: …but the tea!`);
       }
+      for (const ev of events.watermelonCut) {
+        io.to(room.code).emit(S2C.WatermelonCut, ev);
+        console.log(`[room ${room.code}] ${nameOf(room, ev.hostId)} cuts the watermelon: ${ev.owing.length} slices owed`);
+      }
+      for (const ev of events.sliceEaten) {
+        io.to(room.code).emit(S2C.SliceEaten, ev);
+        console.log(`[room ${room.code}] ${nameOf(room, ev.guestId)} ate a slice (${ev.left} left)`);
+      }
+      for (const ev of events.watermelonBlocked) {
+        io.to(room.code).emit(S2C.WatermelonBlocked, ev);
+        console.log(`[room ${room.code}] ${nameOf(room, ev.guestId)}: but the watermelon…!`);
+      }
       for (const ev of events.missingItem) {
         io.to(room.code).emit(S2C.MissingItem, ev);
         console.log(`[room ${room.code}] ${nameOf(room, ev.guestId)}: missing ${ev.missing.join(', ')}`);

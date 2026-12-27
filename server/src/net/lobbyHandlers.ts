@@ -54,6 +54,7 @@ import { rememberRoundPlayers, roundPlayerOf, RoomStore, toRoomState, type Playe
 import type { Telemetry } from '../telemetry';
 import { formatRoundNet, watchRound } from './roundWatch';
 import { LobbySim } from '../game/LobbySim';
+import { playerTag, roomTag } from '../logTags';
 
 interface SocketData {
   playerId?: string;
@@ -77,7 +78,7 @@ function clientIp(socket: GameSocket): string {
 }
 
 const err = (code: ErrorCode): ErrorMsg => ({ code }); // FR-21: a code, worded by each client
-const nameOf = (room: Room, id: string): string => room.players.find((p) => p.id === id)?.nickname ?? id;
+const nameOf = (room: Room, id: string): string => { const p = room.players.find((q) => q.id === id); return p ? playerTag(p) : 'someone'; };
 const fail = (code: ErrorCode): JoinResult => ({ ok: false, error: err(code) });
 
 /** FR-17: a dropped socket keeps its place only once roles are dealt (the countdown and the round). */
@@ -146,7 +147,7 @@ export function registerLobbyHandlers(
     socket.data = {};
     if (!room) return;
     store.removePlayer(room, playerId);
-    console.log(`[room ${room.code}] left (${room.players.length} players)`);
+    console.log(`[room ${roomTag(room)}] left (${room.players.length} players)`);
     if (room.players.length > 0) broadcast(room);
   };
 
@@ -158,13 +159,13 @@ export function registerLobbyHandlers(
     const net = room.watch?.finish();
     delete room.watch;
     const who = result.winner === 'none' ? 'no winner' : `${result.winner} win${result.winner === 'host' ? 's' : ''}`;
-    console.log(`[room ${room.code}] round ${room.roundNo}: ${who} (${OUTCOME[result.reason]})`);
-    if (net) console.log(`[room ${room.code}] round ${room.roundNo} ${formatRoundNet(net)}`);
+    console.log(`[room ${roomTag(room)}] round ${room.roundNo}: ${who} (${OUTCOME[result.reason]})`);
+    if (net) console.log(`[room ${roomTag(room)}] round ${room.roundNo} ${formatRoundNet(net)}`);
     if (room.sim) {
       const summary = roundSummary(room.sim, result, room.hostId ?? '', (id) => roundPlayerOf(room, id));
       for (const g of summary.guests) {
         const out = g.escapedAtMs === null ? 'stayed' : `escaped at ${(g.escapedAtMs / 1000).toFixed(1)} s`;
-        console.log(`[room ${room.code}]   ${g.nickname}: ${out}, ${g.offers} offers: ${g.platesAccepted} eaten, ${g.platesRefused} refused, ${g.platesRescued} rescued; ${g.noThankYous}× 'No, thank you!', ${g.rescues} rescues`);
+        console.log(`[room ${roomTag(room)}]   ${playerTag(g)}: ${out}, ${g.offers} offers: ${g.platesAccepted} eaten, ${g.platesRefused} refused, ${g.platesRescued} rescued; ${g.noThankYous}× 'No, thank you!', ${g.rescues} rescues`);
       }
       room.lastResult = summary;
       // FR-18: one anonymous line for the round (totals only; see shared/src/telemetry.ts).
@@ -211,60 +212,60 @@ export function registerLobbyHandlers(
       const events = drainEvents(sim);
       for (const ev of events.itemPicked) {
         io.to(room.code).emit(S2C.ItemPicked, ev);
-        console.log(`[room ${room.code}] ${nameOf(room, ev.guestId)} picked up ${ev.kind}`);
+        console.log(`[room ${roomTag(room)}] ${nameOf(room, ev.guestId)} picked up ${ev.kind}`);
       }
       for (const ev of events.plateOffered) {
         io.to(room.code).emit(S2C.PlateOffered, ev);
         const window = (ev.windowMs / 1000).toFixed(2);
-        console.log(`[room ${room.code}] ${nameOf(room, ev.hostId)} offers a plate to ${nameOf(room, ev.guestId)} (window ${window} s${ev.forced ? ', forced: no refusing' : ''})`);
+        console.log(`[room ${roomTag(room)}] ${nameOf(room, ev.hostId)} offers a plate to ${nameOf(room, ev.guestId)} (window ${window} s${ev.forced ? ', forced: no refusing' : ''})`);
       }
       for (const ev of events.plateRefused) {
         io.to(room.code).emit(S2C.PlateRefused, ev);
-        console.log(`[room ${room.code}] ${nameOf(room, ev.guestId)} refused the plate`);
+        console.log(`[room ${roomTag(room)}] ${nameOf(room, ev.guestId)} refused the plate`);
       }
       for (const ev of events.plateAccepted) {
         io.to(room.code).emit(S2C.PlateAccepted, ev);
         const fullness = sim.avatars.get(ev.guestId)?.guest?.fullness;
-        console.log(`[room ${room.code}] ${nameOf(room, ev.guestId)} ate the plate (fullness ${fullness})`);
+        console.log(`[room ${roomTag(room)}] ${nameOf(room, ev.guestId)} ate the plate (fullness ${fullness})`);
       }
       for (const ev of events.teaBrewed) {
         io.to(room.code).emit(S2C.TeaBrewed, ev);
-        console.log(`[room ${room.code}] ${nameOf(room, ev.hostId)} brewed tea: door locked for ${(ev.lockMs / 1000).toFixed(1)} s`);
+        console.log(`[room ${roomTag(room)}] ${nameOf(room, ev.hostId)} brewed tea: door locked for ${(ev.lockMs / 1000).toFixed(1)} s`);
       }
       for (const ev of events.stare) {
         io.to(room.code).emit(S2C.Stare, ev);
         const who = ev.frozenIds.map((id) => nameOf(room, id)).join(', ');
-        console.log(`[room ${room.code}] ${nameOf(room, ev.hostId)} stares: ${who ? `froze ${who}` : 'missed'}`);
+        console.log(`[room ${roomTag(room)}] ${nameOf(room, ev.hostId)} stares: ${who ? `froze ${who}` : 'missed'}`);
       }
       for (const ev of events.compliment) {
         io.to(room.code).emit(S2C.Compliment, ev);
         const rescue = ev.rescuedGuestId ? ` — rescued ${nameOf(room, ev.rescuedGuestId)}` : '';
-        console.log(`[room ${room.code}] ${nameOf(room, ev.guestId)} compliments ${nameOf(room, ev.hostId)}${rescue}`);
+        console.log(`[room ${roomTag(room)}] ${nameOf(room, ev.guestId)} compliments ${nameOf(room, ev.hostId)}${rescue}`);
       }
       for (const ev of events.teaBlocked) {
         io.to(room.code).emit(S2C.TeaBlocked, ev);
-        console.log(`[room ${room.code}] ${nameOf(room, ev.guestId)}: …but the tea!`);
+        console.log(`[room ${roomTag(room)}] ${nameOf(room, ev.guestId)}: …but the tea!`);
       }
       for (const ev of events.watermelonCut) {
         io.to(room.code).emit(S2C.WatermelonCut, ev);
-        console.log(`[room ${room.code}] ${nameOf(room, ev.hostId)} cuts the watermelon: ${ev.owing.length} slices owed`);
+        console.log(`[room ${roomTag(room)}] ${nameOf(room, ev.hostId)} cuts the watermelon: ${ev.owing.length} slices owed`);
       }
       for (const ev of events.sliceEaten) {
         io.to(room.code).emit(S2C.SliceEaten, ev);
-        console.log(`[room ${room.code}] ${nameOf(room, ev.guestId)} ate a slice (${ev.left} left)`);
+        console.log(`[room ${roomTag(room)}] ${nameOf(room, ev.guestId)} ate a slice (${ev.left} left)`);
       }
       for (const ev of events.watermelonBlocked) {
         io.to(room.code).emit(S2C.WatermelonBlocked, ev);
-        console.log(`[room ${room.code}] ${nameOf(room, ev.guestId)}: but the watermelon…!`);
+        console.log(`[room ${roomTag(room)}] ${nameOf(room, ev.guestId)}: but the watermelon…!`);
       }
       for (const ev of events.missingItem) {
         io.to(room.code).emit(S2C.MissingItem, ev);
-        console.log(`[room ${room.code}] ${nameOf(room, ev.guestId)}: missing ${ev.missing.join(', ')}`);
+        console.log(`[room ${roomTag(room)}] ${nameOf(room, ev.guestId)}: missing ${ev.missing.join(', ')}`);
       }
       // Escapes go out before the win check, so clients get them before round:end.
       for (const ev of events.guestEscaped) {
         io.to(room.code).emit(S2C.GuestEscaped, ev);
-        console.log(`[room ${room.code}] ${nameOf(room, ev.guestId)} escaped (${(ev.elapsedMs / 1000).toFixed(1)} s)`);
+        console.log(`[room ${roomTag(room)}] ${nameOf(room, ev.guestId)} escaped (${(ev.elapsedMs / 1000).toFixed(1)} s)`);
       }
       const result = roundResult(sim, now);
       if (result) return endRound(room, result);
@@ -272,9 +273,9 @@ export function registerLobbyHandlers(
       const moving = [...sim.avatars.values()].some((a) => isMoving(a.input));
       if (moving && now - lastLog >= POSITION_LOG_INTERVAL_MS) {
         lastLog = now;
-        const names = new Map(room.players.map((p) => [p.id, p.nickname]));
+        const names = new Map(room.players.map((p) => [p.id, playerTag(p)]));
         const where = snap.avatars.map((a) => `${names.get(a.id)} (${a.x.toFixed(2)}, ${a.y.toFixed(2)})`).join('  ');
-        console.log(`[room ${room.code}] tick ${snap.tick}: ${where}`);
+        console.log(`[room ${roomTag(room)}] tick ${snap.tick}: ${where}`);
       }
     };
   };
@@ -291,10 +292,10 @@ export function registerLobbyHandlers(
     player.awayTimer = setTimeout(() => {
       if (player.awaySince === undefined || !room.players.includes(player)) return;
       store.removePlayer(room, player.id);
-      console.log(`[room ${room.code}] ${player.nickname} did not come back: removed (${room.players.length} players)`);
+      console.log(`[room ${roomTag(room)}] ${playerTag(player)} did not come back: removed (${room.players.length} players)`);
       if (room.players.length > 0) broadcast(room);
     }, RECONNECT_GUEST_MS);
-    console.log(`[room ${room.code}] ${player.nickname} dropped out: reconnecting…`);
+    console.log(`[room ${roomTag(room)}] ${playerTag(player)} dropped out: reconnecting…`);
     broadcast(room);
   };
 
@@ -322,7 +323,7 @@ export function registerLobbyHandlers(
     if (room.sim) markBack(room.sim, player.id, Date.now());
     socket.data = { playerId: player.id, roomCode: room.code };
     socket.join(room.code);
-    console.log(`[room ${room.code}] ${player.nickname} is back${wasAway ? '' : ' (new connection)'}`);
+    console.log(`[room ${roomTag(room)}] ${playerTag(player)} is back${wasAway ? '' : ' (new connection)'}`);
     broadcast(room);
     if (room.phase === 'lobby') socket.emit(S2C.Snapshot, ensureLobby(room).snapshot());
     return { ok: true, playerId: player.id, state: toRoomState(room, minPlayers), token: player.token, resumed: true };
@@ -347,7 +348,7 @@ export function registerLobbyHandlers(
       const sock = player ? io.sockets.sockets.get(player.socketId) : undefined;
       if (!player || !sock) continue;
       if (stage === 'drop') {
-        console.log(`[room ${room.code}] ${player.nickname} idle for ${AFK_DROP_MS / 1000} s`);
+        console.log(`[room ${roomTag(room)}] ${playerTag(player)} idle for ${AFK_DROP_MS / 1000} s`);
         sock.disconnect(true); // → the disconnect handler marks them away
       } else if (!a.afkPrompted) {
         a.afkPrompted = true;
@@ -376,7 +377,7 @@ export function registerLobbyHandlers(
     delete room.lastResult;
     for (const p of room.players) if (p.awaySince !== undefined) markAway(room.sim, p.id, p.awaySince);
     const host = room.players.find((p) => p.id === room.hostId);
-    console.log(`[room ${room.code}] round ${room.roundNo}: ${room.players.length} players, Host = ${host?.nickname}`);
+    console.log(`[room ${roomTag(room)}] round ${room.roundNo}: ${room.players.length} players, Host = ${host ? playerTag(host) : "?"}`);
 
     io.to(room.code).emit(S2C.RoundStart, {
       roundNo: room.roundNo,
@@ -391,7 +392,7 @@ export function registerLobbyHandlers(
       if (room.phase !== 'countdown' || room.players.length === 0 || !room.sim) return;
       room.phase = 'playing';
       startClock(room.sim, Date.now(), roundMs);
-      console.log(`[room ${room.code}] playing (${roundMs / 1000} s)`);
+      console.log(`[room ${roomTag(room)}] playing (${roundMs / 1000} s)`);
       broadcast(room);
       startTicking(room);
     }, COUNTDOWN_MS);
@@ -401,7 +402,7 @@ export function registerLobbyHandlers(
     const player = store.addPlayer(room, socket.id, nickname);
     socket.data = { playerId: player.id, roomCode: room.code };
     socket.join(room.code);
-    console.log(`[room ${room.code}] ${player.nickname} joined (${room.players.length} players)`);
+    console.log(`[room ${roomTag(room)}] ${playerTag(player)} joined (${room.players.length} players)`);
     broadcast(room);
     if (room.phase === 'lobby') ensureLobby(room).add(player.id); // appears at the door
     return { ok: true, playerId: player.id, state: toRoomState(room, minPlayers), token: player.token, resumed: false };
@@ -415,7 +416,7 @@ export function registerLobbyHandlers(
       if (!nickname) return ack(fail('INVALID_NICKNAME'));
       leaveCurrentRoom(socket);
       const room = store.create();
-      console.log(`[room ${room.code}] created`);
+      console.log(`[room ${roomTag(room)}] created`);
       ack(enter(socket, room, nickname));
     });
 
@@ -508,7 +509,7 @@ export function registerLobbyHandlers(
       }
       clearTimeout(target.awayTimer);
       store.removePlayer(room, target.id);
-      console.log(`[room ${room.code}] ${target.nickname} removed by the creator (${room.players.length} players)`);
+      console.log(`[room ${roomTag(room)}] ${playerTag(target)} removed by the creator (${room.players.length} players)`);
       broadcast(room);
     });
 
@@ -521,7 +522,7 @@ export function registerLobbyHandlers(
       stopSim(room.sim);
       delete room.sim;
       // hostId stays, so the next Start rotates on from it.
-      console.log(`[room ${room.code}] back to the lobby`);
+      console.log(`[room ${roomTag(room)}] back to the lobby`);
       broadcast(room);
       room.lobby?.stop();
       delete room.lobby;

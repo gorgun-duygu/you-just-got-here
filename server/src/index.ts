@@ -7,14 +7,18 @@ import { Server } from 'socket.io';
 import {
   DEFAULT_CLIENT_ORIGIN,
   DEFAULT_SERVER_PORT,
+  EXTRA_ALLOWED_ORIGINS,
   MIN_PLAYERS,
+  PUBLIC_GAME_URL,
   ROOM_SWEEP_INTERVAL_MS,
   ROUND_MS,
   iceServers,
+  isAllowedOrigin,
 } from '@yjgh/shared';
 import { registerLobbyHandlers, type GameServer } from './net/lobbyHandlers';
 import { RoomStore } from './rooms/RoomStore';
 import { createTelemetry } from './telemetry';
+import { logRedacted } from './logTags';
 
 // Local settings from the repo root's .env, if there is one (TURN for voice, FR-16). Never committed and
 // kept out of the Docker image; on Fly.io the same names are set as secrets.
@@ -37,21 +41,39 @@ const roundMs = devRoundSeconds > 0 ? Math.round(devRoundSeconds * 1000) : ROUND
 const clientDist = fileURLToPath(new URL('../../client/dist/', import.meta.url));
 const servesClient = existsSync(`${clientDist}index.html`);
 
+// Browser pages allowed to connect: this server's own page (same origin), the dev client
+// (CLIENT_ORIGIN), the public game and itch.io's game frame. Exact origins only, never "*".
+const allowedOrigins = [clientOrigin, new URL(PUBLIC_GAME_URL).origin, ...EXTRA_ALLOWED_ORIGINS];
+const originOk = (origin: string | undefined, host: string | undefined): boolean => isAllowedOrigin(origin, host, allowedOrigins);
+
 const app = express();
-// CORS only matters for the Vite dev client on another port; the built client is same-origin.
-app.use(cors({ origin: clientOrigin }));
+// CORS: the Access-Control headers only go to the allowed pages.
+app.use(cors((req, cb) => cb(null, { origin: originOk(req.headers.origin, req.headers.host) })));
 
 app.get('/health', (_req, res) => {
   res.type('text/plain').send('ok');
 });
 
-if (servesClient) app.use(express.static(clientDist));
+if (servesClient) {
+  app.use(express.static(clientDist));
+  // Privacy, House rules and Credits have their own addresses (linked from the itch.io page);
+  // the client opens the page that matches the path.
+  // With a trailing slash the page's relative asset paths would break, so that form is redirected.
+  app.use((req, res, next) => {
+    const m = /^\/(privacy|rules|credits)(\/)?$/.exec(req.path);
+    if (!m || (req.method !== 'GET' && req.method !== 'HEAD')) return next();
+    if (m[2]) return res.redirect(301, `/${m[1]}`);
+    res.sendFile(`${clientDist}index.html`);
+  });
+}
 
 const httpServer = createServer(app);
 
 // Socket.io v4 sets no cookies by default (`cookie: false`), matching our zero-data stance.
+// allowRequest checks every handshake, WebSocket ones too (browsers don't hold those to CORS).
 const io: GameServer = new Server(httpServer, {
-  cors: { origin: clientOrigin },
+  cors: { origin: (origin, cb) => cb(null, isAllowedOrigin(origin, undefined, allowedOrigins)) },
+  allowRequest: (req, cb) => cb(null, originOk(req.headers.origin, req.headers.host)),
 });
 
 const store = new RoomStore();
@@ -67,11 +89,11 @@ io.on('connection', (socket) => {
 });
 
 setInterval(() => {
-  for (const code of store.sweep()) console.log(`[room ${code}] deleted (empty)`);
+  for (const code of store.sweep()) console.log(logRedacted() ? '[room] one deleted (empty)' : `[room ${code}] deleted (empty)`);
 }, ROOM_SWEEP_INTERVAL_MS).unref();
 
 httpServer.listen(port, () => {
-  console.log(`[server] listening on http://localhost:${port} (CORS: ${clientOrigin})`);
+  console.log(`[server] listening on http://localhost:${port} (allowed origins: same origin, ${allowedOrigins.join(', ')})`);
   console.log(servesClient
     ? `[server] serving the built client from ${clientDist}`
     : '[server] no client build: use the Vite dev client (npm run dev:client)');

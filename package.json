@@ -13,6 +13,8 @@
     "e2e": "npm run e2e -w @yjgh/server",
     "typecheck": "npm run typecheck --workspaces --if-present",
     "build": "npm run build -w @yjgh/client",
+    "build:release": "npm run build:release -w @yjgh/client",
+    "build:itch": "npm run build:itch -w @yjgh/client",
     "start": "npm start -w @yjgh/server"
   },
   "overrides": {

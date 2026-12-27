@@ -9,6 +9,9 @@ import {
     CAMERA_SHAKE,
     CUE_FX,
     FULL_WOBBLE,
+    HOLD_RING,
+    HOLD_RING_COLORS,
+    holdRing,
     FULLNESS_MAX,
     GULP_SQUASH,
     PALETTE,
@@ -24,6 +27,7 @@ import {
     HOUSE_MAP,
     LOBBY_MAP,
     ITEM_RENDER_SIZE_M,
+    SHOES_RENDER_SCALE,
     MY_ITEM_RING,
     OWN_ITEM_RING_FADE_MS,
     OWN_ITEM_RING_M,
@@ -161,6 +165,8 @@ export class Game extends Scene
     private cone: GameObjects.Graphics | null = null;
     /** One speech bubble per player, reused. */
     private bubbles = new Map<string, Label>();
+    /** FR-07 / FR-38: the progress ring over a Guest saying goodbye or eating a slice, by player id. */
+    private holdRings = new Map<string, { g: GameObjects.Graphics; top: number }>();
     /** "Press SPACE ×3!" under my own avatar while I'm offered a plate. */
     private prompt: { label: Label; dots: GameObjects.Graphics } | null = null;
     /** FR-12: a steaming tea glass over the front door while it is locked. */
@@ -291,6 +297,7 @@ export class Game extends Scene
         this.drawAvatars(poses, latest, now);
         this.playCues(poses);
         this.drawHostCone(poses);
+        this.drawHoldRings(latest);
         this.drawBubbles(poses, latest, now);
         this.drawRefusePrompt(poses, latest);
         this.drawTeapot(session.snapshots.latest(), now);
@@ -614,9 +621,63 @@ export class Game extends Scene
         return { x: v.x, y: v.y, w: v.width, h: v.height };
     }
 
+    /**
+     * FR-07 / FR-38: a ring over the name tag, filling up while a Guest says goodbye at the door or
+     * eats a watermelon slice. Everyone sees it (so the Host knows to hurry); it goes when the hold
+     * stops, finished or interrupted (the snapshot only carries the progress while it runs).
+     */
+    private drawHoldRings (latest: Map<string, AvatarState>)
+    {
+        const r = HOLD_RING.radiusPx;
+        for (const [id, a] of this.avatars)
+        {
+            const hold = holdRing(latest.get(id));
+            let ring = this.holdRings.get(id);
+            if (!hold || !a.tag.placed)
+            {
+                ring?.g.setVisible(false);
+                continue;
+            }
+            if (!ring)
+            {
+                ring = { g: this.add.graphics().setDepth(RENDER_DEPTH.nameTag + 0.02), top: 0 };
+                this.holdRings.set(id, ring);
+            }
+            const cy = a.tag.y - a.tag.h / 2 - HOLD_RING.gapPx - r - HOLD_RING.borderPx;
+            ring.top = cy - r - HOLD_RING.borderPx;
+            const g = ring.g.clear().setVisible(true).setPosition(a.tag.x, cy);
+            g.fillStyle(hex(HOLD_RING_COLORS.border));
+            g.fillCircle(0, 0, r + HOLD_RING.borderPx);
+            g.fillStyle(hex(HOLD_RING_COLORS.track));
+            g.fillCircle(0, 0, r);
+            if (hold.fill > 0)
+            {
+                // A pie from 12 o'clock, clockwise, with the inside cut out again: a filling ring.
+                g.fillStyle(hex(HOLD_RING_COLORS[hold.kind]));
+                g.beginPath();
+                g.moveTo(0, 0);
+                g.arc(0, 0, r, -Math.PI / 2, -Math.PI / 2 + hold.fill * Math.PI * 2, false);
+                g.closePath();
+                g.fillPath();
+                g.fillStyle(hex(HOLD_RING_COLORS.track));
+                g.fillCircle(0, 0, r - HOLD_RING.widthPx);
+            }
+        }
+        for (const [id, ring] of this.holdRings)
+        {
+            if (!this.avatars.has(id))
+            {
+                ring.g.destroy();
+                this.holdRings.delete(id);
+            }
+        }
+    }
+
     /** Screen y (px) where a bubble's bottom edge goes: just over the speaker's name tag. */
     private bubbleBase (id: string, spot: { x: number; y: number }): number
     {
+        const ring = this.holdRings.get(id);
+        if (ring?.g.visible) return ring.top - HOLD_RING.gapPx;
         const a = this.avatars.get(id);
         if (a?.tag.placed) return a.tag.y - a.tag.h / 2 - NAME_TAG.gapPx;
         // A speaker no longer in the snapshot (a goodbye at the door): over where its head was.
@@ -637,6 +698,8 @@ export class Game extends Scene
             if (b.until <= now) session.bubbles.delete(id);
             else if (!spots.has(id) && b.at) spots.set(id, b.at);
         }
+        // Bubbles already placed this frame: a later one that would overlap one goes up above it.
+        const placed: { x: number; y: number; w: number; h: number }[] = [];
         for (const [id, spot] of spots)
         {
             const st = latest.get(id);
@@ -652,7 +715,23 @@ export class Game extends Scene
                 this.bubbles.set(id, label);
             }
             const x = this.ox + this.px(spot.x);
-            this.placeLabel(label, key === null ? null : t(key), x, this.bubbleBase(id, spot), BUBBLE_COLORS.fill, BUBBLE_COLORS.border, 'bottom');
+            const str = key === null ? null : t(key);
+            const base = this.bubbleBase(id, spot);
+            this.placeLabel(label, str, x, base, BUBBLE_COLORS.fill, BUBBLE_COLORS.border, 'bottom');
+            if (str !== null)
+            {
+                const cx = this.sideStep(id, spot, x, label.w, poses);
+                let bottom = base;
+                for (let i = 0; i <= placed.length; i++)
+                {
+                    const over = placed.find((r) => Math.abs(r.x - cx) * 2 < r.w + label.w + BUBBLE_STYLE.sideStepGapPx * 2
+                        && bottom > r.y - r.h / 2 && bottom - label.h < r.y + r.h / 2);
+                    if (!over) break;
+                    bottom = over.y - over.h / 2 - BUBBLE_STYLE.sideStepGapPx;
+                }
+                if (cx !== x || bottom !== base) this.placeLabel(label, str, cx, bottom, BUBBLE_COLORS.fill, BUBBLE_COLORS.border, 'bottom');
+                placed.push({ x: label.bg.x, y: label.bg.y, w: label.w, h: label.h });
+            }
         }
         for (const [id, label] of this.bubbles)
         {
@@ -663,6 +742,29 @@ export class Game extends Scene
                 this.bubbles.delete(id);
             }
         }
+    }
+
+    /**
+     * Where a bubble's centre goes (px) so it keeps off the faces and name tags of avatars standing
+     * close beside the speaker (Auntie next to a Guest during an offer). It slides away from them but
+     * always stays over the speaker's own head, so two neighbours' bubbles meet without covering.
+     */
+    private sideStep (id: string, spot: { x: number; y: number }, x: number, w: number, poses: Map<string, Pose>): number
+    {
+        let left = x - w / 2;
+        let right = x + w / 2;
+        for (const [other, p] of poses)
+        {
+            if (other === id || Math.abs(p.y - spot.y) > BUBBLE_STYLE.sideStepDyM) continue;
+            const ox = this.ox + this.px(p.x);
+            const tag = this.avatars.get(other)?.tag;
+            const half = Math.max(tag?.placed ? tag.w / 2 : 0, this.px(BUBBLE_STYLE.faceHalfM)) + BUBBLE_STYLE.sideStepGapPx;
+            if (ox >= x) right = Math.min(right, Math.max(x, ox - half));
+            else left = Math.max(left, Math.min(x, ox + half));
+        }
+        if (right - left >= w) return Math.min(Math.max(x, left + w / 2), right - w / 2);
+        // Crowded on both sides: centred in the room there is, still over the speaker's head.
+        return right === x + w / 2 ? left + w / 2 : left === x - w / 2 ? right - w / 2 : (left + right) / 2;
     }
 
     /** Under my own avatar while I'm offered a plate: "Press SPACE ×3!" and three dots filling in. */
@@ -812,12 +914,14 @@ export class Game extends Scene
     private makeItem (item: ItemState): ItemSprite
     {
         const s = this.px(ITEM_RENDER_SIZE_M);
+        const drawn = item.kind === 'shoes' ? s * SHOES_RENDER_SCALE : s;
         const i = this.colourIndexOf(item.ownerId);
         const img = this.add.image(0, 0, item.kind === 'coat' ? TEX.coat(i) : TEX.shoes(i))
-            .setDisplaySize(s, s)
+            .setDisplaySize(drawn, drawn)
             .setDepth(RENDER_DEPTH.item); // above the floor, under every avatar
         let ring: GameObjects.Graphics | null = null;
-        // The ring centres on the drawing's visible bounds, not its square box.
+        // The ring centres on the drawing's visible bounds, not its square box; its size stays that
+        // of a full ITEM_RENDER_SIZE_M item, also around the smaller shoes.
         const vb = ITEM_VISUAL[item.kind];
         if (item.ownerId === session.me)
         {
@@ -826,7 +930,7 @@ export class Game extends Scene
             ring.strokeCircle(0, 0, s * (vb.r + MY_ITEM_RING.pad));
         }
         ring?.setAlpha(0);
-        return { img, ring, fade: 0, dx: vb.dx * s, dy: vb.dy * s };
+        return { img, ring, fade: 0, dx: vb.dx * drawn, dy: vb.dy * drawn };
     }
 
     /**
@@ -991,7 +1095,7 @@ export class Game extends Scene
                 // The coat or shoes jump from the floor to the Guest.
                 const item = this.items.get(c.itemId);
                 if (!item) break;
-                this.fly(item.img.texture.key, this.px(ITEM_RENDER_SIZE_M), { x: item.img.x, y: item.img.y }, at(c.id));
+                this.fly(item.img.texture.key, item.img.displayWidth, { x: item.img.x, y: item.img.y }, at(c.id));
                 break;
             }
             case 'escape': {

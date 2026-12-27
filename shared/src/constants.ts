@@ -394,6 +394,15 @@ export const BUBBLE_STYLE = {
   /** Radius (px) of each "Press SPACE ×3" dot and the gap between them. */
   dotPx: 5,
   dotGapPx: 6,
+  /**
+   * A bubble slides sideways, off a neighbour's face and name tag, when another avatar stands within
+   * this many metres up or down of the speaker (e.g. Auntie close to a Guest during an offer).
+   */
+  sideStepDyM: 1.6,
+  /** Half the width (m) of a face kept clear, when the neighbour's name tag is narrower. */
+  faceHalfM: 0.35,
+  /** Gap (px) kept between the bubble and that face or tag. */
+  sideStepGapPx: 4,
 } as const;
 /** Colours of bubbles and the refusal prompt. Client rendering only. */
 export const BUBBLE_COLORS = {
@@ -411,6 +420,12 @@ export const BUBBLE_COLORS = {
  * so the house sits there and everything that must show on top of it is above 0.
  */
 /** Draw order. Characters share one layer and are sorted by their feet (y) inside it. */
+/**
+ * The ring over a Guest saying goodbye (FR-07) or eating a slice (FR-38), above the name tag:
+ * radius and line width (px), gap (px) to the tag. Client rendering only.
+ */
+export const HOLD_RING = { radiusPx: 15, widthPx: 7, borderPx: 2, gapPx: 3 } as const;
+export const HOLD_RING_COLORS = { track: PALETTE.lace, border: PALETTE.walnut, goodbye: PALETTE.olive, slice: PALETTE.kilim } as const;
 export const RENDER_DEPTH = { house: 0, item: 1, tray: 1.5, cone: 2, character: 3, teapot: 6, nameTag: 6.5, bubble: 7, doorArrow: 8 } as const;
 /**
  * FR-38: the watermelon tray on the coffee table: an oval tray (m) with the slices still owed in a
@@ -435,6 +450,8 @@ export const TEAPOT_COLORS = { steam: PALETTE.thread } as const;
 export const TEAPOT_STEAM_ALPHA = 0.9;
 /** Drawn size (m) of a coat or a pair of shoes on the floor. Client rendering only. */
 export const ITEM_RENDER_SIZE_M = 0.9;
+/** The shoes are drawn smaller than that (a pair is narrower than a Guest's body). Drawing only: pickup, spawns and the own-item ring keep ITEM_RENDER_SIZE_M. */
+export const SHOES_RENDER_SCALE = 0.75;
 /**
  * Your own coat and shoes get a pulsing ring in your colour, centred on the drawing's visible
  * bounds: it reaches pad (fraction of the item size) past them, swings ±pulse, one cycle per periodMs, at this line width (px) and opacity. Client rendering only.
@@ -658,3 +675,11 @@ export const PLAYER_COLORS = [
 export const DEFAULT_SERVER_PORT = 3001;
 /** Origin of the Vite dev client, allowed by the server's CORS. */
 export const DEFAULT_CLIENT_ORIGIN = 'http://localhost:8080';
+
+/** The public game address (Fly.io). The itch.io build connects here, and its links open it. */
+export const PUBLIC_GAME_URL = 'https://you-just-got-here.fly.dev';
+/**
+ * Browser origins (besides the game's own and CLIENT_ORIGIN) whose pages may open a Socket.io
+ * connection: the host itch.io serves uploaded HTML games from, inside its iframe. Exact matches only.
+ */
+export const EXTRA_ALLOWED_ORIGINS = ['https://html-classic.itch.zone'] as const;

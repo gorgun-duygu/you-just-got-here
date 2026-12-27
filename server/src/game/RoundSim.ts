@@ -713,6 +713,7 @@ export function stepSim(sim: RoundSim, now: number, rttOf: RttOf = () => undefin
       ...(a.guest?.compliment ? { complimentHoldMs: now - a.guest.compliment.since } : {}),
       ...(a.guest?.owesSlice ? { owesSlice: true as const } : {}),
       ...(a.guest?.slice ? { sliceHoldMs: now - a.guest.slice.since } : {}),
+      ...(a.guest?.goodbye ? { goodbyeHoldMs: now - a.guest.goodbye.since } : {}),
       ...(a.host?.watermelonUsed ? { watermelonUsed: true as const } : {}),
       ...(a.awaySince !== null ? { away: true } : {}),
       ...(a.host ? {

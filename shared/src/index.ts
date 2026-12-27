@@ -24,3 +24,5 @@ export * from './results';
 export * from './language';
 export * from './kick';
 export * from './watermelon';
+export * from './origins';
+export * from './legal';

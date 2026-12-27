@@ -3,6 +3,7 @@ import {
     ACTION,
     COMPLIMENT_COOLDOWN_MS,
     COMPLIMENT_HOLD_MS,
+    holdRing,
     PLATE_COOLDOWN_MS,
     STARE_COOLDOWN_MS,
     TEA_COOLDOWN_MS,
@@ -118,6 +119,7 @@ function Buttons({ me, hostId }: { me: string; hostId: string }) {
     const flattered = isHost && (mine?.flatteredUntil ?? 0) > now;
     const late = snap !== null && snap.endsAt - now <= WATERMELON_LATE_MS;
     const offered = !isHost && mine?.anim === 'offered';
+    const useRing = holdRing(mine);
 
     // While a plate is held out to me I can't move or use anything else: one big button instead.
     let content: ReactNode;
@@ -147,7 +149,9 @@ function Buttons({ me, hostId }: { me: string; hostId: string }) {
     } else {
         content = (
             <>
-                <HoldButton className="b-main" bit={ACTION.use} label={t('touch.use')} glyph="use" ring={{}} />
+                {/* FR-07 / FR-38: the ring fills while my goodbye or my slice runs (the same ring as over my head). */}
+                <HoldButton className="b-main" bit={ACTION.use} label={t('touch.use')} glyph="use"
+                    ring={useRing ? { fill: useRing.fill } : {}} />
                 <HoldButton className="b-left" bit={ACTION.compliment} label={t('touch.compliment')} glyph="compliment"
                     ring={mine?.complimentHoldMs !== undefined
                         ? { fill: Math.min(1, mine.complimentHoldMs / COMPLIMENT_HOLD_MS) }

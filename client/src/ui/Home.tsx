@@ -14,7 +14,7 @@ import {
 import { createRoom, joinRoom, peekRoom } from '../net/socket';
 import { newestTokenForRoom } from '../net/resume';
 import { t } from '../i18n/t';
-import { Credits } from './Credits';
+import { LegalLinks } from './LegalPage';
 import { HowToPlay } from './HowToPlay';
 import { useSamsungDarkTip } from './samsungDark';
 import { LanguagePicker } from './LanguagePicker';
@@ -83,7 +83,6 @@ export function Home({ error, connected, onResult }: Props) {
         if (peek?.status === 'returning' && peek.nickname) setNickname((n) => n || peek.nickname!);
     }, [peek]);
     const [busy, setBusy] = useState(false);
-    const [credits, setCredits] = useState(false);
     const [howTo, setHowTo] = useState(false);
 
     // Same rule as the server, so the buttons only enable for a name it will accept.
@@ -124,15 +123,13 @@ export function Home({ error, connected, onResult }: Props) {
         </button>
     );
 
-    if (credits) return <Credits onClose={() => setCredits(false)} />;
-
     const links = (
         <>
             <LanguagePicker className="home-lang" />
             <div className="home-links">
                 <button className="link-btn" onClick={() => setHowTo(true)}>{t('how.open')}</button>
-                <button className="link-btn" onClick={() => setCredits(true)}>{t('home.credits')}</button>
             </div>
+            <LegalLinks />
             {howTo && <HowToPlay onClose={() => setHowTo(false)} />}
         </>
     );

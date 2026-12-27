@@ -21,6 +21,7 @@ import { nudge } from './net/input';
 import { clearResume } from './net/resume';
 import { t } from './i18n/t';
 import { DebugOverlay } from './ui/DebugOverlay';
+import { LegalPageHost } from './ui/LegalPage';
 
 // Screen switch driven only by server state:
 // no room → Home, lobby → Lobby, countdown → role card, playing → Phaser game.
@@ -152,6 +153,7 @@ function App()
                 <Reconnecting since={reconnectingSince} keepMs={keepMs} idle={idleDropped} />
             )}
             {afkUntil !== null && connected && <StillThere until={afkUntil} />}
+            <LegalPageHost />
         </div>
     );
 }

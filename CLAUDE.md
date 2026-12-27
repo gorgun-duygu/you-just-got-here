@@ -41,6 +41,7 @@ The client uses **Phaser 4**. Most examples online are for Phaser 3, and some AP
 - `npm run dev:client`: Vite dev server on http://localhost:8080 (no `log.js`, no telemetry)
 - Env overrides: server `PORT`, `CLIENT_ORIGIN`; client `VITE_SERVER_URL`. Defaults live in `shared/src/constants.ts`.
 - `npm run build`: builds the client to `client/dist/`; then `npm start` runs one process on `PORT` (default 3001) that serves the game page and Socket.io from the same origin, as in production.
+- `npm run build:itch`: the itch.io upload, `release/you-just-got-here-itch.zip` (gitignored), talking to the Fly server. `npm run build:release` is the same check plus the normal build. Both stop while `client/src/legal/release-info.json` (`NAME`, `EMAIL`, `DATE`) has an empty value; `npm run build` only warns, and the pages say "coming soon".
 - Solo/small testing: `DEV_MIN_PLAYERS` lowers the start minimum (1–3). PowerShell: `$env:DEV_MIN_PLAYERS=1; npm run dev:server`. `DEV_ROUND_SECONDS` shortens the round (default 180 s), e.g. `$env:DEV_ROUND_SECONDS=40`. Never set either in production.
 
 ## Deploy (Fly.io)
@@ -48,4 +49,4 @@ The client uses **Phaser 4**. Most examples online are for Phaser 3, and some AP
 - **Keep it to one machine.** Rooms live in memory; a second machine splits players into separate rooms. Never add autoscaling or a second region.
 - `fly deploy` restarts the machine and ends every open room. The user runs every `fly` command; don't run them yourself.
 - Never set `DEV_MIN_PLAYERS` or `DEV_ROUND_SECONDS` in `fly.toml`.
-- In production the client connects to its own origin (`VITE_SERVER_URL` only overrides it). Joins are limited to 10 per minute per IP (PRD §9.8), using Fly's `Fly-Client-IP` header; localhost is exempt so the e2e bots and dev tabs keep working.
+- In production the client connects to its own origin (`VITE_SERVER_URL` only overrides it). Create/join attempts are limited to 30 per minute per IP (`JOIN_RATE_MAX`, PRD §9.8), using Fly's `Fly-Client-IP` header; localhost is exempt so the e2e bots and dev tabs keep working.

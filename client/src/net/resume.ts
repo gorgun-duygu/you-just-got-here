@@ -21,40 +21,62 @@ type Tokens = Record<string, { token: string; at: number }>;
 
 const keyOf = (code: string, nickname: string): string => `${code.toUpperCase()}/${nickname.trim().toLowerCase()}`;
 
-function read<T>(store: Storage, key: string): T | null {
+type Kind = 'local' | 'session';
+/** The storage, or null where even touching it throws (storage blocked, e.g. in a third-party frame). */
+function storage(kind: Kind): Storage | null {
     try {
-        const raw = store.getItem(key);
+        return kind === 'local' ? window.localStorage : window.sessionStorage;
+    } catch {
+        return null;
+    }
+}
+
+function read<T>(kind: Kind, key: string): T | null {
+    try {
+        const raw = storage(kind)?.getItem(key);
         return raw ? (JSON.parse(raw) as T) : null;
     } catch {
         return null; // storage blocked or junk: behave as if nothing was saved
     }
 }
 
-function write(store: Storage, key: string, value: unknown): void {
+function write(kind: Kind, key: string, value: unknown): void {
     try {
-        store.setItem(key, JSON.stringify(value));
+        storage(kind)?.setItem(key, JSON.stringify(value));
     } catch {
         // storage blocked: reconnect just won't survive a reload
     }
 }
 
 function freshTokens(now = Date.now()): Tokens {
-    const all = read<Tokens>(localStorage, TOKENS_KEY) ?? {};
+    const all = read<Tokens>('local', TOKENS_KEY) ?? {};
     for (const k of Object.keys(all)) if (now - (all[k]?.at ?? 0) > TOKEN_KEEP_MS) delete all[k];
     return all;
 }
 
+/** Start-up: drop expired tokens now, not only when one is next looked up (privacy notice). */
+export function pruneTokens(): void {
+    const all = read<Tokens>('local', TOKENS_KEY);
+    if (!all) return;
+    const fresh = freshTokens();
+    if (Object.keys(fresh).length === Object.keys(all).length) return;
+    if (Object.keys(fresh).length) write('local', TOKENS_KEY, fresh);
+    else {
+        try { storage('local')?.removeItem(TOKENS_KEY); } catch { /* blocked */ }
+    }
+}
+
 /** Remember the room this tab is in (after a successful create/join). */
 export function saveResume(r: Resume): void {
-    write(sessionStorage, TAB_KEY, r);
+    write('session', TAB_KEY, r);
     const all = freshTokens();
     all[keyOf(r.code, r.nickname)] = { token: r.token, at: Date.now() };
-    write(localStorage, TOKENS_KEY, all);
+    write('local', TOKENS_KEY, all);
 }
 
 /** The room this tab was in, if any. */
 export function loadResume(): Resume | null {
-    return read<Resume>(sessionStorage, TAB_KEY);
+    return read<Resume>('session', TAB_KEY);
 }
 
 /** A token saved earlier for this code + nickname (e.g. from a tab that was closed). */
@@ -74,12 +96,12 @@ export function newestTokenForRoom(code: string): string | undefined {
 export function clearResume(): void {
     const r = loadResume();
     try {
-        sessionStorage.removeItem(TAB_KEY);
+        storage('session')?.removeItem(TAB_KEY);
     } catch {
         // nothing to do
     }
     if (!r) return;
     const all = freshTokens();
     delete all[keyOf(r.code, r.nickname)];
-    write(localStorage, TOKENS_KEY, all);
+    write('local', TOKENS_KEY, all);
 }

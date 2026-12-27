@@ -16,6 +16,7 @@ import { t } from '../i18n/t';
 import { useInvite, type Invite } from './useInvite';
 import { PlayerVoice, SelfMic } from './Voice';
 import { HowToPlay } from './HowToPlay';
+import { LegalLinks } from './LegalPage';
 
 /**
  * FR-37: where the panel sits. `list`: today's lobby on its own (while the room's art loads, and
@@ -148,6 +149,7 @@ export function Lobby({ room, me, error, onLeave, variant = 'list', invite: shar
                     <button className="button" onClick={() => setHowTo(true)}>{t('how.open')}</button>
                     <button className="button link" onClick={onLeave}>{t('lobby.leave')}</button>
                 </div>
+                <LegalLinks />
             </div>
 
             {turnHint && <p className="hint turn-hint">{t('lobby.turnToWalk')}</p>}

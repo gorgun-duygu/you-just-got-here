@@ -219,6 +219,11 @@ export interface AvatarState {
   sliceHoldMs?: number;
   /** Host only (FR-38): the watermelon was used this round. */
   watermelonUsed?: true;
+  /**
+   * Guests only, while saying goodbye at the door (FR-07): how long (ms) E has been held so far, for
+   * the ring everyone sees filling up (GOODBYE_HOLD_MS = escaped). Absent when no goodbye is running.
+   */
+  goodbyeHoldMs?: number;
   /** FR-17: the player dropped out and may come back; the avatar is frozen with a "reconnecting…" tag. */
   away?: boolean;
 }

@@ -22,9 +22,13 @@ import {
 import { onAudioWake } from '../audio/sfx';
 import { socket } from './socket';
 import { session } from './session';
+import { micMaybeBlockedByFrame } from './frame';
 
-/** unasked: prompt not answered yet; on: mic granted; declined: "Not now"; blocked: the browser refused. */
-export type MicState = 'unasked' | 'asking' | 'on' | 'declined' | 'blocked';
+/**
+ * unasked: prompt not answered yet; on: mic granted; declined: "Not now"; blocked: the browser refused;
+ * frame: refused, and the frame around the game (itch.io) is or may be the reason (see net/frame.ts).
+ */
+export type MicState = 'unasked' | 'asking' | 'on' | 'declined' | 'blocked' | 'frame';
 
 interface Peer {
     pc: RTCPeerConnection;
@@ -242,8 +246,8 @@ export async function allowMic(): Promise<void> {
     update({ mic: 'asking' });
     try {
         mic = await navigator.mediaDevices.getUserMedia({ audio: { ...VOICE_MIC_SETTINGS }, video: false });
-    } catch {
-        update({ mic: 'blocked' });
+    } catch (err) {
+        update({ mic: micMaybeBlockedByFrame(err) ? 'frame' : 'blocked' });
         return;
     }
     for (const track of mic.getAudioTracks()) track.enabled = !view.selfMuted;

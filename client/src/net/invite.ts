@@ -14,6 +14,9 @@ function publicBase(): URL {
     return new URL('/', window.location.origin);
 }
 
+/** The public game page (VITE_PUBLIC_URL or this page's origin), for "Open in a new tab". */
+export const publicGameUrl = (): string => publicBase().toString();
+
 /** The full invite link for a room. */
 export function inviteUrl(code: string): string {
     const url = publicBase();

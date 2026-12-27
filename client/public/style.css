@@ -454,13 +454,48 @@ input.vol::-moz-range-progress { background: transparent; }
 .toggle { display: flex; align-items: center; gap: 10px; font-weight: 700; cursor: pointer; }
 .toggle input { width: 20px; height: 20px; }
 .link-btn { background: none; border: none; padding: 2px; color: var(--cini); font: inherit; font-weight: 700; text-decoration: underline; cursor: pointer; align-self: center; }
-.credits { width: min(520px, 94vw); }
-.credits dl { margin: 0; display: flex; flex-direction: column; }
+.credits-list { margin: 0; display: flex; flex-direction: column; }
 .credit-row { display: grid; grid-template-columns: 170px 1fr; gap: 12px; padding: 8px 0; }
 .credit-row + .credit-row { border-top: 2px dashed var(--thread); }
 .credit-row dt { font-weight: 800; }
 .credit-row dd { margin: 0; display: flex; flex-direction: column; }
-.credit-row .licence { font-size: 0.875rem; color: var(--muted); }
+.credit-row .licence { font-size: 0.875rem; color: var(--muted); align-self: flex-start; }
+@media (max-width: 520px) { .credit-row { grid-template-columns: 1fr; gap: 2px; } }
+
+/* Privacy, House rules, Credits: a page over any screen. Only its body scrolls, so the header and
+   its ✕ stay in view at 568×320 and upright; the page itself is never zoomed out of the window. */
+.modal-backdrop.legal-backdrop { z-index: 60; padding: 12px; overflow: hidden; }
+.panel.legal-page {
+    width: min(720px, 100%); max-height: calc(var(--app-h, 100dvh) - 24px); box-sizing: border-box;
+    padding: 0; gap: 0; text-align: left; display: flex; flex-direction: column; overflow: hidden;
+}
+.legal-head { display: flex; align-items: center; gap: 12px; padding: 12px 14px 10px 22px; border-bottom: 2px dashed var(--thread); flex: none; }
+.legal-head h1 { margin: 0; flex: 1; font-size: 1.6rem; line-height: 1.15; }
+.legal-close {
+    flex: none; width: 40px; height: 40px; border-radius: 50%; border: 2px solid var(--walnut);
+    background: var(--lace); color: var(--ink); font: 800 1.1rem var(--body); cursor: pointer;
+}
+.legal-close:hover, .legal-close:focus-visible { background: var(--cream); }
+.legal-body { overflow-y: auto; overscroll-behavior: contain; -webkit-overflow-scrolling: touch; padding: 8px 22px 18px; line-height: 1.45; min-height: 0; }
+.legal-body:focus { outline: none; }
+.legal-body h2 { font-size: 1.3rem; margin: 14px 0 4px; }
+.legal-body h3 { font-family: var(--display); color: var(--kilim); font-size: 1.15rem; margin: 16px 0 4px; }
+.legal-body p, .legal-body ul, .legal-body ol { margin: 6px 0; }
+.legal-body ul, .legal-body ol { padding-left: 1.3em; }
+.legal-body li + li { margin-top: 4px; }
+.legal-body a { color: var(--cini); overflow-wrap: anywhere; }
+@media (max-height: 420px) {
+    .modal-backdrop.legal-backdrop { padding: 6px; }
+    .panel.legal-page { max-height: calc(var(--app-h, 100dvh) - 12px); }
+    .legal-head { padding: 6px 8px 6px 16px; }
+    .legal-head h1 { font-size: 1.25rem; }
+    .legal-close { width: 34px; height: 34px; }
+    .legal-body { padding: 4px 16px 12px; font-size: 0.92rem; }
+}
+.legal-links { display: flex; justify-content: center; align-items: center; gap: 6px; flex-wrap: wrap; font-size: 0.875rem; color: var(--muted); }
+.mic-privacy { margin: 0; font-size: 0.8rem; color: var(--muted); text-align: center; }
+.mic-privacy .link-btn { font-size: inherit; padding: 0; }
+.voice-note.frame-mic { display: flex; flex-direction: column; align-items: flex-start; gap: 6px; white-space: normal; }
 /* FR-28 round end: the results card pops in. */
 @keyframes pop-in { from { transform: scale(0.85); opacity: 0; } 60% { transform: scale(1.03); opacity: 1; } to { transform: scale(1); } }
 .results { animation: pop-in 360ms ease-out; }
@@ -522,7 +557,7 @@ kbd.keycap {
 /* Big windows: panels and the HUD columns grow a step with the map (zoom scales px sizes too,
    like the speaker buttons and ability rings; the map cell itself is never zoomed). */
 @media (min-width: 2200px) and (min-height: 1200px) {
-    #app > .panel, .modal-backdrop > .panel, .results-overlay > .panel, .settings:not(.inline) { zoom: 1.25; }
+    #app > .panel, .modal-backdrop > .panel:not(.legal-page), .results-overlay > .panel, .settings:not(.inline) { zoom: 1.25; }
     .play-side { zoom: 1.35; }
 }
 /* FR-29: short windows (720 px): the role card tightens up so it never scrolls. */
@@ -845,6 +880,31 @@ kbd.keycap {
 .players li.two-line > :last-child:not(.row-status) { grid-column: 2 / span 2; grid-row: 2; justify-self: stretch; }
 .players li.two-line .voice-ctl { display: flex; width: 100%; }
 .players li.two-line input.vol { flex: 1; min-width: 0; width: auto; }
+/* Short windows (the itch.io frame is 1280×720): the side panel must hold 6 players. Tighter spacing
+   first; if it still doesn't fit, only the player list scrolls, so the room code, Start / Ready and
+   the links always stay in view. */
+.lobby-screen.walk .lobby-side > .panel.lobby.side { max-height: 100%; min-height: 0; }
+.panel.lobby.side > * { flex-shrink: 0; }
+.panel.lobby.side > .players { flex: 0 1 auto; min-height: 0; overflow-y: auto; overscroll-behavior: contain; }
+@media (max-height: 820px) {
+    .lobby-screen.walk .lobby-side { padding-top: 40px; }
+    .panel.lobby.side { padding: 10px 14px; gap: 7px; }
+    .lobby.side .room-code { padding: 4px 10px; gap: 2px 10px; }
+    .lobby.side .room-code .code { font-size: 1.7rem; }
+    .lobby.side .players { gap: 4px; }
+    .lobby.side .players li.two-line { padding: 2px 10px; gap: 0 8px; line-height: 1.2; grid-template-columns: 26px minmax(0, 1fr) auto; }
+    .lobby.side .players .dot { width: 26px; height: 26px; font-size: 0.875rem; }
+    .lobby.side .players .speaker-btn { width: 26px; height: 26px; }
+    .lobby.side .players .speaker-btn svg { width: 15px; height: 15px; }
+    .lobby.side .players li.two-line .button.small { padding: 2px 10px; }
+    .lobby.side .room-code .button.small { padding: 3px 12px; }
+    .lobby.side .players .voice-ctl { height: 28px; align-items: center; }
+    .lobby.side .players input.vol { height: 18px; margin: 0; }
+    .lobby.side .players .kick-btn { width: 24px; height: 24px; font-size: 0.8rem; }
+    .lobby.side .players .row-status { align-items: center; }
+    .lobby.side .actions { gap: 6px; }
+    .lobby.side .actions .hint { margin: 0; }
+}
 @media (max-width: 860px) {
     .lobby-screen.walk:not(.phone-walk) { grid-template-columns: 1fr; grid-template-rows: minmax(300px, 58vh) auto; overflow-y: auto; }
     .lobby-screen.walk:not(.phone-walk) .lobby-side { padding-top: 0; overflow: visible; }
@@ -1005,3 +1065,7 @@ kbd.keycap {
     font-size: 1.15rem; background: var(--kilim-soft); color: var(--kilim); box-shadow: none; border-style: dashed;
 }
 .key-note { font-size: 0.8rem; font-weight: 700; color: var(--kilim); line-height: 1.15; }
+
+/* Credits: the link to licenses.txt, last on the page. */
+.credits-licences { margin: 4px 0 0; text-align: center; font-size: 0.9rem; }
+.credits-licences a { color: var(--cini); font-weight: 700; }

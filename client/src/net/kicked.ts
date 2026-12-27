@@ -39,3 +39,6 @@ export function kickMinutesLeft(code: string | null | undefined, now = Date.now(
 let lastKick: string | null = null;
 export const lastKickedRoom = (): string | null => lastKick;
 export function noteKicked(code: string): void { lastKick = code.toUpperCase(); }
+
+/** Start-up: forget bans that have ended now, not only when a room code is next checked (privacy notice). */
+export function pruneKicks(): void { read(); }

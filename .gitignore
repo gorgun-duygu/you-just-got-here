@@ -1,5 +1,7 @@
 node_modules/
 dist/
+# npm run build:itch output (the itch.io ZIP)
+release/
 coverage/
 *.log
 .env

@@ -5,9 +5,11 @@
   "type": "module",
   "scripts": {
     "dev": "vite --config vite/config.dev.mjs",
-    "build": "vite build --config vite/config.prod.mjs",
+    "build": "tsx scripts/release-check.ts && vite build --config vite/config.prod.mjs",
     "preview": "vite preview --config vite/config.prod.mjs",
-    "typecheck": "tsc -p ."
+    "typecheck": "tsc -p . && tsc -p scripts",
+    "build:release": "tsx scripts/release-check.ts --strict && vite build --config vite/config.prod.mjs",
+    "build:itch": "tsx scripts/build-itch.ts"
   },
   "dependencies": {
     "@fontsource/gluten": "^5.3.1",

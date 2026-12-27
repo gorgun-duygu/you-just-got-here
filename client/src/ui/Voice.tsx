@@ -12,6 +12,9 @@ import {
 } from '../net/voice';
 import { t } from '../i18n/t';
 import { withNodes } from './withNodes';
+import { openLegal } from './legalPages';
+import { inviteUrl, publicGameUrl } from '../net/invite';
+import { session } from '../net/session';
 
 // FR-16 voice chat UI: the mic prompt, my mute button, and per-player mute/volume. Local only.
 
@@ -25,6 +28,10 @@ export function MicPrompt() {
         <div className="mic-prompt" role="dialog" aria-labelledby="mic-title">
             <h2 id="mic-title">{t('voice.promptTitle')}</h2>
             <p className="hint">{t('voice.promptText')}</p>
+            <p className="mic-privacy">
+                {t('voice.privacyLine')}{' '}
+                <button className="link-btn" onClick={() => openLegal('privacy')}>{t('legal.privacy')}</button>
+            </p>
             <div className="actions row">
                 <button className="button primary" disabled={v.mic === 'asking'} onClick={() => void allowMic()}>
                     {t('voice.allow')}
@@ -80,6 +87,7 @@ export function SelfMic() {
         );
     }
     if (v.mic === 'blocked') return <span className="voice-note">{t('voice.blocked')}</span>;
+    if (v.mic === 'frame') return <FrameMicNote />;
     if (v.mic === 'declined') {
         // Phones under 700 px wide: just the mic icon (the word is kept for screen readers).
         return (
@@ -90,6 +98,21 @@ export function SelfMic() {
         );
     }
     return null;
+}
+
+/**
+ * The mic was refused inside a frame (itch.io): the frame or the player may have blocked it. Offer the
+ * public game in its own tab, with this room's invite link so it's one tap to rejoin.
+ */
+function FrameMicNote() {
+    const code = session.room?.code;
+    const href = code ? inviteUrl(code) : publicGameUrl();
+    return (
+        <span className="voice-note frame-mic">
+            {t('voice.frameBlocked')}
+            <a className="button small" href={href} target="_blank" rel="noopener noreferrer">{t('voice.openTab')}</a>
+        </span>
+    );
 }
 
 /** Another player: mute (for me only) and, when `withVolume`, a volume slider with its %. */

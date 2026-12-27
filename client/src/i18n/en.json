@@ -215,5 +215,10 @@
   "role.keyWatermelon": "Watermelon",
   "role.keyWatermelonHint": "nobody leaves without a slice (once per round)",
   "touch.watermelon": "Watermelon",
-  "how.guestWatermelon": "When Auntie cuts the watermelon, eat a slice at the table"
+  "how.guestWatermelon": "When Auntie cuts the watermelon, eat a slice at the table",
+  "bubble.forced": "Enough no's! This one you're eating!",
+  "prompt.forced": "Only a friend can save you now!",
+  "hud.refusalsLeft": "Refusals left",
+  "hud.refusalsLeftAria": "Plates you can still refuse: {n}",
+  "role.refusalLimit": "You can refuse {n} plates in a row; the next one you must eat"
 }

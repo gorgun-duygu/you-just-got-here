@@ -215,5 +215,10 @@
   "role.keyWatermelon": "Karpuz",
   "role.keyWatermelonHint": "bir dilim yemeden kimse çıkamaz (elde bir kez)",
   "touch.watermelon": "Karpuz",
-  "how.guestWatermelon": "Teyze karpuz kesince masadan bir dilim ye"
+  "how.guestWatermelon": "Teyze karpuz kesince masadan bir dilim ye",
+  "bubble.forced": "Yeter ama, bunu yiyeceksin!",
+  "prompt.forced": "Seni ancak bir arkadaşın kurtarır!",
+  "hud.refusalsLeft": "Hayır hakkın",
+  "hud.refusalsLeftAria": "Kalan hayır hakkın: {n}",
+  "role.refusalLimit": "Üst üste {n} tabağı geri çevirebilirsin, sonrakini yemek zorundasın"
 }

@@ -135,6 +135,9 @@ function Buttons({ me, hostId }: { me: string; hostId: string }) {
                     blocked={flattered || late} done={mine?.watermelonUsed === true} ring={{}} />
             </>
         );
+    } else if (offered && mine?.forced) {
+        // A forced plate (REFUSAL_LIMIT used up): no refuse button, just what's going on.
+        content = <div className="touch-refuse forced" role="status">{t('prompt.forced')}</div>;
     } else if (offered) {
         content = (
             <button className="touch-refuse" onPointerDown={(e) => { e.preventDefault(); spacePress(); }}>

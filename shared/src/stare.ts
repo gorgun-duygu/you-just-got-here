@@ -1,6 +1,6 @@
 // "You just got here!" stare (FR-13). Pure rules: the server tick drives them, tests cover
 // them. Eye contact is geometry in metres on the server, never screen-based (PRD §12.2).
-import { CONE_EPSILON_RAD, STARE_CONE_HALF_ANGLE_RAD, STARE_RANGE_M } from './constants';
+import { CONE_EPSILON_RAD, STARE_GUEST_HALF_ANGLE_RAD, STARE_HOST_HALF_ANGLE_RAD, STARE_RANGE_M } from './constants';
 import { lineOfSight, type Rect } from './geometry';
 import { angleDiff } from './plate';
 import type { Vec2 } from './types';
@@ -19,13 +19,13 @@ export function facesToward(from: Looker, to: Vec2, halfAngle: number): boolean 
 }
 
 /**
- * FR-13 mutual eye contact: at most STARE_RANGE_M apart, each facing the other within ±45°,
- * and no wall or furniture box on the line between their centres.
+ * FR-13 mutual eye contact: at most STARE_RANGE_M apart, the Host facing the Guest within ±45°
+ * and the Guest facing the Host within ±90° (edges included), and no wall or furniture box on the line between their centres.
  */
 export function hasEyeContact(host: Looker, guest: Looker, walls: readonly Rect[]): boolean {
   if (Math.hypot(guest.x - host.x, guest.y - host.y) > STARE_RANGE_M) return false;
-  if (!facesToward(host, guest, STARE_CONE_HALF_ANGLE_RAD)) return false;
-  if (!facesToward(guest, host, STARE_CONE_HALF_ANGLE_RAD)) return false;
+  if (!facesToward(host, guest, STARE_HOST_HALF_ANGLE_RAD)) return false;
+  if (!facesToward(guest, host, STARE_GUEST_HALF_ANGLE_RAD)) return false;
   return lineOfSight(host, guest, walls);
 }
 

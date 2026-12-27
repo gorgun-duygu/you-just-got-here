@@ -22,6 +22,10 @@ import {
   type PlateCandidate,
   type PlateHost,
   type RefusePress,
+  REFUSAL_LIMIT,
+  nextRefusedInRow,
+  plateIsForced,
+  refusalsLeft,
 } from '../src';
 
 const deg = (d: number) => (d * Math.PI) / 180;
@@ -229,5 +233,25 @@ describe('Space press counter', () => {
     expect(newPresses(4, 2)).toBe(0);
     expect(newPresses(4, null)).toBe(0);
     expect(newPresses(0, 1000)).toBe(MAX_PRESSES_PER_INPUT);
+  });
+});
+
+describe('refusal limit rules', () => {
+  it('a refusal adds one, eating resets, a rescue changes nothing', () => {
+    expect(nextRefusedInRow(0, 'refused')).toBe(1);
+    expect(nextRefusedInRow(REFUSAL_LIMIT, 'eaten')).toBe(0);
+    expect(nextRefusedInRow(1, 'eaten')).toBe(0);
+    expect(nextRefusedInRow(REFUSAL_LIMIT, 'rescued')).toBe(REFUSAL_LIMIT);
+    expect(nextRefusedInRow(0, 'rescued')).toBe(0);
+  });
+  it(`forced once ${REFUSAL_LIMIT} were refused in a row, not before`, () => {
+    for (let n = 0; n < REFUSAL_LIMIT; n++) expect(plateIsForced(n)).toBe(false);
+    expect(plateIsForced(REFUSAL_LIMIT)).toBe(true);
+  });
+  it('refusals left counts down to 0 and never below', () => {
+    expect(refusalsLeft(0)).toBe(REFUSAL_LIMIT);
+    expect(refusalsLeft(REFUSAL_LIMIT - 1)).toBe(1);
+    expect(refusalsLeft(REFUSAL_LIMIT)).toBe(0);
+    expect(refusalsLeft(REFUSAL_LIMIT + 3)).toBe(0);
   });
 });

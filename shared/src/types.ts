@@ -195,6 +195,10 @@ export interface AvatarState {
   seat?: string;
   /** While `offered`: refusal presses counted so far (0–3), for the prompt dots and bubbles. */
   refusals?: number;
+  /** Guests only: plates they may still refuse in a row (REFUSAL_LIMIT … 0); 0 = the next one is forced. */
+  refusalsLeft?: number;
+  /** While `offered`: this plate can't be refused (refusalsLeft was 0 when it came). */
+  forced?: true;
   /** Guests only: fullness 0–4 (FR-11), for the HUD meter and the rounder avatar. */
   fullness?: number;
   /** Host only: server ms when Space (plate) is ready again, for the HUD cooldown ring (FR-14). */
@@ -261,6 +265,8 @@ export interface PlateOfferedMsg {
   windowEndsAt: number;
   /** Window length (ms), so a client can show the prompt without syncing clocks. */
   windowMs: number;
+  /** The Guest has used up their refusals in a row (REFUSAL_LIMIT): this plate can't be refused. */
+  forced: boolean;
 }
 
 /** `ev:plateRefused` — the Guest tapped 3 times in time: released, immune for a while (FR-10). */

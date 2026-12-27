@@ -15,8 +15,8 @@ export const POSITION_LOG_INTERVAL_MS = 1000;
 
 /** Guest base speed (m/s). */
 export const GUEST_SPEED = 3.2;
-/** Host speed (m/s). */
-export const HOST_SPEED = 3.0;
+/** Host speed (m/s). 3.0 → 3.3 after the first playtest (Guests were too fast to catch). */
+export const HOST_SPEED = 3.3;
 /** Avatar collision box edge length (m); the box is AVATAR_SIZE × AVATAR_SIZE. */
 export const AVATAR_SIZE = 0.7;
 /** Longest distance (m) moved in one collision substep; must stay below the thinnest wall (0.25 m) so nothing tunnels. */
@@ -51,8 +51,13 @@ export const TEA_COOLDOWN_MS = 30_000;
 
 /** "You just got here!": eye contact counts up to this distance (m, centre to centre) — FR-13. */
 export const STARE_RANGE_M = 7;
-/** Each side must face the other within ±45° (rad) for mutual eye contact — FR-13. */
-export const STARE_CONE_HALF_ANGLE_RAD = Math.PI / 4;
+/** Eye contact (FR-13): the Host must face the Guest within ±45° (rad)… */
+export const STARE_HOST_HALF_ANGLE_RAD = Math.PI / 4;
+/**
+ * …and the Guest must face the Host within ±90° (rad): running sideways past her doesn't save
+ * them, only turning their back does (widened from ±45° after the first playtest).
+ */
+export const STARE_GUEST_HALF_ANGLE_RAD = Math.PI / 2;
 /** A stared-at Guest is frozen this long (ms) — FR-13. */
 export const STARE_FREEZE_MS = 2500;
 /** Host stare cooldown (ms), started by every stare, hit or miss — FR-13. */
@@ -101,6 +106,11 @@ export const REFUSAL_WINDOW_MS = 1500;
 export const LATENCY_ALLOWANCE_MAX_MS = 250;
 /** Space presses inside the window that refuse a plate — FR-10. */
 export const REFUSAL_PRESSES_NEEDED = 3;
+/**
+ * A Guest can refuse this many plates in a row; the next one is forced: no refusing, it's eaten
+ * when the window ends (a friend's compliment can still rescue it). Eating a plate resets the count.
+ */
+export const REFUSAL_LIMIT = 2;
 /** Presses closer together than this (ms) are ignored (anti-macro floor) — FR-10. */
 export const REFUSAL_MIN_GAP_MS = 50;
 /** An accepted plate keeps the Guest rooted, eating, for this long (ms) — FR-10. */

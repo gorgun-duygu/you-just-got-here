@@ -2,6 +2,8 @@ import { describe, expect, it } from 'vitest';
 import {
   HOUSE_MAP,
   STARE_COOLDOWN_MS,
+  STARE_GUEST_HALF_ANGLE_RAD,
+  STARE_HOST_HALF_ANGLE_RAD,
   STARE_RANGE_M,
   canStare,
   findStareTargets,
@@ -59,10 +61,24 @@ describe('hasEyeContact (FR-13)', () => {
     expect(hasEyeContact(host, { ...guest, x: STARE_RANGE_M + 0.01 }, [])).toBe(false);
   });
 
-  it('Guest looking away: 45° off still counts, 46° does not', () => {
-    expect(hasEyeContact(host, { ...guest, facing: WEST + deg(45) }, [])).toBe(true);
-    expect(hasEyeContact(host, { ...guest, facing: WEST - deg(46) }, [])).toBe(false);
+  it('the two cones: the Host ±45°, the Guest ±90°', () => {
+    expect(STARE_HOST_HALF_ANGLE_RAD).toBeCloseTo(deg(45), 12);
+    expect(STARE_GUEST_HALF_ANGLE_RAD).toBeCloseTo(deg(90), 12);
+  });
+
+  it('Guest looking away: up to 90° off still counts (running sideways), 91° does not', () => {
+    for (const off of [45, 46, 89, 90]) {
+      expect(hasEyeContact(host, { ...guest, facing: WEST + deg(off) }, [])).toBe(true);
+      expect(hasEyeContact(host, { ...guest, facing: WEST - deg(off) }, [])).toBe(true);
+    }
+    expect(hasEyeContact(host, { ...guest, facing: WEST + deg(91) }, [])).toBe(false);
+    expect(hasEyeContact(host, { ...guest, facing: WEST - deg(91) }, [])).toBe(false);
     expect(hasEyeContact(host, { ...guest, facing: EAST }, [])).toBe(false); // back turned
+  });
+
+  it('Guest running straight sideways past the Host (north or south): still eye contact', () => {
+    expect(hasEyeContact(host, { ...guest, facing: -Math.PI / 2 }, [])).toBe(true);
+    expect(hasEyeContact(host, { ...guest, facing: Math.PI / 2 }, [])).toBe(true);
   });
 
   it('Host looking away: 45° off still counts, 46° does not', () => {
@@ -70,9 +86,10 @@ describe('hasEyeContact (FR-13)', () => {
     expect(hasEyeContact({ ...host, facing: deg(46) }, guest, [])).toBe(false);
   });
 
-  it('a wall box between them blocks it', () => {
+  it("a wall box between them blocks it, even with the Guest's wider cone", () => {
     const wall: Rect = { x: 1.9, y: -1, w: 0.25, h: 2 };
     expect(hasEyeContact(host, guest, [wall])).toBe(false);
+    expect(hasEyeContact(host, { ...guest, facing: WEST + deg(80) }, [wall])).toBe(false);
   });
 
   it('a real wall of the house blocks it', () => {

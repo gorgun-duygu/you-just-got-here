@@ -24,12 +24,12 @@ function run(a: Mover, moveX: number, moveY: number, dt: number, n: number, wall
 }
 
 describe('stepMovement: speed', () => {
-  it('moves a Guest 3.2 m and the Host 3.0 m in 1 s', () => {
+  it('moves a Guest 3.2 m and the Host 3.3 m in 1 s', () => {
     expect(run(guest(), 1, 0, 1, 1).x).toBeCloseTo(GUEST_SPEED, 9);
     expect(run(host(), 1, 0, 1, 1).x).toBeCloseTo(HOST_SPEED, 9);
     // Same distance at the 20 Hz tick rate.
     expect(run(guest(), 1, 0, 0.05, 20).x).toBeCloseTo(3.2, 9);
-    expect(run(host(), 0, 1, 0.05, 20).y).toBeCloseTo(3.0, 9);
+    expect(run(host(), 0, 1, 0.05, 20).y).toBeCloseTo(3.3, 9);
   });
 
   it('moves diagonally at the same speed as straight', () => {

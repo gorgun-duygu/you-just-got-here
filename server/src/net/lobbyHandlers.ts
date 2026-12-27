@@ -216,7 +216,7 @@ export function registerLobbyHandlers(
       for (const ev of events.plateOffered) {
         io.to(room.code).emit(S2C.PlateOffered, ev);
         const window = (ev.windowMs / 1000).toFixed(2);
-        console.log(`[room ${room.code}] ${nameOf(room, ev.hostId)} offers a plate to ${nameOf(room, ev.guestId)} (window ${window} s)`);
+        console.log(`[room ${room.code}] ${nameOf(room, ev.hostId)} offers a plate to ${nameOf(room, ev.guestId)} (window ${window} s${ev.forced ? ', forced: no refusing' : ''})`);
       }
       for (const ev of events.plateRefused) {
         io.to(room.code).emit(S2C.PlateRefused, ev);

@@ -748,6 +748,16 @@ kbd.keycap {
         #app.phone .role-card.host .chip-btn img { width: 18px; height: 18px; }
         #app.phone .role-card.host .key-hint { font-size: 0.78rem; line-height: 1.15; }
         #app.phone .role-card.host .key-row dd { line-height: 1.1; }
+        /* The Guest's card has the refusal-limit line too: a smaller "No, thank you!" chip in a
+           column only as wide as it, and smaller hints. */
+        #app.phone .role-card.guest .key-legend.touch .key-row { grid-template-columns: max-content minmax(0, 1fr); gap: 8px; }
+        #app.phone .role-card.guest .chip-btn, #app.phone .role-card.guest .stick-glyph { width: 28px; height: 28px; }
+        #app.phone .role-card.guest .chip-btn img { width: 18px; height: 18px; }
+        #app.phone .role-card.guest .chip-refuse { font-size: 0.72rem; padding: 2px 8px; }
+        #app.phone .role-card.guest .key-legend.touch .keycaps { justify-content: center; min-width: 30px; }
+        #app.phone .role-card.guest .key-hint { font-size: 0.78rem; line-height: 1.15; }
+        #app.phone .role-card.guest .key-note { font-size: 0.74rem; line-height: 1.1; }
+        #app.phone .role-card.guest .key-row dd { line-height: 1.1; }
     }
 
     #app.phone .mic-prompt { bottom: 8px; padding: 12px 16px; gap: 8px; width: min(520px, var(--phone-w)); }
@@ -981,3 +991,17 @@ kbd.keycap {
     .play.phone .turn-on-word { display: none; }
     .play.phone .hud .fullness-word { display: none; }
 }
+
+/* Refusal limit: the plates a Guest may still refuse in a row. Narrow phones (≤ 760 px, the
+   item-word rule): the plates only. */
+.hud-row.refusals-left .refusal-pips { display: inline-flex; gap: 3px; }
+.refusal-pip { width: 20px; height: 20px; object-fit: contain; transition: opacity 0.3s, filter 0.3s; }
+.refusal-pip.used { opacity: 0.28; filter: grayscale(1); }
+.hud-row.refusals-left.none { color: var(--kilim); }
+.play.phone .refusal-pip { width: 16px; height: 16px; }
+/* The forced plate's message, where the "No, thank you!" button was: not a button. */
+.touch-refuse.forced {
+    display: flex; align-items: center; justify-content: center; padding: 8px 12px; text-align: center;
+    font-size: 1.15rem; background: var(--kilim-soft); color: var(--kilim); box-shadow: none; border-style: dashed;
+}
+.key-note { font-size: 0.8rem; font-weight: 700; color: var(--kilim); line-height: 1.15; }

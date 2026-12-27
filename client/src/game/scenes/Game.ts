@@ -680,7 +680,9 @@ export class Game extends Scene
             this.prompt = { label, dots };
         }
         const { label, dots } = this.prompt;
-        dots.setVisible(active);
+        // A forced plate (REFUSAL_LIMIT used up): no press count to show, only who can still help.
+        const forced = st?.forced === true;
+        dots.setVisible(active && !forced);
         if (!active || !pose)
         {
             this.placeLabel(label, null, 0, 0, BUBBLE_COLORS.promptFill, BUBBLE_COLORS.promptBorder);
@@ -690,7 +692,9 @@ export class Game extends Scene
         // Under the feet and the shadow.
         const u = this.avatars.get(meId ?? '')?.u ?? this.unitPx('guest');
         const top = this.oy + this.px(pose.y + CHARACTER_RENDER.groundOffsetM + BUBBLE_STYLE.gapM) + (CHAR_SHADOW.cy + CHAR_SHADOW.ry - CHAR_GROUND_Y) * u;
-        this.placeLabel(label, t(isTouchMode() ? 'prompt.refuseTouch' : 'prompt.refuse'), x, top, BUBBLE_COLORS.promptFill, BUBBLE_COLORS.promptBorder, 'top');
+        const text = forced ? t('prompt.forced') : t(isTouchMode() ? 'prompt.refuseTouch' : 'prompt.refuse');
+        this.placeLabel(label, text, x, top, BUBBLE_COLORS.promptFill, BUBBLE_COLORS.promptBorder, 'top');
+        if (forced) return;
         const y = label.text.y;
         // Dots under the prompt: filled for each press the server has counted.
         const filled = st?.refusals ?? 0;

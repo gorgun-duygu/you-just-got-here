@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import {
     FULLNESS_MAX,
+    REFUSAL_LIMIT,
     HUD_REFRESH_MS,
     HUD_RING_PX,
     HUD_RING_STROKE_PX,
@@ -81,6 +82,16 @@ export function Hud({ me, hostId, escapedMe }: HudProps) {
                                 <span className="cross slice-cross" aria-hidden>✗</span>
                             </div>
                         )}
+                        {/* Plates I may still refuse in a row (REFUSAL_LIMIT): one plate each, faded when used. */}
+                        <div className={`hud-row refusals-left${(mine?.refusalsLeft ?? REFUSAL_LIMIT) === 0 ? ' none' : ''}`}
+                            aria-label={t('hud.refusalsLeftAria', { n: mine?.refusalsLeft ?? REFUSAL_LIMIT })}>
+                            <span className="item-word" aria-hidden>{t('hud.refusalsLeft')}</span>
+                            <span className="refusal-pips" aria-hidden>
+                                {Array.from({ length: REFUSAL_LIMIT }, (_, i) => (
+                                    <KitArt key={i} name="plate" className={`refusal-pip${i < (mine?.refusalsLeft ?? REFUSAL_LIMIT) ? '' : ' used'}`} />
+                                ))}
+                            </span>
+                        </div>
                         <div className="hud-row">
                             <span className="fullness-word">{t('hud.fullness')}</span>
                             <span className="pips">

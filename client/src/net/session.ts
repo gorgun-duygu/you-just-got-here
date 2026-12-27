@@ -110,7 +110,8 @@ socket.on(S2C.LatencyPing, (ack) => ack());
 // FR-14: a bubble for every rule event so far. (The refusal lines 1–2 follow the snapshot.)
 // FR-28: each rule event also gets a sound and a visual cue.
 socket.on(S2C.PlateOffered, (ev) => {
-    showBubble(ev.hostId, 'bubble.offer');
+    // A forced plate (the Guest used up their refusals in a row): Auntie says so.
+    showBubble(ev.hostId, ev.forced ? 'bubble.forced' : 'bubble.offer');
     playPlateOffer();
     cue({ kind: 'offer', id: ev.guestId });
 });

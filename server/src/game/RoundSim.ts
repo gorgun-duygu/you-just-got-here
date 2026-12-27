@@ -47,6 +47,9 @@ import {
   missingItems,
   pickupTarget,
   refusalWindowMs,
+  nextRefusedInRow,
+  plateIsForced,
+  refusalsLeft,
   roundForSnapshot,
   spawnItems,
   stepGoodbye,
@@ -94,6 +97,8 @@ export interface PlateOffer {
   windowEndsAt: number;
   /** The Guest's Space presses received since the offer started (FR-10). */
   presses: RefusePress[];
+  /** No refusing this one: the Guest had refused REFUSAL_LIMIT plates in a row. */
+  forced: boolean;
 }
 
 /** Per-Guest round state (PRD §12.4 GuestState). Grows block by block. */
@@ -120,6 +125,8 @@ export interface GuestState {
   complimentReadyAt: number;
   /** FR-19: compliment (F held next to the Host) in progress. */
   compliment: ComplimentHold;
+  /** Plates refused in a row (eating one resets it, a rescue doesn't). Kept while away; 0 each round. */
+  refusedInRow: number;
   /** FR-38: still owes a watermelon slice (no goodbye until eaten). Kept while away. */
   owesSlice: boolean;
   /** FR-38: eating the slice (E held at the table) in progress. */
@@ -272,6 +279,7 @@ export function createSim(
       digestFrom: 0,
       complimentReadyAt: 0,
       compliment: null,
+      refusedInRow: 0,
       owesSlice: false,
       slice: null,
     };
@@ -306,7 +314,7 @@ export function createSim(
     watermelonCut: false,
     offersMade: 0,
     stats: new Map(guests.map((g) => [g.id, noStats()])),
-    counts: { teaUses: 0, stareUses: 0, stareFreezes: 0, watermelonUses: 0 },
+    counts: { teaUses: 0, stareUses: 0, stareFreezes: 0, watermelonUses: 0, forcedPlates: 0 },
     events: noEvents(),
     avatars,
   };
@@ -517,9 +525,11 @@ function stepHostPlate(sim: RoundSim, a: SimAvatar, h: HostState, now: number, r
   const g = target ? sim.avatars.get(target.id)?.guest : undefined;
   if (!target || !g) return;
   const windowMs = refusalWindowMs(rttOf(target.id));
+  const forced = plateIsForced(g.refusedInRow);
   const offer: PlateOffer = {
-    id: `o${++sim.offersMade}`, hostId: a.id, startedAt: now, windowEndsAt: now + windowMs, presses: [],
+    id: `o${++sim.offersMade}`, hostId: a.id, startedAt: now, windowEndsAt: now + windowMs, presses: [], forced,
   };
+  if (forced) sim.counts.forcedPlates += 1;
   g.offer = offer;
   g.pickup = null; // the offer interrupts a pickup, goodbye or compliment in progress (FR-06, FR-07, FR-19)
   g.goodbye = null;
@@ -527,7 +537,7 @@ function stepHostPlate(sim: RoundSim, a: SimAvatar, h: HostState, now: number, r
   g.slice = null; // and eating a slice (FR-38)
   h.plateReadyAt = now + PLATE_COOLDOWN_MS;
   sim.events.plateOffered.push({
-    offerId: offer.id, hostId: a.id, guestId: target.id, windowEndsAt: offer.windowEndsAt, windowMs,
+    offerId: offer.id, hostId: a.id, guestId: target.id, windowEndsAt: offer.windowEndsAt, windowMs, forced,
   });
 }
 
@@ -565,6 +575,7 @@ function stepGuestCompliment(sim: RoundSim, a: SimAvatar, g: GuestState, now: nu
     msg.rescuedGuestId = o.id;
     msg.offerId = og.offer.id;
     og.offer = null;
+    og.refusedInRow = nextRefusedInRow(og.refusedInRow, 'rescued'); // unchanged: a forced plate stays forced next time
     og.immuneUntil = now + REFUSAL_IMMUNITY_MS;
     o.pendingPresses = [];
     const theirs = sim.stats.get(o.id);
@@ -593,7 +604,8 @@ function stepOffer(sim: RoundSim, a: SimAvatar, g: GuestState, now: number): voi
     return;
   }
   // A frozen Guest can't refuse (FR-13). (The stare skips offered Guests, so this is a safety net.)
-  if (!isFrozen(g.frozenUntil, now)) offer.presses.push(...a.pendingPresses);
+  // Nor can anyone on a forced plate: their presses are dropped (REFUSAL_LIMIT).
+  if (!isFrozen(g.frozenUntil, now) && !offer.forced) offer.presses.push(...a.pendingPresses);
   a.pendingPresses = [];
   const msg = { offerId: offer.id, hostId: offer.hostId, guestId: a.id };
   const stats = sim.stats.get(a.id);
@@ -604,6 +616,7 @@ function stepOffer(sim: RoundSim, a: SimAvatar, g: GuestState, now: number): voi
       stats.noThankYous += refusalsOf(offer);
     }
     g.offer = null;
+    g.refusedInRow = nextRefusedInRow(g.refusedInRow, 'refused');
     g.immuneUntil = now + REFUSAL_IMMUNITY_MS;
     sim.events.plateRefused.push(msg);
   } else if (now >= offer.windowEndsAt) {
@@ -613,6 +626,7 @@ function stepOffer(sim: RoundSim, a: SimAvatar, g: GuestState, now: number): voi
       stats.platesAccepted += 1;
     }
     g.offer = null;
+    g.refusedInRow = nextRefusedInRow(g.refusedInRow, 'eaten');
     g.eatingUntil = now + EATING_MS;
     ({ fullness: g.fullness, digestFrom: g.digestFrom } = eatPlate(g, now));
     sim.events.plateAccepted.push({ ...msg, eatingMs: EATING_MS });
@@ -693,6 +707,8 @@ export function stepSim(sim: RoundSim, now: number, rttOf: RttOf = () => undefin
       facing: roundForSnapshot(a.mover.facing),
       anim: animOf(a, now),
       ...(a.guest?.offer ? { refusals: refusalsOf(a.guest.offer) } : {}),
+      ...(a.guest?.offer?.forced ? { forced: true as const } : {}),
+      ...(a.guest ? { refusalsLeft: refusalsLeft(a.guest.refusedInRow) } : {}),
       ...(a.guest ? { fullness: a.guest.fullness, complimentReadyAt: a.guest.complimentReadyAt } : {}),
       ...(a.guest?.compliment ? { complimentHoldMs: now - a.guest.compliment.since } : {}),
       ...(a.guest?.owesSlice ? { owesSlice: true as const } : {}),

@@ -6,6 +6,7 @@ import {
   FULLNESS_MAX,
   FULLNESS_SPEED,
   LATENCY_ALLOWANCE_MAX_MS,
+  REFUSAL_LIMIT,
   REFUSAL_MIN_GAP_MS,
   REFUSAL_PRESSES_NEEDED,
   CONE_EPSILON_RAD,
@@ -158,3 +159,22 @@ export function stepDigest(d: Digestion, now: number): Digestion {
 export function smoothRtt(prev: number | undefined, sample: number): number {
   return prev === undefined ? sample : prev + RTT_SMOOTHING * (sample - prev);
 }
+
+/** How a plate offer ended, for the refusals-in-a-row count. */
+export type PlateOutcome = 'refused' | 'eaten' | 'rescued';
+
+/**
+ * Refusals in a row after a plate: a refusal adds one, eating any plate resets to 0, a rescue
+ * (a friend's compliment) changes nothing.
+ */
+export function nextRefusedInRow(refusedInRow: number, outcome: PlateOutcome): number {
+  if (outcome === 'eaten') return 0;
+  if (outcome === 'refused') return refusedInRow + 1;
+  return refusedInRow;
+}
+
+/** After REFUSAL_LIMIT refusals in a row, the next plate can't be refused. */
+export const plateIsForced = (refusedInRow: number): boolean => refusedInRow >= REFUSAL_LIMIT;
+
+/** Refusals still allowed before a forced plate (REFUSAL_LIMIT … 0), for the Guest's HUD. */
+export const refusalsLeft = (refusedInRow: number): number => Math.max(0, REFUSAL_LIMIT - refusedInRow);

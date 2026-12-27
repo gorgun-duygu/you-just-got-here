@@ -24,6 +24,8 @@ import {
   RESULTS_MIN_MS,
   REFUSAL_IMMUNITY_MS,
   REFUSAL_WINDOW_MS,
+  REFUSAL_LIMIT,
+  PLATE_RANGE_M,
   S2C,
   TELEMETRY_FILE_NAME,
   TELEMETRY_KEYS,
@@ -300,10 +302,48 @@ async function main(): Promise<void> {
   check(`${A.name} gained no fullness`, fullnessBefore === 1 && A.me()?.fullness === fullnessBefore, `${fullnessBefore} → ${A.me()?.fullness}`);
   check('the Host is no longer Flattered', host.me()?.anim !== 'flattered', host.me()?.anim);
 
+  // --- 2c. Refusal limit: the eaten plate reset A's count, the rescue didn't change it. A refuses
+  // REFUSAL_LIMIT plates in a row; the next one is forced: Space does nothing, it's eaten. -------
+  // Each face() is a one-tick step towards A, so before every plate the Host steps back to 1 m.
+  const squareUp = async () => {
+    const a = A.pos(), h0 = host.pos(); const d = dist(a, h0);
+    const ux = d > 0.3 ? (h0.x - a.x) / d : -1, uy = d > 0.3 ? (h0.y - a.y) / d : 0;
+    await walkTo(host, { x: a.x + ux * 1.1, y: a.y + uy * 1.1 }, 0.15, 'Host → 1 m from A');
+    await face(host, A.pos());
+  };
+  await pickUp(B, 'coat'); // B leaves the Host's side first, so every plate here goes to A
+  check(`${B.name} is out of the Host's plate range`, dist(B.pos(), host.pos()) > PLATE_RANGE_M, dist(B.pos(), host.pos()).toFixed(2));
+  check(`${A.name} may refuse ${REFUSAL_LIMIT} again (eaten reset it, the rescue kept it)`, A.me()?.refusalsLeft === REFUSAL_LIMIT, String(A.me()?.refusalsLeft));
+  for (let n = 1; n <= REFUSAL_LIMIT; n++) {
+    await wait(Math.max(PLATE_COOLDOWN_MS, REFUSAL_IMMUNITY_MS) + 300);
+    await squareUp();
+    since = Date.now();
+    await host.pressSpace();
+    const o = await A.waitFor(S2C.PlateOffered, (m) => m.guestId === A.id, 1500, since);
+    for (let i = 0; i < 3; i++) { await A.pressSpace(); await wait(120); }
+    const r = await A.waitFor(S2C.PlateRefused, (m) => m.guestId === A.id, 1500, since);
+    await wait(150);
+    check(`refusal ${n} of ${REFUSAL_LIMIT} in a row: refused, ${REFUSAL_LIMIT - n} left`, o?.forced === false && r !== null && A.me()?.refusalsLeft === REFUSAL_LIMIT - n, `${o?.forced} / ${A.me()?.refusalsLeft}`);
+  }
+  await wait(Math.max(PLATE_COOLDOWN_MS, REFUSAL_IMMUNITY_MS) + 300);
+  await squareUp();
+  since = Date.now();
+  await host.pressSpace();
+  const forcedOffer = await A.waitFor(S2C.PlateOffered, (m) => m.guestId === A.id, 1500, since);
+  check(`the next plate is forced (ev:plateOffered.forced)`, forcedOffer?.forced === true, JSON.stringify(forcedOffer));
+  await wait(100);
+  check('… the snapshot says so too', A.me()?.anim === 'offered' && A.me()?.forced === true);
+  for (let i = 0; i < 3; i++) { await A.pressSpace(); await wait(120); }
+  const forcedEaten = await A.waitFor(S2C.PlateAccepted, (m) => m.guestId === A.id, REFUSAL_WINDOW_MS + 1500, since);
+  check(`${A.name}'s 3 taps do nothing: the forced plate is eaten`, forcedEaten !== null && forcedEaten.offerId === forcedOffer?.offerId
+    && !A.events.some((e) => e.name === S2C.PlateRefused && e.msg.offerId === forcedOffer?.offerId));
+  await wait(150);
+  check(`${A.name}: fullness 2, ${REFUSAL_LIMIT} refusals left again`, A.me()?.fullness === 2 && A.me()?.refusalsLeft === REFUSAL_LIMIT, `${A.me()?.fullness} / ${A.me()?.refusalsLeft}`);
+  await wait(forcedEaten?.eatingMs ?? 1500);
+
   // --- 3–4. Items, and a missing-item try at the door ------------------------------------------
   await pickUp(A, 'coat');
   await pickUp(A, 'shoes');
-  await pickUp(B, 'coat');
   await walkTo(B, DOOR_SPOT, 0.2, `${B.name} → door (no shoes yet)`);
   since = Date.now();
   await B.setInput({ x: 0, y: 0 }, ACTION.use);
@@ -379,7 +419,7 @@ async function main(): Promise<void> {
     await g.stop();
     await wait(150);
     check(`${g.name} holds E at the table for 1 s and eats a slice (${2 - i} left), no fullness`,
-      ate?.left === 2 - i && g.me()?.owesSlice === undefined && g.me()?.fullness === full, JSON.stringify(ate));
+      ate?.left === 2 - i && g.me()?.owesSlice === undefined && (g.me()?.fullness ?? 0) <= (full ?? 0), `${JSON.stringify(ate)} fullness ${full} → ${g.me()?.fullness} (a digest step may fall in the second)`);
   }
   await wait(200);
   check(`${C.name} (never at the table) still owes one; the tray shows 1`, C.me()?.owesSlice === true && C.snap?.watermelon?.left === 1);
@@ -402,16 +442,16 @@ async function main(): Promise<void> {
   // --- 6. Results -----------------------------------------------------------------------------
   const ra = end?.guests.find((g) => g.id === A.id);
   const rb = end?.guests.find((g) => g.id === B.id);
-  check(`${A.name}: 1 eaten, 1 refused, 3 × "No, thank you!"`, ra?.platesAccepted === 1 && ra.platesRefused === 1 && ra.noThankYous === 3, JSON.stringify(ra));
+  check(`${A.name}: 2 eaten (1 forced), ${1 + REFUSAL_LIMIT} refused, ${3 * (1 + REFUSAL_LIMIT)} × "No, thank you!"`, ra?.platesAccepted === 2 && ra.platesRefused === 1 + REFUSAL_LIMIT && ra.noThankYous === 3 * (1 + REFUSAL_LIMIT), JSON.stringify(ra));
   check(`${B.name}: 0 / 0 / 0`, rb?.platesAccepted === 0 && rb.platesRefused === 0 && rb.noThankYous === 0, JSON.stringify(rb));
-  check(`${A.name}: 3 offers = 1 eaten + 1 refused + 1 rescued`, ra?.offers === 3 && ra.platesRescued === 1 && offersBalance(ra));
+  check(`${A.name}: ${4 + REFUSAL_LIMIT} offers = 2 eaten + ${1 + REFUSAL_LIMIT} refused + 1 rescued`, ra?.offers === 4 + REFUSAL_LIMIT && ra.platesRescued === 1 && offersBalance(ra));
   check('offers = eaten + refused + rescued for every Guest', end?.guests.length === 3 && end.guests.every(offersBalance));
   check(`${B.name}: 1 compliment, 1 rescue → best friend`,
     rb?.compliments === 1 && rb.rescues === 1 && end?.bestFriend?.id === B.id && end.bestFriend.rescues === 1);
   const rc = end?.guests.find((g) => g.id === C.id);
   check(`${C.name} stayed: no escape time`, rc !== undefined && rc.escapedAtMs === null);
   check('both escape times on the results', ra?.escapedAtMs != null && rb?.escapedAtMs != null && ra.escapedAtMs < rb.escapedAtMs);
-  check(`most polite: ${A.name} with 3`, end?.mostPolite?.id === A.id && end.mostPolite.noThankYous === 3);
+  check(`most polite: ${A.name} with ${3 * (1 + REFUSAL_LIMIT)}`, end?.mostPolite?.id === A.id && end.mostPolite.noThankYous === 3 * (1 + REFUSAL_LIMIT));
   check('no errors from the server', bots.every((b) => !b.events.some((e) => e.name === S2C.Error)));
 
   // --- 6b. Telemetry line for round 1 (FR-18) -------------------------------------------------------
@@ -420,7 +460,7 @@ async function main(): Promise<void> {
     t1.line !== null && t1.line.roundNo === 1 && JSON.stringify(Object.keys(t1.line)) === JSON.stringify([...TELEMETRY_KEYS]), t1.raw || TELEMETRY);
   check('telemetry: round 1 numbers match the results',
     t1.line?.winner === 'guests' && t1.line.reason === 'escapes' && t1.line.guestsAtStart === 3 && t1.line.escapes === 2
-      && t1.line.offers === 3 && t1.line.platesAccepted === 1 && t1.line.refusals === 1
+      && t1.line.offers === 4 + REFUSAL_LIMIT && t1.line.platesAccepted === 2 && t1.line.refusals === 1 + REFUSAL_LIMIT && t1.line.forcedPlates === 1
       && t1.line.compliments === 1 && t1.line.rescues === 1 && t1.line.teaUses === 1 && t1.line.stareUses === 0
       && t1.line.watermelonUses === 1
       && t1.line.durationS > 0 && typeof t1.line.avgRttMs === 'number');

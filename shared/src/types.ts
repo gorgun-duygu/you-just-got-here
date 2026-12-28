@@ -52,8 +52,16 @@ export type ErrorCode =
   | 'RATE_LIMITED'
   /** Kick: removed from this room by its creator, and the 10 minutes aren't over. */
   | 'KICKED'
+  /** Creating a room while MAX_ROOMS rooms are open. Joining an open room still works. */
+  | 'SERVER_FULL'
+  /** Client only: the server closed our room after ROOM_IDLE_CLOSE_MS with no input from anyone. */
+  | 'ROOM_CLOSED_IDLE'
+  /** Client only: the server closed our room after an error in it (the rest of the server goes on). */
+  | 'ROOM_ERROR'
   /** Client only: the server didn't answer in time. */
-  | 'NO_ANSWER';
+  | 'NO_ANSWER'
+  /** This page and the server speak different versions (PROTOCOL_VERSION): refresh the page. */
+  | 'PROTOCOL_MISMATCH';
 
 /** Kick: the room creator removes this player from the lobby. */
 export interface KickReq {
@@ -61,6 +69,15 @@ export interface KickReq {
 }
 
 /** Kick: you were removed. The browser remembers the room until the ban ends (banMs from now). */
+/** An idle room: closes in closesInMs (a duration, so clock skew doesn't matter), or null once someone is back. */
+export interface RoomIdleMsg {
+  closesInMs: number | null;
+}
+
+export interface RoomClosedMsg {
+  reason: 'idle' | 'error';
+}
+
 export interface KickedMsg {
   code: string;
   banMs: number;

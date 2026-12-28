@@ -9,6 +9,8 @@ import { fileURLToPath } from 'node:url';
 import { io, type Socket } from 'socket.io-client';
 import {
   ACTION,
+  PROTOCOL_VERSION,
+  decodingListener,
   AVATAR_SIZE,
   C2S,
   COMPLIMENT_HOLD_MS,
@@ -76,7 +78,7 @@ class Bot {
   move: Vec2 = { x: 0, y: 0 };
   actions = 0;
   constructor(public name: string, public s: Sock) {
-    s.on(S2C.Snapshot, (snap) => { this.snap = snap; });
+    s.on(S2C.Snapshot, decodingListener((snap) => { this.snap = snap; }, () => s.emit(C2S.SnapshotResync)));
     const record = (name: string) => (msg: unknown) => this.events.push({ name, msg, at: Date.now() });
     for (const ev of [S2C.RoundStart, S2C.RoundEnd, S2C.PlateOffered, S2C.PlateRefused, S2C.PlateAccepted,
       S2C.ItemPicked, S2C.GuestEscaped, S2C.MissingItem, S2C.Compliment, S2C.TeaBrewed, S2C.Error,
@@ -139,18 +141,24 @@ async function walkTo(bot: Bot, target: Vec2, within: number, label: string, tim
   const end = Date.now() + timeoutMs;
   let path = grid.findPath(bot.pos(), target);
   let i = 0, lastProgress = Date.now(), best = Infinity;
+  const trail: string[] = []; let nextMark = 0; // where it was, twice a second (printed if it never arrives)
   while (Date.now() < end) {
     const p = bot.pos();
+    if (Date.now() >= nextMark) { nextMark = Date.now() + 500; trail.push(`(${p.x.toFixed(2)},${p.y.toFixed(2)}) ${bot.me()?.anim ?? '?'} wp${i}/${path.length}`); }
     const d = dist(p, target);
     if (d <= within) { await bot.stop(); await wait(120); return; }
     if (d < best - 0.05) { best = d; lastProgress = Date.now(); }
     if (Date.now() - lastProgress > 1500) { path = grid.findPath(p, target); i = 0; lastProgress = Date.now(); best = d; }
-    while (i < path.length - 1 && dist(p, path[i]!) < 0.2) i++;
+    // A waypoint is reached within 0.2 m, or passed once we are nearer the next one than it is. (The
+    // snapshot position lags the real one, so a bot could circle a waypoint for ever, never within
+    // 0.2 m of it: that was the rare "didn't get within 0.45 m of the coat".)
+    while (i < path.length - 1 && (dist(p, path[i]!) < 0.2 || dist(p, path[i + 1]!) < dist(path[i]!, path[i + 1]!))) i++;
     const wp = i >= path.length - 1 ? target : path[i]!;
     const len = dist(p, wp) || 1;
     await bot.setInput({ x: (wp.x - p.x) / len, y: (wp.y - p.y) / len });
   }
   await bot.stop();
+  console.log(`walk trail of ${bot.name}: ${trail.slice(-20).join(' → ')}`);
   throw new Error(`${label}: ${bot.name} didn't get within ${within} m of (${target.x.toFixed(2)}, ${target.y.toFixed(2)})`);
 }
 
@@ -196,7 +204,7 @@ async function pickUp(bot: Bot, kind: ItemKind): Promise<void> {
 }
 
 const connect = () => new Promise<Sock>((resolve, reject) => {
-  const s: Sock = io(URL, { transports: ['websocket'], forceNew: true });
+  const s: Sock = io(URL, { transports: ['websocket'], forceNew: true, auth: { v: PROTOCOL_VERSION } });
   s.on('connect', () => resolve(s));
   s.on('connect_error', (e) => reject(new Error(`Cannot reach ${URL} — is the dev server running? (${e.message})`)));
 });

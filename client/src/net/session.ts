@@ -1,16 +1,18 @@
 import {
     BUBBLE_MS,
+    C2S,
     INTERP_DELAY_MAX_MS,
     INTERP_DELAY_MS,
     S2C,
     SNAPSHOT_BUFFER_SIZE,
     SnapshotBuffer,
+    SnapshotDecoder,
     snapshotFitsPhase,
     WATERMELON_BANNER_MS,
     type RoomState,
     type Snapshot,
 } from '@yjgh/shared';
-import { socket } from './socket';
+import { markOutdated, socket } from './socket';
 import { loadResume } from './resume';
 import { noteSnapshot, resetSnapshotGaps } from './netDebug';
 import { playKettle, playPlateOffer, playSfx, playSliceCrunch, playStare, playWatermelonCut } from '../audio/sfx';
@@ -92,7 +94,19 @@ function forgetPositions(): void {
     resetSnapshotGaps();
 }
 socket.on(S2C.RoundStart, forgetPositions);
-socket.on(S2C.Snapshot, (snap) => { onSnapshot(snap); });
+// Snapshots come as changes from the previous one (shared/src/wire.ts); this turns them back into
+// whole snapshots. A missed one: ask for the whole state once, and use nothing until it comes.
+const decoder = new SnapshotDecoder();
+socket.on('connect', () => decoder.reset()); // a new connection: the server sends the last state whole
+socket.on(S2C.Snapshot, (msg) => {
+    if (!SnapshotDecoder.isWire(msg)) return markOutdated(); // an older server: don't play with broken data
+    const snap = decoder.decode(msg);
+    if (decoder.missed) {
+        decoder.missed = false;
+        socket.emit(C2S.SnapshotResync);
+    }
+    if (snap) onSnapshot(snap);
+});
 /** Returns whether the snapshot was kept (dev builds expose it, to check that a stray one is dropped). */
 function onSnapshot(snap: Snapshot): boolean {
     // A late lobby snapshot once the round has started (or a round one back in the lobby) is dropped.

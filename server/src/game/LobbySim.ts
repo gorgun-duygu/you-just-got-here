@@ -33,7 +33,12 @@ export class LobbySim {
   /** Snapshots sent and ticks run since creation (for the load check). */
   readonly stats = { snapshots: 0, ticks: 0 };
 
-  constructor(private readonly emit: (snap: Snapshot) => void, private readonly now: () => number = Date.now) {}
+  constructor(
+    private readonly emit: (snap: Snapshot) => void,
+    private readonly now: () => number = Date.now,
+    /** An error in a tick: the timer has stopped; the caller closes the room. */
+    private readonly onError: (err: unknown) => void = (err) => { throw err; },
+  ) {}
 
   get ticking(): boolean {
     return this.timer !== null;
@@ -86,7 +91,14 @@ export class LobbySim {
   private wake(): void {
     if (this.timer) return;
     this.send(false); // the still room, now: the movement starts from here
-    this.timer = setInterval(() => this.tick(), 1000 / TICK_HZ);
+    this.timer = setInterval(() => {
+      try {
+        this.tick();
+      } catch (err) {
+        this.stop();
+        this.onError(err);
+      }
+    }, 1000 / TICK_HZ);
   }
 
   private tick(): void {

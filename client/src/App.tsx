@@ -8,7 +8,7 @@ import { RoleCard } from './ui/RoleCard';
 import { Hud } from './ui/Hud';
 import { Results } from './ui/Results';
 import { useRoom } from './ui/useRoom';
-import { Reconnecting, StillThere } from './ui/Reconnecting';
+import { IdleRoom, Reconnecting, StillThere } from './ui/Reconnecting';
 import { MicPrompt, PhoneVoice, VoiceHud } from './ui/Voice';
 import { SettingsButton } from './ui/Settings';
 import { SpectateBar } from './ui/Spectate';
@@ -16,7 +16,7 @@ import { TouchControls } from './ui/TouchControls';
 import { TurnPhone } from './ui/TurnPhone';
 import { usePortrait, useSmallTouch, useTouchMode } from './ui/touchMode';
 import { toggleSelfMute } from './net/voice';
-import { socket } from './net/socket';
+import { socket, stillHere } from './net/socket';
 import { nudge } from './net/input';
 import { clearResume } from './net/resume';
 import { t } from './i18n/t';
@@ -31,7 +31,7 @@ function App()
     useLanguage();
     const {
         me, room, round, error, connected, escapedMe, result, resultAt, applyJoin,
-        reconnectingSince, idleDropped, afkUntil, dismissAfk,
+        reconnectingSince, idleDropped, afkUntil, dismissAfk, idleClosesAt,
     } = useRoom();
 
     // Invite link: once we're in a room, take ?room= out of the address, so a reload or a shared
@@ -76,8 +76,7 @@ function App()
     // The saved token goes first, so we don't rejoin on our own (FR-17).
     const leave = () => {
         clearResume();
-        socket.disconnect();
-        socket.connect();
+        socket.disconnect(); // Home connects again only when needed
     };
 
     // FR-30: touch mode shows on-screen controls; a small touch screen gets the phone layout.
@@ -100,7 +99,7 @@ function App()
 
     let screen;
     if (!room || !me) {
-        screen = <Home error={error} connected={connected} onResult={applyJoin} />;
+        screen = <Home error={error} onResult={applyJoin} />;
     } else if (room.phase === 'lobby') {
         screen = <LobbyScreen room={room} me={me} error={error} onLeave={leave} />;
     } else if (room.phase === 'countdown') {
@@ -153,6 +152,7 @@ function App()
                 <Reconnecting since={reconnectingSince} keepMs={keepMs} idle={idleDropped} />
             )}
             {afkUntil !== null && connected && <StillThere until={afkUntil} />}
+            {idleClosesAt !== null && connected && <IdleRoom onHere={stillHere} />}
             <LegalPageHost />
         </div>
     );

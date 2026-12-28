@@ -1,0 +1,48 @@
+# The TEMPORARY load-test app (Day 8, part 2). Never the live game: the server refuses load-test mode
+# on any Fly app but yjgh-loadtest. Same machine size and region as fly.toml, no volume, no telemetry.
+# Deploy: fly deploy -c fly.loadtest.toml -a yjgh-loadtest --ha=false     Delete it after the test.
+
+app = 'yjgh-loadtest'
+primary_region = 'fra'
+
+[build]
+  dockerfile = 'Dockerfile'
+
+[env]
+  PORT = '8080'
+  # Load-test mode: no telemetry, a status line every 10 s, /loadz for the bots. LOAD_TEST_KEY is a
+  # secret (fly secrets set), never in this file.
+  LOAD_TEST = '1'
+  # High, so the test finds the server's limit, not ours.
+  MAX_ROOMS = '200'
+  # Never sleeps during the measurements (0 = off), so every step and the burst check run on one
+  # machine that stays up. The sleep check sets a short value on the test machine only:
+  # fly machine update <id> --env IDLE_EXIT_SECONDS=60 -a yjgh-loadtest
+  IDLE_EXIT_SECONDS = '0'
+
+[http_service]
+  internal_port = 8080
+  force_https = true
+  auto_stop_machines = 'off'
+  auto_start_machines = true
+  min_machines_running = 0
+
+  [http_service.concurrency]
+    type = 'connections'
+    hard_limit = 2000
+    soft_limit = 1500
+
+  [[http_service.checks]]
+    interval = '15s'
+    timeout = '5s'
+    grace_period = '10s'
+    method = 'GET'
+    path = '/health'
+
+[[restart]]
+  policy = 'on-failure'
+  retries = 10
+
+[[vm]]
+  size = 'shared-cpu-1x'
+  memory = '512mb'

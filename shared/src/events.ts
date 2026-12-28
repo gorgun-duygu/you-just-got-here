@@ -22,7 +22,6 @@ import type {
   RoomState,
   RoundEndMsg,
   RoundStartMsg,
-  Snapshot,
   StareMsg,
   TeaBlockedMsg,
   TeaBrewedMsg,
@@ -31,7 +30,10 @@ import type {
   WatermelonBlockedMsg,
   RoomPeekReq,
   RoomPeekRes,
+  RoomIdleMsg,
+  RoomClosedMsg,
 } from './types';
+import type { WireSnapshot } from './wire';
 
 /** Client → server. */
 export const C2S = {
@@ -52,6 +54,10 @@ export const C2S = {
   VoiceSignal: 'voice:signal',
   /** Not in PRD §12.5: asks for the ICE servers (STUN, TURN if configured) for voice (FR-16). */
   VoiceIce: 'voice:ice',
+  /** Not in PRD §12.5: "We're still here!" in an idle room, so it stays open. */
+  RoomStillHere: 'room:stillHere',
+  /** A snapshot was missed: send me the whole state again. */
+  SnapshotResync: 'snap:resync',
 } as const;
 
 /** Server → client. */
@@ -85,6 +91,10 @@ export const S2C = {
   RoundEnd: 'round:end',
   /** Not in PRD §12.5: to the player the room creator removed from the lobby (Kick). */
   Kicked: 'room:kicked',
+  /** Not in PRD §12.5: the room is about to close for being idle ("Still here?"), or not any more. */
+  RoomIdle: 'room:idle',
+  /** Not in PRD §12.5: the server closed the room (idle, or an error in it); everyone goes back to Home. */
+  RoomClosed: 'room:closed',
   Error: 'error',
 } as const;
 
@@ -109,12 +119,14 @@ export interface ClientToServerEvents {
   [C2S.Input]: (msg: InputMsg) => void;
   [C2S.VoiceSignal]: (msg: VoiceSignalOut) => void;
   [C2S.VoiceIce]: (ack: (msg: IceServersMsg) => void) => void;
+  [C2S.RoomStillHere]: () => void;
+  [C2S.SnapshotResync]: () => void;
 }
 
 export interface ServerToClientEvents {
   [S2C.RoomState]: (state: RoomState) => void;
   [S2C.RoundStart]: (msg: RoundStartMsg) => void;
-  [S2C.Snapshot]: (snap: Snapshot) => void;
+  [S2C.Snapshot]: (snap: WireSnapshot) => void;
   [S2C.ItemPicked]: (msg: ItemPickedMsg) => void;
   [S2C.GuestEscaped]: (msg: GuestEscapedMsg) => void;
   [S2C.MissingItem]: (msg: MissingItemMsg) => void;
@@ -133,5 +145,7 @@ export interface ServerToClientEvents {
   [S2C.AfkPrompt]: (msg: AfkPromptMsg) => void;
   [S2C.RoundEnd]: (msg: RoundEndMsg) => void;
   [S2C.Kicked]: (msg: KickedMsg) => void;
+  [S2C.RoomIdle]: (msg: RoomIdleMsg) => void;
+  [S2C.RoomClosed]: (msg: RoomClosedMsg) => void;
   [S2C.Error]: (err: ErrorMsg) => void;
 }

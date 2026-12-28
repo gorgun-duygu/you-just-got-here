@@ -8,6 +8,8 @@
 import { io, type Socket } from 'socket.io-client';
 import {
   ACTION,
+  PROTOCOL_VERSION,
+  decodingListener,
   C2S,
   COUNTDOWN_MS,
   INPUT_MIN_INTERVAL_MS,
@@ -45,7 +47,7 @@ class Bot {
   rounds = 0;
   seq = 0;
   constructor(public name: string, public s: Sock) {
-    s.on(S2C.Snapshot, (snap) => { this.snap = snap; this.snaps.push({ at: Date.now(), snap }); });
+    s.on(S2C.Snapshot, decodingListener((snap) => { this.snap = snap; this.snaps.push({ at: Date.now(), snap }); }, () => s.emit(C2S.SnapshotResync)));
     s.on(S2C.RoomState, (st) => { this.room = st; });
     s.on(S2C.RoundStart, () => { this.rounds++; });
   }
@@ -60,7 +62,9 @@ class Bot {
     const end = Date.now() + timeoutMs;
     while (Date.now() < end) {
       const p = this.me();
-      if (p && dist(p, to) < 0.08) { this.send(0, 0); return true; }
+      // Within 10 cm (snapshots carry whole centimetres; a bot standing right beside the spot can stop
+      // a neighbour 8 cm short).
+      if (p && dist(p, to) < 0.1) { this.send(0, 0); return true; }
       if (p) {
         const dx = to.x - p.x, dy = to.y - p.y, d = Math.hypot(dx, dy);
         this.send(dx / d, dy / d);
@@ -79,7 +83,7 @@ class Bot {
 }
 
 async function connect(name: string): Promise<Bot> {
-  const s: Sock = io(URL, { transports: ['websocket'], forceNew: true });
+  const s: Sock = io(URL, { transports: ['websocket'], forceNew: true, auth: { v: PROTOCOL_VERSION } });
   await new Promise<void>((res, rej) => {
     s.on('connect', () => res());
     s.on('connect_error', (e) => rej(new Error(`Cannot reach ${URL}, is the dev server running? (${e.message})`)));

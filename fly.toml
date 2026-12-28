@@ -11,6 +11,9 @@ primary_region = 'fra'
 
 [env]
   PORT = '8080'
+  # Most rooms open at once (only creating a new room is refused when full). 3 until the Fly load
+  # test: shared-cpu-1x guarantees only 6.25% CPU (Day 8 PC numbers). hard_limit below stays sized for 20.
+  MAX_ROOMS = '3'
 
 # FR-18: the round telemetry log lives on this volume (TELEMETRY_DIR=/data in the Dockerfile), so it
 # survives deploys. Create it once before deploying: fly volumes create telemetry --size 1 --region fra
@@ -21,14 +24,19 @@ primary_region = 'fra'
 [http_service]
   internal_port = 8080
   force_https = true
+  # Sleep when nobody plays: the server itself exits (code 0) after 10 min with no room and no
+  # connection; the restart policy below leaves the machine stopped, and Fly's proxy starts it again
+  # for the next visitor. Fly's own auto-stop stays off: it can't see a room waiting for players to
+  # reconnect, the server can.
   auto_stop_machines = 'off'
   auto_start_machines = true
-  min_machines_running = 1
+  min_machines_running = 0
 
+  # One connection per player (and per open Home tab while it is used): 20 rooms × 6 players × 1.5.
   [http_service.concurrency]
     type = 'connections'
-    hard_limit = 250
-    soft_limit = 200
+    hard_limit = 180
+    soft_limit = 150
 
   [[http_service.checks]]
     interval = '15s'
@@ -36,6 +44,11 @@ primary_region = 'fra'
     grace_period = '10s'
     method = 'GET'
     path = '/health'
+
+# Exit code 0 (asleep, see above): stay stopped. A crash (any other code): start again.
+[[restart]]
+  policy = 'on-failure'
+  retries = 10
 
 [[vm]]
   size = 'shared-cpu-1x'

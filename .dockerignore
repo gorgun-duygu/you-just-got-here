@@ -19,3 +19,4 @@ telemetry
 Dockerfile
 .dockerignore
 fly.toml
+fly.loadtest.toml

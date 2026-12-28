@@ -598,6 +598,56 @@ export const ROOM_EMPTY_TTL_MS = 5 * 60_000;
 /** How often the server looks for empty rooms to delete (ms). */
 export const ROOM_SWEEP_INTERVAL_MS = 30_000;
 
+/**
+ * Most rooms with players open at once; MAX_ROOMS on the server overrides it. When full, only
+ * creating a room is refused (joining, rejoining and "One more round!" keep working). Provisional
+ * until the Fly load test (fly.toml's connection limit is sized from it).
+ */
+export const MAX_ROOMS_DEFAULT = 20;
+/** A room where nobody sent anything for this long (ms) is closed: friends may only be talking. */
+export const ROOM_IDLE_CLOSE_MS = 30 * 60_000;
+/** "Still here?" goes to everyone in an idle room this long (ms) before it closes. */
+export const ROOM_IDLE_WARN_MS = 2 * 60_000;
+/** How often the server looks for idle rooms (ms). */
+export const ROOM_IDLE_CHECK_MS = 10_000;
+/** The server's status line ([load]): how often (ms) while at least one room is open. */
+export const STATUS_LOG_INTERVAL_MS = 60_000;
+/** The same in load-test mode (ms). */
+export const STATUS_LOG_INTERVAL_LOAD_TEST_MS = 10_000;
+/** On Fly.io: with no rooms and no connections for this long (ms), the server exits and the machine stops. */
+export const SERVER_IDLE_EXIT_MS = 10 * 60_000;
+/** How often the server checks whether it may exit (ms). */
+export const SERVER_IDLE_CHECK_MS = 30_000;
+/** The only Fly app where load-test mode (LOAD_TEST, LOAD_TEST_KEY) may run. */
+export const LOAD_TEST_APP = 'yjgh-loadtest';
+/** A load-test key on Fly must be at least this long (characters). */
+export const LOAD_TEST_KEY_MIN_LENGTH = 32;
+
+// --- Wire format (Day 8 part 2b) ---------------------------------------------------------------
+/**
+ * Client and server must speak the same wire format. The itch.io page and the Fly server are
+ * updated separately: a client with another version is refused and asked to refresh the page.
+ * Bump it whenever a message changes shape.
+ */
+export const PROTOCOL_VERSION = 2;
+/** Snapshot positions travel as whole centimetres (1 m = 100), i.e. at most 0.5 cm (0.24 px) off. */
+export const WIRE_POS_PER_M = 100;
+/** Facing angles travel as whole degrees. */
+export const WIRE_DEG_PER_RAD = 180 / Math.PI;
+/**
+ * Every this many snapshots (2 s at TICK_HZ) a room sends its whole state again instead of only
+ * what changed. Each room starts at its own offset, so the rooms don't all send it in one tick.
+ */
+export const SNAPSHOT_KEYFRAME_EVERY = 2 * TICK_HZ;
+/** A client that missed a snapshot asks for the whole state; at most this often (ms) per player. */
+export const SNAPSHOT_RESYNC_MIN_MS = 500;
+/** Client: create/join wait this long (ms) for a sleeping server to wake up before failing. */
+export const WAKE_WAIT_MS = 30_000;
+/** Client: on Home with no room, the connection closes after this long (ms) unused, so the server can sleep. */
+export const HOME_IDLE_DISCONNECT_MS = 2 * 60_000;
+/** Client: after a dropped connection, stop retrying this long (ms) after the server has let our place go. */
+export const RECONNECT_GIVE_UP_MARGIN_MS = 15_000;
+
 /** FR-17: a Guest who drops out keeps their place this long (ms); after it they leave the round (and the room). */
 export const RECONNECT_GUEST_MS = 30_000;
 /** FR-17: the round is voided once the Host has been gone longer than this (ms). */

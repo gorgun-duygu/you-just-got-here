@@ -1,6 +1,6 @@
 // End-to-end movement check (Block 8): spawns, 20 Hz snapshots, inputs, walls, rate limit.
 // Needs the dev server running. Run: npm run e2e -w @yjgh/server
-import { client, ack, wait, check, done } from './e2e-util.mjs';
+import { client, ack, wait, check, done, onSnapshot } from './e2e-util.mjs';
 
 const cs = await Promise.all([client(), client(), client(), client()]);
 const [A, ...rest] = cs;
@@ -14,7 +14,7 @@ for (const [i, s] of rest.entries()) {
 // Round snapshots only: the walkable lobby (FR-37) sends its own (endsAt 0), and one of those
 // can land just before the round starts. Every check below reads the round's.
 const snaps = [];
-A.on('snapshot', (s) => { if (s.endsAt > 0) snaps.push(s); });
+onSnapshot(A, (s) => { if (s.endsAt > 0) snaps.push(s); });
 await wait(150);
 A.emit('room:start');
 await wait(300);

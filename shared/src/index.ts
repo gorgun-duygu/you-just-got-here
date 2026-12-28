@@ -26,3 +26,5 @@ export * from './kick';
 export * from './watermelon';
 export * from './origins';
 export * from './legal';
+export * from './capacity';
+export * from './wire';

@@ -1,16 +1,20 @@
 import { useCallback, useEffect, useState } from 'react';
 import {
+    RECONNECT_GIVE_UP_MARGIN_MS,
+    RECONNECT_GUEST_MS,
     S2C,
     type AfkPromptMsg,
     type ErrorMsg,
     type GuestEscapedMsg,
     type JoinResult,
     type KickedMsg,
+    type RoomClosedMsg,
+    type RoomIdleMsg,
     type RoomState,
     type RoundEndMsg,
     type RoundStartMsg,
 } from '@yjgh/shared';
-import { rejoinSaved, socket } from '../net/socket';
+import { onOutdated, rejoinSaved, socket } from '../net/socket';
 import { setMe } from '../net/session';
 import { syncVoice } from '../net/voice';
 import { clearResume, loadResume } from '../net/resume';
@@ -36,11 +40,13 @@ export interface RoomView {
     idleDropped: boolean;
     /** FR-17: "Still there?" is up until this local ms (then the server drops us), or null. */
     afkUntil: number | null;
+    /** The room closes for being idle at this local ms ("Still here?"), or null. */
+    idleClosesAt: number | null;
 }
 
 const LEFT = {
     me: null, room: null, round: null, escapedMe: false, result: null,
-    reconnectingSince: null, idleDropped: false, afkUntil: null,
+    reconnectingSince: null, idleDropped: false, afkUntil: null, idleClosesAt: null,
 } as const;
 
 /** Holds the room state the server broadcasts. The server is the only source of truth. */
@@ -57,6 +63,7 @@ export function useRoom() {
         reconnectingSince: null,
         idleDropped: false,
         afkUntil: null,
+        idleClosesAt: null,
     });
 
     /** Applies a create/join answer. */
@@ -87,9 +94,18 @@ export function useRoom() {
             clearResume();
             setMe(null);
             setView((v) => ({ ...v, ...LEFT, error: { code: 'KICKED' } }));
-            socket.disconnect(); // a fresh connection, as after Leave (voice and snapshots stop)
-            socket.connect();
+            socket.disconnect(); // as after Leave (voice and snapshots stop); Home reconnects when needed
         };
+        // The server closed the room (nobody did anything for a long time, or an error in it).
+        const onClosed = (msg: RoomClosedMsg) => {
+            clearResume();
+            setMe(null);
+            setView((v) => ({ ...v, ...LEFT, error: { code: msg.reason === 'idle' ? 'ROOM_CLOSED_IDLE' : 'ROOM_ERROR' } }));
+            socket.disconnect();
+        };
+        // "Still here?" in an idle room, until anyone answers (closesInMs null).
+        const onIdle = (msg: RoomIdleMsg) =>
+            setView((v) => ({ ...v, idleClosesAt: msg.closesInMs === null ? null : performance.now() + msg.closesInMs }));
         const onAfk = (msg: AfkPromptMsg) => setView((v) => ({ ...v, afkUntil: performance.now() + msg.dropInMs }));
         // FR-17: on every (re)connect, take back the place this tab had, if any.
         const onConnect = () => {
@@ -120,6 +136,14 @@ export function useRoom() {
         socket.on(S2C.Error, onError);
         socket.on(S2C.AfkPrompt, onAfk);
         socket.on(S2C.Kicked, onKicked);
+        socket.on(S2C.RoomClosed, onClosed);
+        socket.on(S2C.RoomIdle, onIdle);
+        // The server speaks another wire format (it was updated, or this page is older): ask to refresh.
+        const offOutdated = onOutdated(() => {
+            clearResume();
+            setMe(null);
+            setView((v) => ({ ...v, ...LEFT, connected: false, error: { code: 'PROTOCOL_MISMATCH' } }));
+        });
         socket.on('connect', onConnect);
         if (socket.connected) onConnect();
         socket.on('disconnect', onDisconnect);
@@ -131,10 +155,28 @@ export function useRoom() {
             socket.off(S2C.Error, onError);
             socket.off(S2C.AfkPrompt, onAfk);
             socket.off(S2C.Kicked, onKicked);
+            socket.off(S2C.RoomClosed, onClosed);
+            socket.off(S2C.RoomIdle, onIdle);
+            offOutdated();
             socket.off('connect', onConnect);
             socket.off('disconnect', onDisconnect);
         };
     }, [applyJoin]);
+
+    // FR-17: once the server has surely let our place go, stop retrying (each retry would also wake
+    // a sleeping server) and go back to Home.
+    useEffect(() => {
+        if (view.reconnectingSince === null || view.connected) return;
+        const left = view.reconnectingSince + RECONNECT_GUEST_MS + RECONNECT_GIVE_UP_MARGIN_MS - performance.now();
+        const id = setTimeout(() => {
+            if (socket.connected) return;
+            socket.disconnect();
+            clearResume();
+            setMe(null);
+            setView((v) => ({ ...v, ...LEFT, error: { code: 'NO_ANSWER' } }));
+        }, Math.max(0, left));
+        return () => clearTimeout(id);
+    }, [view.reconnectingSince, view.connected]);
 
     /** Hide "Still there?" (the caller tells the server we're here). */
     const dismissAfk = useCallback(() => setView((v) => ({ ...v, afkUntil: null })), []);

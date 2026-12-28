@@ -9,6 +9,8 @@ export interface Telemetry {
   /** Where the log is (for the start-up message). */
   file: string;
   record(line: RoundTelemetry): void;
+  /** Resolves once every write and prune so far is done (before the server exits). */
+  flush(): Promise<void>;
 }
 
 export function createTelemetry(dir: string): Telemetry {
@@ -46,5 +48,6 @@ export function createTelemetry(dir: string): Telemetry {
     record(line) {
       run('write', () => appendFile(file, `${JSON.stringify(line)}\n`));
     },
+    flush: () => queue,
   };
 }

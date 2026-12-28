@@ -20,6 +20,8 @@ import {
   PING_INTERVAL_MS,
   PING_TIMEOUT_MS,
   POSITION_LOG_INTERVAL_MS,
+  PROTOCOL_VERSION,
+  SNAPSHOT_RESYNC_MIN_MS,
   TICK_HZ,
   allowInput,
   isMoving,
@@ -37,6 +39,7 @@ import {
   smoothRtt,
   type ClientToServerEvents,
   type ErrorCode,
+  type Snapshot,
   type ErrorMsg,
   type JoinResult,
   type RoundResult,
@@ -46,7 +49,14 @@ import {
   isBanned,
   kickRefusal,
   pruneBans,
+  ROOM_IDLE_CHECK_MS,
+  canCreateRoom,
+  idleClosesInMs,
+  idleStep,
+  type RoomClosedMsg,
 } from '@yjgh/shared';
+import { keyMatches, type LoadTestMode } from '../loadTest';
+import { recordTick } from '../status';
 import {
   createSim, drainEvents, markAway, markBack, roundResult, roundSummary, startClock, stepSim, stopSim,
 } from '../game/RoundSim';
@@ -54,7 +64,7 @@ import { rememberRoundPlayers, roundPlayerOf, RoomStore, toRoomState, type Playe
 import type { Telemetry } from '../telemetry';
 import { formatRoundNet, watchRound } from './roundWatch';
 import { LobbySim } from '../game/LobbySim';
-import { playerTag, roomTag } from '../logTags';
+import { logRedacted, playerTag, roomTag } from '../logTags';
 
 interface SocketData {
   playerId?: string;
@@ -97,7 +107,17 @@ export function registerLobbyHandlers(
   minPlayers: number,
   roundMs: number,
   telemetry?: Telemetry,
+  opts: { maxRooms?: number; loadTest?: LoadTestMode } = {},
 ): void {
+  const maxRooms = opts.maxRooms ?? Infinity;
+  // The wire format must match (the itch.io page and the Fly server are updated separately): a
+  // client with another PROTOCOL_VERSION is refused before it can join, and asked to refresh.
+  io.use((socket, next) => {
+    const v = (socket.handshake.auth as { v?: unknown } | undefined)?.v;
+    if (v === PROTOCOL_VERSION) return next();
+    next(Object.assign(new Error('PROTOCOL_MISMATCH'), { data: { protocol: PROTOCOL_VERSION } }));
+  });
+  const loadTest: LoadTestMode = opts.loadTest ?? { enabled: false };
   /** PRD §9.8: recent create/join attempt times per IP. Never logged or stored anywhere else. */
   const joinStamps = new Map<string, number[]>();
   /** Invite-link peeks per IP, counted apart from joins. Same rules: never logged or stored anywhere else. */
@@ -120,6 +140,8 @@ export function registerLobbyHandlers(
   const joinAllowed = (socket: GameSocket): boolean => {
     const ip = clientIp(socket);
     if (LOOPBACK.has(ip)) return true;
+    // Load-test bots (only where load-test mode may run, see loadTest.ts) carry the key.
+    if (keyMatches(loadTest, (socket.handshake.auth as { loadKey?: unknown } | undefined)?.loadKey)) return true;
     let stamps = joinStamps.get(ip);
     if (!stamps) joinStamps.set(ip, (stamps = []));
     return allowJoin(stamps, Date.now());
@@ -130,9 +152,50 @@ export function registerLobbyHandlers(
   };
 
   /** FR-37: the room's walkable lobby, made when it is first needed; everyone in it at the door. */
+  /**
+   * Closes one room now: everyone in it goes back to Home with the reason (idle, or an error in
+   * this room). The rest of the server goes on.
+   */
+  const closeRoom = (room: Room, reason: RoomClosedMsg['reason']) => {
+    if (store.get(room.code) !== room) return;
+    io.to(room.code).emit(S2C.RoomClosed, { reason });
+    for (const p of room.players) {
+      const s = io.sockets.sockets.get(p.socketId);
+      if (s) {
+        s.leave(room.code);
+        s.data = {};
+      }
+    }
+    const n = room.players.length;
+    store.close(room);
+    console.log(`[room ${roomTag(room)}] closed (${reason === 'idle' ? 'idle' : 'error'}, ${n} players)`);
+  };
+
+  /** An error inside one room: log what and where (no names), and close only that room. */
+  const roomFailed = (room: Room | undefined, where: string, e: unknown) => {
+    const what = e instanceof Error ? `${e.name}: ${e.message}` : String(e);
+    const at = e instanceof Error ? (e.stack ?? '').split('\n').slice(1, 4).map((l) => l.trim()).join(' | ') : '';
+    console.error(`[room ${room ? roomTag(room) : '-'}] error in ${where}: ${what}${at ? ` (${at})` : ''}`);
+    if (!room) return;
+    try {
+      closeRoom(room, 'error');
+    } catch (again) {
+      console.error(`[room ${roomTag(room)}] closing after the error failed too: ${again instanceof Error ? again.message : String(again)}`);
+    }
+  };
+
+  /** One snapshot to everyone in the room: encoded once, as a change from the last one (or whole). */
+  const sendSnapshot = (room: Room, snap: Snapshot) => io.to(room.code).emit(S2C.Snapshot, room.wire.encode(snap));
+  /** A socket that just joined the room's channel: the whole last state, so the next changes apply. */
+  const sendLastSnapshot = (socket: GameSocket, room: Room) => {
+    const last = room.wire.last();
+    if (last) socket.emit(S2C.Snapshot, last);
+  };
+
   const ensureLobby = (room: Room): LobbySim => {
     if (!room.lobby) {
-      room.lobby = new LobbySim((snap) => io.to(room.code).emit(S2C.Snapshot, snap));
+      room.wire.reset(); // a new phase: the lobby stream starts with a full state
+      room.lobby = new LobbySim((snap) => sendSnapshot(room, snap), Date.now, (e) => roomFailed(room, 'lobby tick', e));
       for (const p of room.players) room.lobby.add(p.id);
     }
     return room.lobby;
@@ -193,12 +256,18 @@ export function registerLobbyHandlers(
     room.watch = watchRound();
     const watch = room.watch;
     let lastLog = 0;
+    let lastStart: number | null = null;
     sim.timer = setInterval(() => {
       const t0 = performance.now();
       try {
         tickOnce();
+      } catch (e) {
+        roomFailed(room, `round tick ${sim.tick}`, e);
       } finally {
-        watch.tick(t0, performance.now());
+        const t1 = performance.now();
+        watch.tick(t0, t1);
+        recordTick(t1 - t0, lastStart === null ? null : t0 - lastStart);
+        lastStart = t0;
       }
     }, 1000 / TICK_HZ);
     const tickOnce = () => {
@@ -208,7 +277,7 @@ export function registerLobbyHandlers(
       }
       const now = Date.now();
       const snap = stepSim(sim, now, (id) => room.players.find((p) => p.id === id)?.rttMs);
-      io.to(room.code).emit(S2C.Snapshot, snap);
+      sendSnapshot(room, snap);
       const events = drainEvents(sim);
       for (const ev of events.itemPicked) {
         io.to(room.code).emit(S2C.ItemPicked, ev);
@@ -270,6 +339,8 @@ export function registerLobbyHandlers(
       const result = roundResult(sim, now);
       if (result) return endRound(room, result);
       checkAfk(room, now);
+      // Positions once a second, for local debugging only: never in production (too many lines).
+      if (logRedacted()) return;
       const moving = [...sim.avatars.values()].some((a) => isMoving(a.input));
       if (moving && now - lastLog >= POSITION_LOG_INTERVAL_MS) {
         lastLog = now;
@@ -323,9 +394,10 @@ export function registerLobbyHandlers(
     if (room.sim) markBack(room.sim, player.id, Date.now());
     socket.data = { playerId: player.id, roomCode: room.code };
     socket.join(room.code);
+    sendLastSnapshot(socket, room);
     console.log(`[room ${roomTag(room)}] ${playerTag(player)} is back${wasAway ? '' : ' (new connection)'}`);
     broadcast(room);
-    if (room.phase === 'lobby') socket.emit(S2C.Snapshot, ensureLobby(room).snapshot());
+    if (room.phase === 'lobby') ensureLobby(room); // (a new lobby sends its full state to everyone)
     return { ok: true, playerId: player.id, state: toRoomState(room, minPlayers), token: player.token, resumed: true };
   };
 
@@ -379,6 +451,7 @@ export function registerLobbyHandlers(
     const host = room.players.find((p) => p.id === room.hostId);
     console.log(`[room ${roomTag(room)}] round ${room.roundNo}: ${room.players.length} players, Host = ${host ? playerTag(host) : "?"}`);
 
+    room.wire.reset(); // the round's first snapshot is a full one
     io.to(room.code).emit(S2C.RoundStart, {
       roundNo: room.roundNo,
       hostId: room.hostId,
@@ -402,25 +475,75 @@ export function registerLobbyHandlers(
     const player = store.addPlayer(room, socket.id, nickname);
     socket.data = { playerId: player.id, roomCode: room.code };
     socket.join(room.code);
+    sendLastSnapshot(socket, room);
+    touch(socket); // a join counts as someone doing something
     console.log(`[room ${roomTag(room)}] ${playerTag(player)} joined (${room.players.length} players)`);
     broadcast(room);
     if (room.phase === 'lobby') ensureLobby(room).add(player.id); // appears at the door
     return { ok: true, playerId: player.id, state: toRoomState(room, minPlayers), token: player.token, resumed: false };
   };
 
+  /** Someone in the room did something: the idle clock starts over, and "Still here?" goes away. */
+  const touch = (socket: GameSocket) => {
+    const room = socket.data.roomCode ? store.get(socket.data.roomCode) : undefined;
+    if (!room || !socket.data.playerId) return;
+    room.lastActivity = Date.now();
+    if (room.idleWarned) {
+      room.idleWarned = false;
+      io.to(room.code).emit(S2C.RoomIdle, { closesInMs: null });
+    }
+  };
+
+  // Idle rooms: "Still here?" ROOM_IDLE_WARN_MS before closing, closed after ROOM_IDLE_CLOSE_MS
+  // with nothing from anyone (friends may sit in the lobby and only talk, so it is long).
+  setInterval(() => {
+    const now = Date.now();
+    for (const room of [...store.all()]) {
+      if (room.players.length === 0) continue;
+      const step = idleStep(room.lastActivity, room.idleWarned, now);
+      if (step === 'warn') {
+        room.idleWarned = true;
+        io.to(room.code).emit(S2C.RoomIdle, { closesInMs: idleClosesInMs(room.lastActivity, now) });
+        console.log(`[room ${roomTag(room)}] idle: asking "Still here?"`);
+      } else if (step === 'close') {
+        closeRoom(room, 'idle');
+      }
+    }
+  }, ROOM_IDLE_CHECK_MS).unref();
+
   io.on('connection', (socket) => {
-    socket.on(C2S.RoomCreate, (req, ack) => {
+    /**
+     * socket.on, but an error in the handler closes only the socket's room (with a message to its
+     * players) instead of the whole server. `active`: the message counts as someone doing something.
+     */
+    const on = <E extends keyof ClientToServerEvents>(ev: E, fn: ClientToServerEvents[E], active = false) => {
+      socket.on(ev, ((...args: unknown[]) => {
+        try {
+          if (active) touch(socket);
+          (fn as (...a: unknown[]) => void)(...args);
+        } catch (e) {
+          roomFailed(socket.data.roomCode ? store.get(socket.data.roomCode) : undefined, `handler ${ev}`, e);
+        }
+      }) as never);
+    };
+
+    on(C2S.RoomCreate, (req, ack) => {
       if (typeof ack !== 'function') return;
       if (!joinAllowed(socket)) return ack(fail('RATE_LIMITED'));
       const nickname = sanitizeNickname(req?.nickname);
       if (!nickname) return ack(fail('INVALID_NICKNAME'));
+      // Full: only new rooms are refused; joining, rejoining and "One more round!" go on.
+      if (!canCreateRoom(store.openRooms, maxRooms)) {
+        console.log(`[server] full: a new room was refused (${store.openRooms} of ${maxRooms} open)`);
+        return ack(fail('SERVER_FULL'));
+      }
       leaveCurrentRoom(socket);
       const room = store.create();
       console.log(`[room ${roomTag(room)}] created`);
       ack(enter(socket, room, nickname));
     });
 
-    socket.on(C2S.RoomJoin, (req, ack) => {
+    on(C2S.RoomJoin, (req, ack) => {
       if (typeof ack !== 'function') return;
       if (!joinAllowed(socket)) return ack(fail('RATE_LIMITED'));
       const nickname = sanitizeNickname(req?.nickname);
@@ -446,11 +569,11 @@ export function registerLobbyHandlers(
 
     // Invite link: can this browser join (or, with its saved token, rejoin) the room? Never joins.
     // The ?debug=1 overlay times its own round trip: just answer.
-    socket.on(C2S.DebugPing, (ack) => {
+    on(C2S.DebugPing, (ack) => {
       if (typeof ack === 'function') ack();
     });
 
-    socket.on(C2S.RoomPeek, (req, ack) => {
+    on(C2S.RoomPeek, (req, ack) => {
       if (typeof ack !== 'function') return;
       if (!peekAllowed(socket)) return ack({ status: 'limited' });
       const code = normalizeRoomCode(req?.code);
@@ -458,15 +581,15 @@ export function registerLobbyHandlers(
       ack(peekRoom(store.get(code), isSessionToken(req?.token) ? req.token : undefined));
     });
 
-    socket.on(C2S.RoomReady, (req) => {
+    on(C2S.RoomReady, (req) => {
       const room = socket.data.roomCode ? store.get(socket.data.roomCode) : undefined;
       const player = room?.players.find((p) => p.id === socket.data.playerId);
       if (!room || !player || room.phase !== 'lobby') return;
       player.isReady = Boolean(req?.ready);
       broadcast(room);
-    });
+    }, true);
 
-    socket.on(C2S.RoomStart, () => {
+    on(C2S.RoomStart, () => {
       const room = socket.data.roomCode ? store.get(socket.data.roomCode) : undefined;
       if (!room || room.phase !== 'lobby') return;
       if (room.creatorId !== socket.data.playerId) return socket.emit(S2C.Error, err('NOT_CREATOR'));
@@ -474,10 +597,10 @@ export function registerLobbyHandlers(
       const refused = startError(check);
       if (refused) return socket.emit(S2C.Error, err(refused));
       startRound(room);
-    });
+    }, true);
 
     // FR-15: the creator's buttons on the results screen.
-    socket.on(C2S.RoomAgain, () => {
+    on(C2S.RoomAgain, () => {
       const room = socket.data.roomCode ? store.get(socket.data.roomCode) : undefined;
       if (!room || room.phase !== 'results') return;
       if (room.creatorId !== socket.data.playerId) return socket.emit(S2C.Error, err('NOT_CREATOR'));
@@ -485,11 +608,11 @@ export function registerLobbyHandlers(
       const tooFew = againError(room.players.length, minPlayers);
       if (tooFew) return socket.emit(S2C.Error, err(tooFew));
       startRound(room); // no Ready check: everyone just played
-    });
+    }, true);
 
     // Kick: the room creator removes a player from the lobby. The player is told, leaves the
     // room, and their token is banned for KICK_BAN_MS (their browser remembers it too).
-    socket.on(C2S.RoomKick, (req) => {
+    on(C2S.RoomKick, (req) => {
       const room = socket.data.roomCode ? store.get(socket.data.roomCode) : undefined;
       const by = socket.data.playerId;
       if (!room || !by) return;
@@ -511,9 +634,9 @@ export function registerLobbyHandlers(
       store.removePlayer(room, target.id);
       console.log(`[room ${roomTag(room)}] ${playerTag(target)} removed by the creator (${room.players.length} players)`);
       broadcast(room);
-    });
+    }, true);
 
-    socket.on(C2S.RoomToLobby, () => {
+    on(C2S.RoomToLobby, () => {
       const room = socket.data.roomCode ? store.get(socket.data.roomCode) : undefined;
       if (!room || room.phase !== 'results') return;
       if (room.creatorId !== socket.data.playerId) return socket.emit(S2C.Error, err('NOT_CREATOR'));
@@ -527,10 +650,10 @@ export function registerLobbyHandlers(
       room.lobby?.stop();
       delete room.lobby;
       ensureLobby(room); // a fresh room, everyone at the door
-    });
+    }, true);
 
     // Movement input: only while playing; validated, clamped, rate-limited, stale seqs dropped.
-    socket.on(C2S.Input, (raw) => {
+    on(C2S.Input, (raw) => {
       const room = socket.data.roomCode ? store.get(socket.data.roomCode) : undefined;
       if (room?.phase === 'lobby') { // FR-37: walking and sitting in the lobby
         const input = sanitizeInput(raw);
@@ -560,12 +683,12 @@ export function registerLobbyHandlers(
         const clientAt = times.length === fresh ? times[i] : undefined;
         avatar.pendingPresses.push(clientAt === undefined ? { at: now } : { at: now, clientAt });
       }
-    });
+    }, true);
 
     // FR-16 voice: relay WebRTC set-up messages (offer/answer/ICE candidate) to one player in the
     // same room. The contents are never read beyond validation, never logged; audio never comes here.
     const voiceStamps: number[] = [];
-    socket.on(C2S.VoiceSignal, (raw) => {
+    on(C2S.VoiceSignal, (raw) => {
       if (!allowInput(voiceStamps, Date.now(), VOICE_SIGNAL_MAX_HZ)) return;
       const msg = sanitizeVoiceSignal(raw);
       const room = socket.data.roomCode ? store.get(socket.data.roomCode) : undefined;
@@ -577,7 +700,7 @@ export function registerLobbyHandlers(
     });
 
     // FR-16: the ICE servers for voice. TURN credentials (from the server's env) only go to players in a room.
-    socket.on(C2S.VoiceIce, (ack) => {
+    on(C2S.VoiceIce, (ack) => {
       if (typeof ack !== 'function') return;
       ack({ iceServers: iceServers(socket.data.roomCode ? process.env : {}) });
     });
@@ -595,8 +718,27 @@ export function registerLobbyHandlers(
       });
     }, PING_INTERVAL_MS);
 
+    // "We're still here!" in an idle room: one press by anyone keeps it open.
+    on(C2S.RoomStillHere, () => {}, true);
+    // A client missed a snapshot (it can't apply the next change): the whole last state again.
+    let lastResync = -Infinity;
+    on(C2S.SnapshotResync, () => {
+      const room = socket.data.roomCode ? store.get(socket.data.roomCode) : undefined;
+      const now = Date.now();
+      if (!room || now - lastResync < SNAPSHOT_RESYNC_MIN_MS) return;
+      lastResync = now;
+      sendLastSnapshot(socket, room);
+    });
+
     socket.on('disconnect', () => {
       clearInterval(pinger);
+      try {
+        onDisconnect();
+      } catch (e) {
+        roomFailed(socket.data.roomCode ? store.get(socket.data.roomCode) : undefined, 'disconnect', e);
+      }
+    });
+    const onDisconnect = () => {
       const room = socket.data.roomCode ? store.get(socket.data.roomCode) : undefined;
       const player = room?.players.find((p) => p.id === socket.data.playerId);
       if (room && player && keepsPlace(room)) {
@@ -604,6 +746,6 @@ export function registerLobbyHandlers(
         return goAway(room, player); // FR-17: keep the place for a while
       }
       leaveCurrentRoom(socket);
-    });
+    };
   });
 }

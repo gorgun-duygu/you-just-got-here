@@ -2,6 +2,8 @@ import { randomBytes, randomUUID } from 'node:crypto';
 import {
   ROOM_EMPTY_TTL_MS,
   SESSION_TOKEN_BYTES,
+  SNAPSHOT_KEYFRAME_EVERY,
+  SnapshotEncoder,
   generateRoomCode,
   nextCreatorId,
   pickColorIndex,
@@ -37,6 +39,13 @@ export interface RoundPlayer {
   colorIndex: number;
 }
 
+/** Each room's full states come at its own tick (0 … SNAPSHOT_KEYFRAME_EVERY − 1), from its code. */
+export function keyframeOffset(code: string): number {
+  let h = 0;
+  for (const ch of code) h = (h * 31 + ch.charCodeAt(0)) >>> 0;
+  return h % SNAPSHOT_KEYFRAME_EVERY;
+}
+
 export interface Room {
   /** FR-18: random id for telemetry, so the log never holds the room code. Never sent to clients. */
   id: string;
@@ -69,6 +78,12 @@ export interface Room {
   watch?: RoundWatch;
   /** FR-37: the walkable lobby, while the room is in the lobby phase. */
   lobby?: LobbySim;
+  /** Server ms of the last thing anyone in the room did (ROOM_IDLE_CLOSE_MS closes it after that). */
+  lastActivity: number;
+  /** "Still here?" has gone out and nobody has answered yet. */
+  idleWarned: boolean;
+  /** This room's snapshot stream (what changed since the last one, a full state now and then). */
+  wire: SnapshotEncoder;
 }
 
 /** In-memory rooms, keyed by code. One process, no persistence (PRD §11: nothing stored). */
@@ -83,9 +98,48 @@ export class RoomStore {
     return this.rooms.size;
   }
 
+  /** Rooms with at least one player (empty ones waiting for the sweep don't count). */
+  get openRooms(): number {
+    let n = 0;
+    for (const r of this.rooms.values()) if (r.players.length > 0) n++;
+    return n;
+  }
+
+  /** Players in every room, away ones included. */
+  get players(): number {
+    let n = 0;
+    for (const r of this.rooms.values()) n += r.players.length;
+    return n;
+  }
+
+  all(): IterableIterator<Room> {
+    return this.rooms.values();
+  }
+
+  /**
+   * Closes a room at once (idle, or an error in it): stops its timers and forgets it. The caller
+   * tells the players and takes their sockets out first.
+   */
+  close(room: Room): void {
+    for (const p of room.players) clearTimeout(p.awayTimer);
+    clearTimeout(room.countdownTimer);
+    delete room.countdownTimer;
+    stopSim(room.sim);
+    delete room.sim;
+    room.lobby?.stop();
+    delete room.lobby;
+    room.watch?.finish();
+    delete room.watch;
+    room.players = [];
+    if (this.rooms.get(room.code) === room) this.rooms.delete(room.code);
+  }
+
   create(): Room {
     const code = generateRoomCode((c) => this.rooms.has(c));
-    const room: Room = { id: randomUUID(), code, creatorId: '', phase: 'lobby', players: [], roundNo: 0, hostOrder: [], bans: new Map() };
+    const room: Room = {
+      id: randomUUID(), code, creatorId: '', phase: 'lobby', players: [], roundNo: 0, hostOrder: [], bans: new Map(),
+      lastActivity: Date.now(), idleWarned: false, wire: new SnapshotEncoder(keyframeOffset(code)),
+    };
     this.rooms.set(code, room);
     return room;
   }

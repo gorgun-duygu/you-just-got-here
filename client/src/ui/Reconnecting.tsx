@@ -51,3 +51,19 @@ export function StillThere({ until }: StillThereProps) {
         </div>
     );
 }
+
+interface IdleRoomProps {
+    onHere: () => void;
+}
+
+/** The room is about to close for being idle: anyone's press keeps it open for everyone. */
+export function IdleRoom({ onHere }: IdleRoomProps) {
+    return (
+        <div className="overlay" role="alertdialog" aria-live="assertive">
+            <div className="panel">
+                <h1>{t('idle.title')}</h1>
+                <button className="button primary" onClick={onHere} autoFocus>{t('idle.here')}</button>
+            </div>
+        </div>
+    );
+}

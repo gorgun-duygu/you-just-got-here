@@ -23,16 +23,15 @@ import { kickMinutesLeft, lastKickedRoom } from '../net/kicked';
 
 interface Props {
     error: ErrorMsg | null;
-    connected: boolean;
     onResult: (res: JoinResult) => void;
 }
 
 /** Invite link (`/?room=ABCD`): read once, when Home first shows; the address is cleaned after joining. */
-function useInvite(connected: boolean) {
+function useInvite() {
     const [invite] = useState(() => inviteCode(window.location.search));
     const [peek, setPeek] = useState<RoomPeekRes | null>(null);
     useEffect(() => {
-        if (!invite || !connected) return;
+        if (!invite) return;
         let alive = true;
         let timer: ReturnType<typeof setTimeout> | undefined;
         const ask = async () => {
@@ -47,7 +46,7 @@ function useInvite(connected: boolean) {
             alive = false;
             clearTimeout(timer);
         };
-    }, [invite, connected]);
+    }, [invite]);
     return { invite, peek };
 }
 
@@ -67,8 +66,8 @@ function useKickWait(code: string): { code: string; minutes: number } {
     return { code: shown, minutes };
 }
 
-export function Home({ error, connected, onResult }: Props) {
-    const { invite, peek } = useInvite(connected);
+export function Home({ error, onResult }: Props) {
+    const { invite, peek } = useInvite();
     const [nickname, setNickname] = useState('');
     const [code, setCode] = useState(invite ?? '');
     // The invite's state only counts while the code field still holds the invite's code.
@@ -83,11 +82,13 @@ export function Home({ error, connected, onResult }: Props) {
         if (peek?.status === 'returning' && peek.nickname) setNickname((n) => n || peek.nickname!);
     }, [peek]);
     const [busy, setBusy] = useState(false);
+    // The server was asleep (nobody playing): "Auntie is opening the door…" while it starts.
+    const [waking, setWaking] = useState(false);
     const [howTo, setHowTo] = useState(false);
 
     // Same rule as the server, so the buttons only enable for a name it will accept.
     const validNick = sanitizeNickname(nickname) !== null;
-    const canAct = connected && validNick && !busy;
+    const canAct = validNick && !busy;
 
     const run = async (action: () => Promise<JoinResult>) => {
         setBusy(true);
@@ -100,7 +101,7 @@ export function Home({ error, connected, onResult }: Props) {
         if (!canJoin) return;
         // Coming back through the link: the saved token takes the place back, even if the name was edited.
         const token = returning ? newestTokenForRoom(code) : undefined;
-        void run(() => (token ? joinRoom(code, nickname, token) : joinRoom(code, nickname)));
+        void run(() => joinRoom(code, nickname, token, setWaking));
     };
     const onJoin = (e: FormEvent) => {
         e.preventDefault();
@@ -118,7 +119,7 @@ export function Home({ error, connected, onResult }: Props) {
     // With an invite, Join comes first (and is the main button); Create room moves below it.
     const invited = Boolean(invite && code === invite);
     const createBtn = (
-        <button className={invited ? 'button' : 'button primary'} disabled={!canAct} onClick={() => void run(() => createRoom(nickname))}>
+        <button className={invited ? 'button' : 'button primary'} disabled={!canAct} onClick={() => void run(() => createRoom(nickname, setWaking))}>
             {t('home.create')}
         </button>
     );
@@ -186,7 +187,7 @@ export function Home({ error, connected, onResult }: Props) {
             {invited && <p className="or">{t('invite.orCreate')}</p>}
             {invited && createBtn}
 
-            {!connected && <p className="hint">{t('conn.offline')}</p>}
+            {waking && <p className="hint" role="status">{t('conn.waking')}</p>}
             {error && !(error.code === 'KICKED' && kickWait.minutes > 0) && (
                 <p className="error" role="alert">{t(`error.${error.code}`, { code: kickWait.code, minutes: kickWait.minutes })}</p>
             )}
